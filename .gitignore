@@ -1,0 +1,25 @@
+# Planning notes remain local, following the existing repository policy.
+/plans/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.ipynb
+/data/
+/exports/
+/.runs/
+/.notebook-baselines/
+.env
+.env.*
+!.env.example
+*.egg-info/
+build/
+dist/
+.DS_Store
+
+# Per-clone setup state and Poetry configuration
+/.project-setup.json
+/poetry.toml

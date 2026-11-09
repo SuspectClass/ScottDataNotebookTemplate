@@ -1,0 +1,18 @@
+[[reports]]
+id = "synthetic-voting"
+source = "notebooks/example_report.py"
+slug = "synthetic-voting"
+title = "Synthetic voting participation"
+input_root = "examples/data"
+inputs = ["voters.csv", "participation.csv"]
+required_templates = ["overview", "precincts", "conclusion"]
+required_tables = ["election_summary", "precinct_summary"]
+required_artifacts = ["synthetic-voting.md", "synthetic-voting.docx", "media/election_participation.png", "media/precinct_participation.png", "tables/election_summary.tsv", "tables/precinct_summary.tsv"]
+
+[reports.parameters]
+ELECTIONS = ["2024-11-05", "2025-11-04"]
+FOCUS_ELECTION = "2025-11-04"
+
+[reports.figures]
+election_participation = "Participation by election among the same frozen synthetic voter roster; labels show participating voters over roster size."
+precinct_participation = "Participation in the selected election by synthetic precinct, including Unknown; labels show participating voters over roster size in each group."

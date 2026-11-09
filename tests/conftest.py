@@ -1,0 +1,58 @@
+import matplotlib
+matplotlib.use("Agg")
+from pathlib import Path
+import shutil
+import nbformat
+import pytest
+from notebook_project.config import load_report
+from notebook_project.report_display import MIME
+
+
+@pytest.fixture
+def root():
+    return Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def inputs(root, tmp_path):
+    destination = tmp_path / "input snapshot"
+    shutil.copytree(root / "examples/data", destination)
+    return destination
+
+
+@pytest.fixture
+def report(root):
+    return load_report(root)
+
+
+@pytest.fixture
+def executed(tmp_path, report):
+    cells = [nbformat.v4.new_markdown_cell("# Test report"),
+             nbformat.v4.new_markdown_cell("PRIVATE_INTERNAL", metadata={"tags": ["report_internal"]})]
+    for name in report.required_templates:
+        cells.append(nbformat.v4.new_markdown_cell("{value}", metadata={"tags": [f"markdown-template:{name}"]}))
+        cell = nbformat.v4.new_code_cell("render()", execution_count=1)
+        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "markdown", "name": name, "text": f"Rendered {name}"}})]
+        cells.append(cell)
+    for name in report.required_tables:
+        cell = nbformat.v4.new_code_cell("table()", execution_count=2)
+        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "table", "name": name, "text": "| Count |\n| --- |\n| 40 |", "tsv": "Count\n40\n"}})]
+        cells.append(cell)
+    import base64
+    import io
+    import matplotlib.pyplot as plt
+    for name, alt in report.figures.items():
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 1])
+        stream = io.BytesIO()
+        fig.savefig(stream, format="png")
+        plt.close(fig)
+        cell = nbformat.v4.new_code_cell("plot()", execution_count=3)
+        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "figure", "name": name, "alt": alt, "png": base64.b64encode(stream.getvalue()).decode()}})]
+        cells.append(cell)
+    diagnostic = nbformat.v4.new_code_cell("print('QA')", execution_count=4)
+    diagnostic.outputs = [nbformat.v4.new_output("stream", name="stdout", text="PRIVATE_QA_OUTPUT")]
+    cells.append(diagnostic)
+    path = tmp_path / "saved notebook.ipynb"
+    nbformat.write(nbformat.v4.new_notebook(cells=cells), path)
+    return path

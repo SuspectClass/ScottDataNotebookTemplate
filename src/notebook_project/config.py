@@ -1,0 +1,76 @@
+"""Explicit report configuration; all relative paths start at project_root."""
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import tomllib
+
+
+RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID"}
+
+
+def safe_name(value: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", value):
+        raise ValueError(f"Unsafe semantic name: {value!r}")
+    return value
+
+
+def relative_path(value: str) -> Path:
+    path = Path(value)
+    if not value or path.is_absolute() or ".." in path.parts or "\\" in value:
+        raise ValueError(f"Expected a safe relative path: {value!r}")
+    return path
+
+
+@dataclass(frozen=True)
+class Report:
+    id: str
+    source: str
+    slug: str
+    title: str
+    input_root: str
+    inputs: list[str]
+    parameters: dict
+    figures: dict[str, str]
+    required_templates: list[str]
+    required_tables: list[str]
+    required_artifacts: list[str]
+
+
+def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
+    path = project_root / config
+    with path.open("rb") as stream:
+        entries = tomllib.load(stream)["reports"]
+    seen_ids: set[str] = set()
+    seen_slugs: set[str] = set()
+    reports = []
+    for entry in entries:
+        report = Report(**entry)
+        safe_name(report.id)
+        safe_name(report.slug)
+        if report.id in seen_ids or report.slug in seen_slugs:
+            raise ValueError("Duplicate report ID or output slug")
+        seen_ids.add(report.id)
+        seen_slugs.add(report.slug)
+        relative_path(report.source)
+        relative_path(report.input_root)
+        for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables):
+            if len(group) != len(set(group)):
+                raise ValueError("Duplicate required identifier or artifact")
+        for value in report.inputs + report.required_artifacts:
+            relative_path(value)
+        for value in list(report.figures) + report.required_templates + report.required_tables:
+            safe_name(value)
+        if not all(isinstance(v, str) and v.strip() for v in report.figures.values()):
+            raise ValueError("Every figure requires descriptive alt text")
+        if RESERVED.intersection(report.parameters):
+            raise ValueError("Report parameters contain reserved runner paths")
+        expected = {f"{report.slug}.md", f"{report.slug}.docx"}
+        expected.update(f"media/{name}.png" for name in report.figures)
+        expected.update(f"tables/{name}.tsv" for name in report.required_tables)
+        if not expected.issubset(report.required_artifacts):
+            raise ValueError("Required artifacts must include all report, figure, and table files")
+        reports.append(report)
+    matches = [report for report in reports if report.id == report_id]
+    if not matches:
+        raise ValueError(f"Unknown report: {report_id}")
+    return matches[0]

@@ -1,0 +1,257 @@
+# Reproducible data notebook
+
+<!-- PROJECT OVERVIEW: customize this section when starting another analysis. -->
+This project analyzes entirely synthetic voting participation. It keeps 60 invented
+roster members in its denominators, compares two elections, and summarizes
+participation by precinct, including unknown precincts. It contains no real voter
+records and does not model vote choice.
+
+- **Notebook:** [example report](notebooks/example_report.py), tracked as Jupytext Python source.
+- **Inputs and definitions:** [synthetic snapshot documentation](examples/data/README.md).
+- **Report configuration:** [reports.toml](config/reports.toml), including parameters and expected artifacts.
+- **Outputs:** Markdown, DOCX, charts, and tables in each isolated run's `report/` directory.
+<!-- END PROJECT OVERVIEW -->
+
+The instructions below describe how to run and maintain this project. This
+repository also serves as a starting point for other analyses: follow
+[the adaptation checklist](docs/CLONING.md) when creating a new project. There is
+one README to maintain; update its project overview and changed commands in place.
+
+## Start a new project
+
+Install Python **3.13**, Poetry **2.x**, Git, and Pandoc first. Then:
+
+```bash
+git clone <repository-url> my-analysis
+cd my-analysis
+python3.13 scripts/setup_project.py
+```
+
+Enter your project name when prompted. Setup configures the package name and README,
+installs the locked environment, enables hooks, and creates the local notebook.
+It keeps the generic helper package and working synthetic example ready to use.
+Internet access is needed for the initial dependency installation.
+
+```bash
+poetry run poe execute   # Generate the sample report
+poetry run poe notebook  # Open and adapt the sample
+```
+
+Replace the example's inputs and analysis when ready. Describe your question and
+input definitions in the project overview above. No package/import/notebook renaming
+is required. See [adaptation notes](docs/CLONING.md) for later development guidance.
+
+## Manual environment setup
+
+For an existing configured project or recovery from an interrupted installation:
+
+```bash
+poetry config virtualenvs.in-project true --local
+poetry env use python3.13
+poetry sync --with notebook,dev
+poetry run poe enable-hooks
+```
+
+See the [validation record](docs/VALIDATION.md) for tested tool versions and platforms.
+
+`poetry install --with notebook,dev` also installs the project; `sync` additionally
+removes packages outside the selected lockfile groups. Keep `poetry.lock` committed.
+Do not run `poetry update` as routine setup. A lockfile pins Python dependencies,
+not the Python executable, Pandoc, operating system, or fonts. Install Pandoc using
+your platform's documented package installer. An absent Pandoc is a clear export
+failure. Dependency installation may need internet; report execution does not.
+
+## Open and edit the notebook
+
+The tracked source is [notebooks/example_report.py](notebooks/example_report.py),
+in Jupytext percent format. Outputs live in ignored notebook working copies.
+
+```bash
+poetry run poe materialize
+poetry run poe notebook
+```
+
+Materialization refuses to overwrite an existing working copy. Jupyter opens the
+notebook in its containing directory, so its interactive `PROJECT_ROOT = ".."`
+default resolves correctly. If your editor starts the kernel at the repository
+root, set that working copy's `PROJECT_ROOT` to `"."` before running. Save the
+working copy before reading template cells. The automated runner injects absolute
+paths and does not depend on this interactive working-directory choice.
+
+Edit either the notebook or the percent source, save, then synchronize:
+
+```bash
+poetry run poe sync
+```
+
+Do not edit both representations concurrently. Sync consults timestamps; resolve
+conflicts explicitly and protect unsaved editor changes. Automatic runs always
+materialize directly from the Python source, never from a possibly newer local
+notebook. Preserve the `parameters`, `report_internal`, and `markdown-template:`
+tags. Inspect [the fixture definitions](examples/data/README.md) before changing
+analysis assumptions.
+
+## Execute and export
+
+```bash
+poetry run poe execute
+poetry run poe execute --input-root examples/data --output-root exports/example
+poetry run poe execute --parameters '{"FOCUS_ELECTION":"2024-11-05"}'
+```
+
+Each execution creates a new uniquely named directory beneath `.runs/` (or the
+chosen output root), containing:
+
+- `materialized.ipynb`, then `executed.ipynb` with current outputs;
+- `report/` with Markdown, DOCX, semantic PNGs, and TSV tables;
+- `manifest.json` with completion status, effective parameters, source/input hashes,
+  package/tool versions, and artifact hashes;
+- `snapshot/source/` and `snapshot/inputs/` preserving exact source and input bytes.
+
+Fresh kernels use the Poetry interpreter through a run-local kernel specification.
+No global kernel installation is required. Automated kernels force the headless
+Agg plotting backend and reject external socket connections/DNS while allowing
+Jupyter's loopback sockets. This is an accidental-network-use guard, not a sandbox
+for untrusted code. A kernel launch requires local loopback permission.
+
+To export a saved, fully executed interactive notebook separately:
+
+```bash
+poetry run poe export --notebook notebooks/example_report.ipynb --destination exports/manual-report
+```
+
+The destination must be new or empty, preventing stale artifacts from satisfying a
+new run. Export occurs after execution and saving; a final notebook cell is not
+the authoritative exporter. Do not export a partially executed notebook.
+
+All relative CLI paths resolve from the invocation directory, which is the explicit
+project root by default. From elsewhere, use the CLI's global root option:
+
+```bash
+/path/to/project/.venv/bin/notebook-project --project-root /path/to/project execute
+```
+
+Report defaults come from `config/reports.toml`; declared JSON parameter overrides
+win over those defaults. The runner then injects reserved execution paths. No
+environment variables silently override report parameters. `--input-root`,
+`--output-root`, `--report`, `--config`, and `--timeout` have explicit meanings in
+`poetry run notebook-project execute --help`. Do not put secrets in parameters;
+Papermill persists injected values in executed notebooks.
+
+## Report authoring contract
+
+Place each question heading before its calculations. Keep local selection and
+interpretation in the notebook; reusable transforms live in the installed package.
+`report_internal` removes an entire cell; `markdown-template:<name>` identifies a
+unique Markdown template, whose source is excluded. Render it with
+`render_markdown_template(name, globals(), notebook_path=...)` and identify the
+rendered output with the same name. Supported placeholders are simple names with
+Python format specifiers, such as `{count:,}` or `{rate:.1f}`; literal braces use
+`{{` and `}}`. Attribute/index traversal and expression evaluation are unsupported.
+
+The versioned `application/vnd.notebook-report.v1+json` output contract identifies
+Markdown, tables, and figures. It is saved alongside ordinary notebook display
+representations. Only these identified code outputs enter the report. Plain report
+Markdown remains visible; code, parameters, template sources, logs, previews, and
+QA output are excluded. Named figures require alt text, stable names and titles.
+Report configuration enumerates required rendered templates, tables, figures, and
+files, so a partial export fails. Markdown and media are the inspectable source
+for the Pandoc-generated DOCX. See package docstrings and focused tests for details.
+
+## Checks and hooks
+
+| Command (`poetry run poe …`) | Purpose |
+| --- | --- |
+| `check-static` | Ruff F rules and lenient MyPy on package/notebook sources |
+| `lint-fix` | Explicit safe Ruff fixes |
+| `test` | Unit and export-contract tests, without kernel execution |
+| `smoke` | Fresh synthetic kernel run/export and independent fixture totals |
+| `check` | Static checks, unit tests, tracked-file hygiene, synthetic smoke |
+| `check-full` | `check` plus the accepted local baseline repeat |
+| `integration` | Explicit snapshot test; set `NOTEBOOK_INPUT_ROOT` first |
+| `baseline-self-test` | Proves an intentional artifact change is detected |
+
+`check` needs no private inputs or local accepted baseline. CI runs it with synthetic
+fixtures. `integration` fails clearly when requested without `NOTEBOOK_INPUT_ROOT`;
+point that variable at a compatible snapshot, for example this project's
+`examples/data` using its absolute path. It is excluded from default pytest.
+
+Enable local hooks per clone:
+
+```bash
+poetry run poe enable-hooks
+poetry run pre-commit validate-config
+poetry run pre-commit run --all-files --hook-stage pre-commit
+poetry run pre-commit run --all-files --hook-stage pre-push
+```
+
+Commit hooks delegate to `check-static`; push hooks delegate to `check`. CI is
+independent of local hook installation. No formatter or strict type policy is
+adopted by this project.
+
+## Baseline review
+
+Captures are ignored local artifacts. Capture, inspect the report bundle, then
+explicitly accept a reviewed ID:
+
+```bash
+poetry run poe baseline-capture initial
+# Review .notebook-baselines/captures/initial/report/ first.
+poetry run poe baseline-accept initial
+poetry run poe baseline-repeat
+```
+
+Repeat always creates a candidate and writes JSON plus a self-contained HTML
+review under that candidate's `review/`. It never changes the accepted pointer.
+Capture IDs start with a lowercase letter and use lowercase letters, digits,
+underscores or hyphens. Existing captures cannot be overwritten. Acceptance records
+the selected manifest hash and an audit log; subsequent use detects tampering.
+Missing baseline fails before launching a kernel. After an intentional change,
+capture under a new ID, review, then explicitly accept it.
+
+Compare existing runs without executing:
+
+```bash
+poetry run poe baseline-compare .notebook-baselines/captures/initial .runs/RUN_ID --destination exports/comparison
+poetry run poe baseline-html .notebook-baselines/captures/initial .runs/RUN_ID --destination exports/comparison
+```
+
+Both write a JSON/HTML review; `html` is a discoverable alias. Exit status is 0 for
+identical analytical outputs, 1 for differences, and 2 for CLI/input errors.
+Provenance differences are shown separately even when outputs match. Markdown,
+tables, and PNGs compare exactly with no numeric tolerance; displayed rate tables
+round to one decimal. DOCX comparison canonicalizes XML and compares styles/media,
+ignoring ZIP packaging and `docProps/core.xml` timestamps. It does not claim that
+identical document structure renders identically across Word versions or fonts.
+Visually review material document-production changes. Timestamps, run paths,
+kernel bookkeeping, and notebook execution counters are not analytical artifacts.
+
+## Preserve and reproduce a run
+
+See [snapshot reconstruction](docs/CLONING.md#reconstruct-a-preserved-run). Keep code/configuration/lockfiles in
+Git, private originals and frozen local snapshots outside Git, and publish suitable
+frozen releases only when requested. Optional storage can use Drive and Zenodo;
+neither is required for this workflow. A hash is an identifier, not an archive.
+Keep exact input bytes and source snapshots with the manifest. Synthetic fixtures
+are intentionally committed. Private data, executed notebooks, outputs, credentials,
+and local baselines remain ignored; inspect tracked files because ignore rules do
+not remove already tracked content.
+
+
+## Start another project from this repository
+
+Follow [docs/CLONING.md](docs/CLONING.md) to run setup, replace the example
+analysis, define new input contracts, and verify the result. Customize the project
+overview at the top of this README, then update any paths, parameters, commands,
+and expected results that changed. Keep the operational sections that still apply.
+Do not maintain a second README template that can drift from these instructions.
+
+## Development references
+
+- [AGENTS.md](AGENTS.md): instructions for agents implementing or changing notebooks.
+- [Library origins](docs/LIBRARY_ORIGINS.md): reusable helpers adapted from existing projects.
+- [Validation record](docs/VALIDATION.md): current implementation checks and limitations;
+  replace with the new project's actual verification evidence after adapting.
+
+Template conventions version: **1**. Inspired by
+[Collegica's Python for Reproducible Research](https://www.collegica.org/python/reproducible-research/).
