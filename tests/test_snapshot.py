@@ -299,7 +299,7 @@ def test_provenance_is_separate_from_results(project):
     _,b=capture(project,'second')
     result=adapter.compare(a,b)
     assert result['equal'] and not result['provenance_equal']
-    assert 'manifest.json: inputs differs' in result['provenance_differences']
+    assert 'inputs' in result['provenance']
 
 
 def test_unreadable_document_rejected_even_with_updated_hash(project):

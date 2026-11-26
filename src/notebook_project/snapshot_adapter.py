@@ -9,7 +9,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .baseline_runner import BaselineRunner
+from .baseline_runner import BaselineRunner, _normalized_member
 from .config import load_reports, effective_parameters, relative_path
 from .report_export import export_report
 from .runner import source_files, write_json
@@ -257,9 +257,11 @@ class SnapshotAdapter(BaselineRunner):
         if path.suffix.lower() in {".png", ".tsv"} and self.comparison_policy[path.suffix.lower()[1:]] == "bytes":
             return path.read_bytes()
         if path.suffix.lower() == ".docx":
+            # Only the configured incidental fields (default: core.xml created/modified)
+            # are normalized; any other change to any part is a difference.
             with zipfile.ZipFile(path) as archive:
-                return {n: ET.canonicalize(archive.read(n).decode()) if n.endswith((".xml", ".rels")) else archive.read(n)
-                        for n in sorted(archive.namelist()) if n != "docProps/core.xml"}
+                return {n: _normalized_member(n, archive.read(n), self.ignored_zip_xml_fields)
+                        for n in sorted(set(archive.namelist()))}
         if path.suffix.lower() == ".tsv":
             # Preserve report row order; source defaults to unordered TSV rows.
             import csv
