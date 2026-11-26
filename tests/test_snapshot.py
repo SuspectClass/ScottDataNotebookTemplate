@@ -1,5 +1,4 @@
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
-from pathlib import Path
 import json
 import shutil
 import zipfile
@@ -81,8 +80,6 @@ def refresh(path):
 def test_core_is_copied_and_inherited():
     for method in ('capture','accept','repeat','cleanup','_review_files','_review_diff','_image_compare_html'):
         assert getattr(SnapshotAdapter,method) is getattr(BaselineRunner,method)
-    origin=json.loads((Path(__file__).parents[1]/'docs/SNAPSHOT_SOURCE.json').read_text())
-    assert len(origin['files'])==4
     assert 'for label, mode_config in self.run_modes.items()' in inspect.getsource(BaselineRunner.capture)
 
 

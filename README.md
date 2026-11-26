@@ -53,7 +53,11 @@ poetry sync --with notebook,dev
 poetry run poe enable-hooks
 ```
 
-See the [validation record](docs/VALIDATION.md) for tested tool versions and platforms.
+Tested on macOS with Python 3.13 and Pandoc 3.x. Linux CI is supplied but has not
+been run remotely; Windows and other Python versions are untested. Font, platform
+or tool changes can alter PNG or DOCX output, and the default comparator reports
+such changes rather than normalizing them away. DOCX page layout has not been
+verified visually; open the DOCX in Word before publishing it.
 
 `poetry install --with notebook,dev` also installs the project; `sync` additionally
 removes packages outside the selected lockfile groups. Keep `poetry.lock` committed.
@@ -249,10 +253,8 @@ content both sides, with explicit labels and green/red/amber status badges. Text
 PNG and DOCX previews work offline. Provenance differences are reported separately.
 Exit codes are 0 for equal outputs/success, 1 for differences, and 2 for errors.
 
-The snapshot core is copied from the reference BaselineRunner, with a registry
-adapter and a documented patch. See [snapshot details](docs/SNAPSHOTS.md),
-[source provenance and patch notes](docs/LIBRARY_ORIGINS.md), and
-[validation evidence](docs/VALIDATION.md). Mutation/self-tests live in `tests/` and
+The snapshot core is a copied BaselineRunner with a registry adapter; see
+[snapshot details](docs/SNAPSHOTS.md). Mutation/self-tests live in `tests/` and
 run as part of `poetry run poe check`; there is no self-test CLI command.
 
 ## Preserve and reproduce a run
@@ -279,9 +281,6 @@ Do not maintain a second README template that can drift from these instructions.
 
 - [AGENTS.md](AGENTS.md): instructions for agents implementing or changing notebooks.
 - [Design and contracts](docs/DESIGN.md): lasting design decisions and the release acceptance test.
-- [Library origins](docs/LIBRARY_ORIGINS.md): reusable helpers adapted from existing projects.
-- [Validation record](docs/VALIDATION.md): current implementation checks and limitations;
-  replace with the new project's actual verification evidence after adapting.
 
 Template conventions version: **1**. Inspired by
 [Collegica's Python for Reproducible Research](https://www.collegica.org/python/reproducible-research/).
