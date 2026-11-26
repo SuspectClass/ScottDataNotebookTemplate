@@ -26,10 +26,19 @@ These conventions apply throughout this repository and projects cloned from it. 
 - In the template repository, read `plans/DATA_NOTEBOOK_TEMPLATE.md` before changing the scaffold. It defines interfaces and acceptance criteria. `plans/PACKAGE_CONVENTIONS.md` inventories reference practices; follow the template plan where it deliberately differs.
 - Keep this example's data wholly synthetic. Its fixed roster assumes eligibility in both configured elections; participation means participation only. Retain leading-zero string IDs and the explicit Unknown precinct. An absent election is unknown coverage, not zero participation.
 - Keep report ID, parameters, figure descriptions, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
-- When changing generic helpers adapted from other projects, update `docs/LIBRARY_ORIGINS.md` with source, retained behavior, and changes. Do not add a runtime dependency on sibling repositories.
-- Reference projects in the plan are read-only examples. Do not carry their private inputs, names, absolute paths, domain assumptions, or legacy commands into executable code.
-- Keep the template small. A generator, separately released framework, remote storage integration, or migration of existing projects requires a concrete task.
+- When changing helpers imported from other projects, update `docs/LIBRARY_ORIGINS.md` with source, retained behavior, and changes. Do not add a runtime dependency on sibling repositories.
+- Source projects are read-only. Import their code per the section below; private inputs, names, absolute paths, and domain assumptions must not survive generalization, but command syntax and features do.
+- Keep the template small: no unrelated additions. A generator, separately released framework, remote storage integration, or migration of existing projects requires a concrete task. Small is not a reason to omit features of imported tools.
 <!-- END TEMPLATE MAINTAINERS -->
+
+## Importing from other projects
+
+Importing a tool is **copy, then generalize**. Never reimplement it from a description or plan. Details: `docs/IMPORTING.md`.
+
+- First commit: verbatim copy of the source, with repo/commit recorded in `docs/LIBRARY_ORIGINS.md`. If the source is unavailable, stop and ask.
+- Next: generalize (move project-specific names, paths, and hardcoded values into config or an adapter) and port plus add tests, as separate commits.
+- Preserve the interface (commands, flags, outputs, config keys) and behavior under default config. Ask before changing either.
+- Every source feature must end up kept, generalized, or omitted with owner approval. Report gaps; never describe a partial port as the same tool.
 
 ## Start each task with context
 
