@@ -53,8 +53,8 @@ poetry sync --with notebook,dev
 poetry run poe enable-hooks
 ```
 
-Tested on macOS with Python 3.13 and Pandoc 3.x. Linux CI is supplied but has not
-been run remotely; Windows and other Python versions are untested. Font, platform
+Tested on macOS with Python 3.13 and Pandoc 3.x, and in GitHub Actions on Linux
+(`poe check`); Windows and other Python versions are untested. Font, platform
 or tool changes can alter PNG or DOCX output, and the default comparator reports
 such changes rather than normalizing them away. DOCX page layout has not been
 verified visually; open the DOCX in Word before publishing it.
