@@ -1,0 +1,122 @@
+"""snapshot: capture, review and explicitly accept reproducible report snapshots."""
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import subprocess
+import sys
+import uuid
+import webbrowser
+
+from .snapshot_adapter import SnapshotAdapter
+
+
+def parser_and_commands():
+    parser = argparse.ArgumentParser(prog="snapshot", description=__doc__)
+    parser.add_argument("--project-root", type=Path, default=Path.cwd())
+    parser.add_argument("--config", default="config/reports.toml")
+    commands = parser.add_subparsers(dest="command")
+    parsers = {}
+    for name, description in {
+        "capture": "Run every report/mode and save a new snapshot; update latest.",
+        "verify": "Verify a snapshot (default: latest).",
+        "compare": "Compare accepted → latest by default; always write JSON and HTML.",
+        "accept": "Accept a reviewed snapshot (default: latest).",
+        "repeat": "Capture, update latest, compare against accepted; never accept automatically.",
+        "cleanup": "Preview retention cleanup; --apply deletes eligible snapshots.",
+        "help": "Show help, optionally for one command.",
+    }.items():
+        sub = commands.add_parser(name, help=description, description=description)
+        parsers[name] = sub
+        if name in {"capture", "repeat", "verify", "accept"}:
+            sub.add_argument("path", nargs="?", type=Path)
+        if name in {"capture", "repeat"}:
+            sub.add_argument("--report", help="Only this report (all its modes)")
+            sub.add_argument("--mode", help="Only this mode; requires --report")
+        if name == "compare":
+            sub.add_argument("paths", nargs="*", type=Path, metavar="BASELINE CANDIDATE")
+        if name in {"compare", "repeat"}:
+            sub.add_argument("--open", action="store_true", help="Open the generated HTML review in your browser")
+        if name == "cleanup":
+            sub.add_argument("--keep", type=int, default=5)
+            group = sub.add_mutually_exclusive_group()
+            group.add_argument("--apply", action="store_true")
+            group.add_argument("--dry-run", action="store_true", help="Default: preview only")
+        if name == "help":
+            sub.add_argument("topic", nargs="?")
+    return parser, parsers
+
+
+def main(argv=None):
+    parser, commands = parser_and_commands()
+    args = parser.parse_args(argv)
+    if args.command in {None, "help"}:
+        topic = getattr(args, "topic", None)
+        if topic and topic not in commands:
+            parser.error(f"Unknown command: {topic}")
+        (commands[topic] if topic else parser).print_help()
+        return 0
+    if args.command == "compare" and len(args.paths) not in {0, 2}:
+        commands["compare"].error("Supply either no paths or BASELINE CANDIDATE")
+    try:
+        root = args.project_root.resolve()
+        adapter = SnapshotAdapter(root, args.config, getattr(args, "report", None), getattr(args, "mode", None))
+        storage = adapter.baseline_root
+        def resolve(path, alias):
+            selected = storage / str(path) if path is not None and str(path) in {"latest", "accepted"} else root / path if path is not None else storage / alias
+            if not selected.exists():
+                raise FileNotFoundError(f"Snapshot not found: {selected}. Capture first; accept a reviewed snapshot before comparing.")
+            return selected.resolve()
+        if args.command == "verify":
+            result = adapter.verify(resolve(args.path, "latest"))
+        elif args.command == "compare":
+            left = resolve(args.paths[0], "accepted") if args.paths else resolve(None, "accepted")
+            right = resolve(args.paths[1], "latest") if args.paths else resolve(None, "latest")
+            result = compare_and_review(adapter, left, right)
+        else:
+            with adapter.operation():
+                if args.command == "accept":
+                    result = adapter.accept(resolve(args.path, "latest"))
+                elif args.command == "cleanup":
+                    result = adapter.cleanup(dry_run=not args.apply, keep=args.keep)
+                else:
+                    baseline = resolve(None, "accepted") if args.command == "repeat" else None
+                    if baseline is not None:
+                        adapter.verify(baseline)  # Fail before execution if accepted evidence is invalid.
+                    destination = root / args.path if args.path else storage / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
+                    for report in adapter.reports:
+                        inputs = (root / report.input_root).resolve()
+                        if destination.resolve() == inputs or destination.resolve().is_relative_to(inputs):
+                            raise ValueError("Snapshot destination must be outside every input root")
+                    adapter.capture(destination, adapter.default_kernel_name)
+                    adapter._set_link("latest", destination)
+                    if baseline is None:
+                        result = {"snapshot": str(destination.resolve()), "latest": str(storage / "latest")}
+                    else:
+                        result = compare_and_review(adapter, baseline, destination)
+        print(json.dumps(result, indent=2))
+        if getattr(args, "open", False) and result.get("html"):
+            webbrowser.open_new_tab(Path(result["html"]["html"]).as_uri())
+        return 0 if result.get("equal", True) else 1
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
+        return 2
+
+
+def compare_and_review(adapter, baseline, candidate):
+    result = adapter.compare(baseline, candidate)
+    accepted = adapter.baseline_root / "accepted"
+    protected = accepted.resolve() if accepted.exists() else None
+    if baseline.resolve() == candidate.resolve() or candidate.resolve() == protected:
+        directory = adapter.baseline_root / "reviews" / uuid.uuid4().hex[:12]
+        directory.mkdir(parents=True)
+    else:
+        directory = candidate
+    output = directory / "review.html"
+    result["html"] = adapter.html_report(baseline, candidate, output)
+    (directory / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

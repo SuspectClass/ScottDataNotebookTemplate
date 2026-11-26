@@ -1,5 +1,9 @@
 # Local shared-library adaptations
 
+These adaptations do **not** preserve full source-library behavior. See the
+[source capability audit](SOURCE_CAPABILITY_AUDIT.md) for omitted APIs, changed
+comparison/rendering behavior, and gaps in the companion-guide implementation.
+
 These helpers are local copies/adaptations, with no runtime dependency on sibling
 repositories. Source inspection date: 2026-11-08. Keep fixes portable and consult
 this inventory before copying another version back into a project.
@@ -10,7 +14,7 @@ this inventory before copying another version back into a project.
 | `report_display.ReportDisplay` | FlockData `flock/report_display.py` | Retains per-run numbered captions and bounded interactive previews. Report tables use explicit semantic identity and portable Markdown/TSV rather than relying on Styler HTML. Previews remain notebook-only. |
 | `report_templates` | DeportationData `deportation/report_templates.py` | Adapts exact-path tagged Markdown lookup and Python format-map rendering. Adds simple-placeholder restrictions and whole-notebook duplicate checks. |
 | `report_export` | DeportationData `deportation/report_export.py`, `macomb_report_export.py`; FlockData `flock/report_export.py` | Adapts tag filtering, saved output selection, Markdown intermediate/media and Pandoc conversion. Removes report filenames and deferred-template MIME assumptions. Uses the versioned generic display contract. |
-| `baseline` / `runner` | DeportationData and FlockData `baseline_runner.py` / `baseline_adapter.py` | Carries over isolated execution, input/source fingerprints, required-artifact comparison, separate capture/repeat/review and comparator self-test. Replaces project mirror/symlink adapters with explicit configuration and preserved input bytes. The large legacy runner is not copied wholesale. |
+| `baseline_runner` / `snapshot_adapter` | DeportationData `deportation/baseline_runner.py` | Runner, diff2html assets and retention tests copied directly; a report-registry adapter supplies template details. See the copy provenance and patch notes below. The former rewritten baseline implementation has been removed. |
 
 No voter, API, authentication, geography, redaction, or journey-selection code or
 real data has been copied from NoviDems or the other reference projects. The CSV
@@ -25,3 +29,46 @@ numeric section ordering, format-map interpolation, and companion Markdown/DOCX.
 Uses restricted placeholders and configured section identities here; the notebook
 emits saved guide payloads, and the post-execution exporter creates both documents.
 No in-kernel document write or Macomb-specific schema/content is carried over.
+
+## Copied snapshot implementation (2026-11-15)
+
+`baseline_runner.py`, `assets/diff2html.min.js`, `assets/diff2html.min.css`, and the
+retention tests originate from DeportationData. Exact source commit and original
+file SHA-256 values are in [SNAPSHOT_SOURCE.json](SNAPSHOT_SOURCE.json).
+[SNAPSHOT_RUNNER.patch](SNAPSHOT_RUNNER.patch) is the direct diff against that
+source runner, making adaptations inspectable. The replaced implementation in
+`baseline.py` and its tests have been removed rather than retained as a second engine.
+
+The copied capture, verification, comparison, HTML-review, acceptance, pointer and
+retention algorithms remain in the base runner. `SnapshotAdapter` supplies registry
+entries, per-report modes, preserved inputs/source, exports, local kernel configuration
+and supplementary evidence checks. All registry/default/mode data lives in the same
+reports.toml used by notebooks; `baseline_suites` and separate membership lists are gone.
+
+Runner patches:
+
+- Hooks for per-mode notebook selection/required artifacts, parameters, environment,
+  execution options, source/input preservation and metadata. These replace the
+  hardcoded cross-product and `PYTHONPATH` injection; the copied loops remain.
+- Retain failure workspaces and verify before publishing a complete capture. Source
+  changes across report/mode executions fail. Cleanup has a validation hook and
+  configurable keep count; dry-run is the default.
+- Visible `latest`/`accepted` aliases. A separate small CLI implements the agreed
+  command defaults and help, replacing the source's embedded CLI. Self-tests are
+  tests, not public commands. Explicit destinations may live outside snapshot storage.
+- Separate provenance differences from output equality; exclude evidence directories
+  from output comparison. Source Git enumeration excludes snapshot/cache directories.
+- Add/remove previews as well as changed previews, with absent-side handling,
+  `/dev/null` text diffs, readable DOCX text/part summaries, explicit side labels,
+  status colors and embedded PNGs. The original diff2html assets are unchanged.
+
+Adapter differences from the source: exact stored evidence inventories/hashes;
+verification against preserved registry; ordered TSV by default (source ignores row
+order), optional unordered/raw-byte policies from `[snapshot]`; canonical DOCX
+structure/style/media comparison (source treats DOCX as Markdown-derived). Decoded
+PNG pixel comparison is inherited. Raw hashes always protect integrity. No source
+private inputs, machine paths, domain selections or runtime sibling imports copied.
+
+The normal single-report `runner.py` remains the existing automated execution helper;
+it is separate from the copied snapshot manager. Both consume the same registry and
+exporter. Its `.runs/` manifests are not snapshot-manager captures.

@@ -1,6 +1,7 @@
 """Materialize tracked sources, execute in an explicit kernel, then export."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from dataclasses import asdict
 import hashlib
 import importlib.metadata
 import json
@@ -38,7 +39,7 @@ def source_files(root: Path) -> list[Path]:
     files = [root / name for name in ("pyproject.toml", "poetry.lock", "jupytext.toml", "README.md", "AGENTS.md") if (root / name).is_file()]
     for directory in ("src", "notebooks", "config"):
         files.extend(path for path in (root / directory).rglob("*")
-                     if path.is_file() and path.suffix in {".py", ".toml"} and "__pycache__" not in path.parts)
+                     if path.is_file() and path.suffix in {".py", ".toml", ".js", ".css"} and "__pycache__" not in path.parts)
     return sorted(files)
 
 
@@ -86,6 +87,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
     run = parent / run_id
     run.mkdir(parents=True, exist_ok=False)
+    (run / ".active").write_text("Notebook execution in progress\n")
     for path in files:
         copy = run / "snapshot" / "source" / path.relative_to(root)
         copy.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +127,12 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
             revision, dirty = None, True
         artifacts = {str(path.relative_to(run / "report")): digest(path) for path in sorted((run / "report").rglob("*")) if path.is_file()}
         write_json(run / "manifest.json", {
-            "schema_version": 1, "status": "complete", "run_id": run_id, "report_id": report.id,
+            "schema_version": 2, "kind": "run", "status": "complete", "run_id": run_id,
+            "created_at": datetime.now(timezone.utc).isoformat(), "report_id": report.id,
+            "report_config": str(config_path.relative_to(root)), "report_contract": asdict(report),
+            "notebooks": {name: digest(run / name) for name in ("materialized.ipynb", "executed.ipynb")},
+            "execution_parameters": injected,
+            "comparison_policy": {"png": "pixels", "tsv": "ordered"},
             "parameters": effective, "inputs": input_hashes, "source": source_hashes,
             "git_revision": revision, "git_dirty": dirty, "lock_sha256": digest(root / "poetry.lock"),
             "python": sys.version, "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
@@ -137,4 +144,6 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         write_json(run / "failure.json", {"status": "failed", "error_type": type(error).__name__})
         print(f"Failed run retained at {run}", file=sys.stderr)
         raise
+    finally:
+        (run / ".active").unlink(missing_ok=True)
     return run

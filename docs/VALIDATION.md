@@ -77,3 +77,100 @@ excluded); tracked-file hygiene and comparator self-test passed. The aggregate
 `check` reached smoke but the sandbox denied kernel startup. Repeating `poetry run
 poe smoke` with local loopback permission passed, including companion-guide value
 and export-separation assertions (`.runs/20261111T215518Z-4429730f4c`).
+
+## Baseline restoration, phase 1 (2026-11-15)
+
+Implemented checklist items 1.1–1.8; see `BASELINES.md` for schema 2, verification,
+suites, policies, capture-based self-tests, offline review and safe retention.
+
+- `poetry run poe check`: passed with approved local Jupyter loopback access:
+  Ruff/MyPy, **85 unit tests**, tracked-file hygiene, fresh synthetic execution,
+  export and standalone evidence verification. One opt-in private-input integration
+  test remains excluded; real synthetic multi-notebook execution was tested below.
+  Smoke evidence: `.runs/20261115T063825Z-0816e3dec3/`.
+- After the final review-only HTML styling/heading adjustment, `check-static` and
+  all 85 unit tests passed again. No analytical code changed in that adjustment.
+- `poetry check --lock` and `git diff --check`: passed; no new dependencies or lock
+  updates were needed.
+- `poetry run poe baseline-self-test` passed using the existing verified smoke run,
+  without executing another notebook. Explicit-path self-test passed too.
+- Independent disposable project `/private/tmp/template-baseline-phase1-u6xnzv7j`
+  exercised capture, explicit acceptance, inferred-suite repeat and verification
+  of **two notebook sources / three report-mode members**. All six fresh offline
+  kernels succeeded; the two suites had equal outputs and provenance. Its self-test
+  detected narrative/table/figure/document changes in every member and missing
+  artifacts for each member. Accepted pointer and all accepted files remained
+  unchanged. `acceptance-results.json` there records the results; the reproducible
+  local driver is `/private/tmp/verify_template_baselines.py`.
+- Probed the actual source `BaselineRunner._artifact_value` against those artifacts:
+  both comparators ignore PNG metadata; source TSV ordering matches the template's
+  explicit unordered mode while the template default detects reordering; template
+  DOCX structure checks detect changes the source's presence-only policy ignores.
+- Unit tests cover notebook/parameter/source/input/artifact corruption, partial
+  suites, missing/duplicate/unknown members, policy changes, TSV columns and duplicate
+  multiplicity, PNG pixels/metadata, DOCX styles/ZIP metadata, escaped HTML review,
+  CLI statuses, lock/symlink rejection and retention. Deletion tests used disposable
+  fixtures only. Schema-1/future manifests fail without being rewritten.
+- Generated a four-change review from a disposable real suite and inspected it in
+  headless Chrome. It had four navigable artifact sections, two loaded embedded PNGs,
+  no broken navigation links, no scripts/external resources, and no horizontal page
+  overflow at 1400×950. Example: the disposable project's `changed-review/review.html`.
+
+No accepted baseline was created or changed in this repository. Acceptance was
+confined to the disposable project. Older schema-1 local samples remain intact and
+are not valid schema-2 baseline inputs. DOCX page-layout limitations from the earlier
+record remain; this phase changes baseline infrastructure, not document formatting.
+Linux CI was not run remotely; verification was on the documented macOS/Python 3.13
+environment. Snapshot verification is internal integrity checking, not authentication
+against an actor able to rewrite all evidence and pointers.
+
+All eight analytical artifacts from the earlier saved guide sample
+`.runs/20261111T215518Z-4429730f4c/report/` matched the phase-1 smoke report under
+the documented comparison rules. This is a direct saved-artifact check, not a
+comparison against an accepted baseline (none exists in the main repository).
+
+### Default selection corrected (2026-11-15)
+
+Capture and repeat now default to generated suite `all`: every report's default
+mode plus every named-suite mode, deduplicated by report/mode. Explicit `--report`
+and `--suite` narrow the run. Newly added reports/modes are included rather than
+inheriting a narrower accepted selection. Conflicting mode definitions/policies
+fail clearly. This matches the source runner's all-notebooks/all-modes default.
+
+Ruff/MyPy and **89 unit tests** passed (one opt-in integration test excluded).
+A no-selector capture in disposable project `/private/tmp/baseline-default-all-09ui7eyc`
+executed both sample modes and passed suite verification. No main-repository
+baseline was accepted. Existing named schema-2 captures remain verifiable; their
+preserved definitions are not changed by the new default.
+
+## Copied runner, shared registry and snapshot CLI (2026-11-15)
+
+The rewritten baseline engine was removed. The actual DeportationData runner,
+diff2html assets and retention tests were copied; SNAPSHOT_SOURCE.json records the
+original revision/hashes and SNAPSHOT_RUNNER.patch records the direct changes.
+Reports, defaults and modes now have one registry in config/reports.toml. The
+snapshot CLI implements visible latest/accepted aliases and the agreed defaults.
+Added/removed text, PNG and DOCX artifacts receive labeled, colored previews.
+
+- Final `poetry run poe check` passed: Ruff/MyPy (14 files), **68 tests**, hygiene
+  and fresh offline synthetic smoke (`.runs/20261115T174808Z-b9c1f7f43c`). One
+  opt-in private-input integration test was excluded. Tests for the removed engine's
+  old schema/suite APIs were replaced with copied retention and adapter/CLI tests.
+- Two independent copied-runner captures executed both sample modes (four fresh
+  kernels) in `/private/tmp/copied-snapshot-acceptance-3jp5snmz`. Default verify,
+  accept, optional-path repeat and default compare succeeded; outputs matched and
+  the accepted snapshot and pointer stayed unchanged. Local driver:
+  `/private/tmp/test_copied_snapshots.py`; results: acceptance-results.json there.
+- Headless Chrome review inspection: six added/removed cards covering text, PNG
+  and DOCX, explicit side labels, distinct green/red badges, two loaded embedded
+  PNGs, no external resources and no horizontal overflow at 1400x1000. Review:
+  that disposable project's addition-removal-review.html.
+- `poetry check --lock`, wheel build and `git diff --check` passed. Wheel inspection
+  confirmed the snapshot console entry point and both copied viewer assets.
+- All eight earlier sample report/guide/table/figure artifacts matched the final
+  smoke under the declared comparison rules. No owner snapshot was accepted or
+  modified in the main repository; test acceptance used disposable projects only.
+
+No remote CI or additional platforms were tested. Existing DOCX page-layout limits
+remain; this work changes comparison previews, not document formatting. Snapshot
+migration/compatibility was intentionally not implemented, as requested.

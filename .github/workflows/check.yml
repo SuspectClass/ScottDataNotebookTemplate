@@ -19,7 +19,6 @@ jobs:
           pipx install poetry==2.5.1
       - run: poetry sync --with notebook,dev
       - run: poetry run poe check
-      - run: poetry run poe baseline-self-test
       - name: Preserve safe synthetic failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

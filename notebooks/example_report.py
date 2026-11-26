@@ -32,27 +32,30 @@
 
 # %% tags=["parameters", "report_internal"]
 PROJECT_ROOT = ".."
-INPUT_ROOT = "examples/data"
+INPUT_ROOT = None
 OUTPUT_ROOT = "exports/interactive"
 TEMPLATE_NOTEBOOK_PATH = "notebooks/example_report.ipynb"
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "synthetic-voting"
-ELECTIONS = ["2024-11-05", "2025-11-04"]
-FOCUS_ELECTION = "2025-11-04"
+ELECTIONS = None
+FOCUS_ELECTION = None
 
 # %% tags=["report_internal"]
 from pathlib import Path
 import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
-from notebook_project.config import load_report
+from notebook_project.config import load_report, effective_parameters
 from notebook_project.figures import FigureManager, configure_style
 from notebook_project.report_display import markdown, ReportDisplay, emit
 from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
 
 project_root = Path(PROJECT_ROOT).resolve()
-input_root = project_root / INPUT_ROOT
 notebook_path = project_root / TEMPLATE_NOTEBOOK_PATH
 report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
+parameters = effective_parameters(report, overrides={k: v for k, v in {"ELECTIONS": ELECTIONS, "FOCUS_ELECTION": FOCUS_ELECTION}.items() if v is not None})
+ELECTIONS = parameters["ELECTIONS"]
+FOCUS_ELECTION = parameters["FOCUS_ELECTION"]
+input_root = project_root / (INPUT_ROOT or report.input_root)
 configure_style()
 figman = FigureManager(report.figures)
 report_display = ReportDisplay()

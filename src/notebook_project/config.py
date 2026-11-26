@@ -35,6 +35,7 @@ class Report:
     required_tables: list[str]
     required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
+    modes: dict[str, dict] = field(default_factory=dict)
 
 
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
@@ -63,6 +64,12 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
             safe_name(value)
         if not all(isinstance(v, str) and v.strip() for v in report.figures.values()):
             raise ValueError("Every figure requires descriptive alt text")
+        for mode, overrides in report.modes.items():
+            safe_name(mode)
+            if mode == "default":
+                raise ValueError("default mode is implicit; set report.parameters instead")
+            if not isinstance(overrides, dict) or set(overrides) - set(report.parameters):
+                raise ValueError("Mode overrides must use declared report parameters")
         if RESERVED.intersection(report.parameters):
             raise ValueError("Report parameters contain reserved runner paths")
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
@@ -82,3 +89,20 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
     if not matches:
         raise ValueError(f"Unknown report: {report_id}")
     return matches[0]
+
+
+def load_reports(project_root: Path, config: str = "config/reports.toml") -> list[Report]:
+    with (project_root / config).open("rb") as stream:
+        entries = tomllib.load(stream)["reports"]
+    if not entries:
+        raise ValueError("Configure at least one report")
+    return [load_report(project_root, config, entry["id"]) for entry in entries]
+
+
+def effective_parameters(report: Report, mode: str = "default", overrides: dict | None = None) -> dict:
+    if mode != "default" and mode not in report.modes:
+        raise ValueError(f"Unknown mode {mode!r} for {report.id}")
+    supplied = overrides or {}
+    if set(supplied) - set(report.parameters):
+        raise ValueError("Overrides must use declared report parameters")
+    return {**report.parameters, **report.modes.get(mode, {}), **supplied}

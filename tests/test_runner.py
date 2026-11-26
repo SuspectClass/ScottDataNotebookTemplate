@@ -39,7 +39,7 @@ def test_unsafe_config_paths(path):
 
 def test_duplicate_report_destinations(root, tmp_path):
     config = tmp_path / "reports.toml"
-    original = (root / "config/reports.toml").read_text()
+    original = (root / "config/reports.toml").read_text().split("[snapshot]")[0]
     config.write_text(original + "\n" + original.replace('id = "synthetic-voting"', 'id = "other"'))
     with pytest.raises(ValueError, match="Duplicate"):
         load_report(root, str(config))

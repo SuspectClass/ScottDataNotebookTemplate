@@ -189,7 +189,6 @@ run manifests and baseline comparison.
 | `check` | Static checks, unit tests, tracked-file hygiene, synthetic smoke |
 | `check-full` | `check` plus the accepted local baseline repeat |
 | `integration` | Explicit snapshot test; set `NOTEBOOK_INPUT_ROOT` first |
-| `baseline-self-test` | Proves an intentional artifact change is detected |
 
 `check` needs no private inputs or local accepted baseline. CI runs it with synthetic
 fixtures. `integration` fails clearly when requested without `NOTEBOOK_INPUT_ROOT`;
@@ -209,42 +208,51 @@ Commit hooks delegate to `check-static`; push hooks delegate to `check`. CI is
 independent of local hook installation. No formatter or strict type policy is
 adopted by this project.
 
-## Baseline review
+## Snapshots and baseline review
 
-Captures are ignored local artifacts. Capture, inspect the report bundle, then
-explicitly accept a reviewed ID:
-
-```bash
-poetry run poe baseline-capture initial
-# Review .notebook-baselines/captures/initial/report/ first.
-poetry run poe baseline-accept initial
-poetry run poe baseline-repeat
-```
-
-Repeat always creates a candidate and writes JSON plus a self-contained HTML
-review under that candidate's `review/`. It never changes the accepted pointer.
-Capture IDs start with a lowercase letter and use lowercase letters, digits,
-underscores or hyphens. Existing captures cannot be overwritten. Acceptance records
-the selected manifest hash and an audit log; subsequent use detects tampering.
-Missing baseline fails before launching a kernel. After an intentional change,
-capture under a new ID, review, then explicitly accept it.
-
-Compare existing runs without executing:
+All snapshot commands live under one executable:
 
 ```bash
-poetry run poe baseline-compare .notebook-baselines/captures/initial .runs/RUN_ID --destination exports/comparison
-poetry run poe baseline-html .notebook-baselines/captures/initial .runs/RUN_ID --destination exports/comparison
+poetry run snapshot help
+poetry run snapshot help compare
+poetry run snapshot capture          # All reports and modes; update latest
+poetry run snapshot verify           # Verify latest
+poetry run snapshot accept           # Explicitly accept latest after reviewing it
+poetry run snapshot repeat --open    # Capture again, compare accepted → latest
 ```
 
-Both write a JSON/HTML review; `html` is a discoverable alias. Exit status is 0 for
-identical analytical outputs, 1 for differences, and 2 for CLI/input errors.
-Provenance differences are shown separately even when outputs match. Markdown,
-tables, and PNGs compare exactly with no numeric tolerance; displayed rate tables
-round to one decimal. DOCX comparison canonicalizes XML and compares styles/media,
-ignoring ZIP packaging and `docProps/core.xml` timestamps. It does not claim that
-identical document structure renders identically across Word versions or fonts.
-Visually review material document-production changes. Timestamps, run paths,
-kernel bookkeeping, and notebook execution counters are not analytical artifacts.
+`latest` and `accepted` are visible links inside `.snapshots/`. `latest` means the
+most recent successful capture; `accepted` moves only when you explicitly accept.
+`capture [PATH]` and `repeat [PATH]` accept an optional destination and never overwrite
+one. Omit PATH for a timestamped destination. Failed captures retain diagnosis files
+and do not move either pointer.
+
+```bash
+poetry run snapshot compare                 # accepted → latest, JSON and HTML
+poetry run snapshot compare OLD NEW --open  # Two existing snapshots
+poetry run snapshot capture --report synthetic-voting
+poetry run snapshot capture --report synthetic-voting --mode default
+poetry run snapshot cleanup                 # Preview only
+poetry run snapshot cleanup --apply --keep 5
+```
+
+Reports are registered once in `config/reports.toml`. Normal parameter defaults live
+in `[reports.parameters]`; optional `[reports.modes.NAME]` tables contain overrides.
+The default mode is implicit. Adding a notebook and one report entry automatically
+includes it in snapshots; there is no second suite/member list. Interactive notebooks
+read the same defaults, with optional literal overrides in their parameter cell.
+
+Comparison always generates JSON and HTML; `--open` opens the HTML. Added content
+shows the candidate preview, removed content the baseline preview, and changed
+content both sides, with explicit labels and green/red/amber status badges. Text,
+PNG and DOCX previews work offline. Provenance differences are reported separately.
+Exit codes are 0 for equal outputs/success, 1 for differences, and 2 for errors.
+
+The snapshot core is copied from the reference BaselineRunner, with a registry
+adapter and a documented patch. See [snapshot details](docs/SNAPSHOTS.md),
+[source provenance and patch notes](docs/LIBRARY_ORIGINS.md), and
+[validation evidence](docs/VALIDATION.md). Mutation/self-tests live in `tests/` and
+run as part of `poetry run poe check`; there is no self-test CLI command.
 
 ## Preserve and reproduce a run
 

@@ -12,6 +12,7 @@ dependencies = [
 
 [project.scripts]
 notebook-project = "notebook_project.cli:main"
+snapshot = "notebook_project.snapshot_cli:main"
 
 [tool.poetry]
 packages = [{ include = "notebook_project", from = "src" }]
@@ -38,7 +39,7 @@ check-static = ["lint", "typecheck"]
 test = "pytest"
 smoke = "notebook-project smoke"
 check = ["check-static", "test", "hygiene", "smoke"]
-check-full = ["check", "baseline-repeat"]
+check-full = ["check", {cmd = "snapshot repeat"}]
 hygiene = "notebook-project hygiene"
 execute = "notebook-project execute"
 export = "notebook-project export"
@@ -46,12 +47,6 @@ materialize = "notebook-project materialize"
 sync = "jupytext --sync notebooks/example_report.py"
 notebook = "jupyter lab notebooks/example_report.ipynb"
 integration = "pytest -o addopts= -m integration tests/test_notebook.py"
-baseline-capture = "notebook-project baseline capture"
-baseline-repeat = "notebook-project baseline repeat"
-baseline-compare = "notebook-project baseline compare"
-baseline-html = "notebook-project baseline html"
-baseline-accept = "notebook-project baseline accept"
-baseline-self-test = "notebook-project baseline self-test"
 enable-hooks = "pre-commit install"
 
 [tool.ruff.lint]

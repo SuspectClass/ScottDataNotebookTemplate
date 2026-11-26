@@ -23,3 +23,6 @@ dist/
 # Per-clone setup state and Poetry configuration
 /.project-setup.json
 /poetry.toml
+
+/.snapshots/
+.snapshot-work-*/
