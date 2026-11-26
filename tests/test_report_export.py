@@ -79,3 +79,30 @@ def test_internal_identified_output_is_excluded(executed, report, tmp_path):
     nbformat.write(nb, executed)
     export_report(executed, tmp_path / "filtered", report)
     assert "PRIVATE_IDENTIFIED" not in (tmp_path / "filtered" / f"{report.slug}.md").read_text()
+
+
+@pytest.mark.parametrize('fault', ['missing', 'duplicate', 'unknown'])
+def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
+    nb = nbformat.read(executed, as_version=4)
+    cell = next(c for c in nb.cells if c.cell_type == 'code' and c.outputs and c.outputs[0].get('data', {}).get(MIME, {}).get('kind') == 'guide')
+    if fault == 'missing':
+        cell.outputs = []
+    elif fault == 'duplicate':
+        cell.outputs.append(cell.outputs[0])
+    else:
+        cell.outputs[0].data[MIME]['name'] = '99-unexpected'
+    nbformat.write(nb, executed)
+    with pytest.raises(ValueError, match='guide'):
+        export_report(executed, tmp_path / 'bad-guide', report)
+
+
+def test_guide_is_separate_and_ordered(executed, report, tmp_path):
+    nb = nbformat.read(executed, as_version=4)
+    nb.cells.reverse()
+    nbformat.write(nb, executed)
+    destination = tmp_path / 'separate'
+    export_report(executed, destination, report)
+    main = (destination / f'{report.slug}.md').read_text()
+    guide = (destination / f'{report.slug}-data-and-methods.md').read_text()
+    assert 'Guide detail' not in main
+    assert [guide.index(name) for name in report.guide_sections] == sorted(guide.index(name) for name in report.guide_sections)

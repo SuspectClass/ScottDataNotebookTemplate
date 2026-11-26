@@ -28,6 +28,11 @@ def smoke(root: Path) -> Path:
     markdown = (run / "report" / "synthetic-voting.md").read_text()
     if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown:
         raise AssertionError("Internal output or unresolved template leaked into report")
+    guide = (run / "report" / "synthetic-voting-data-and-methods.md").read_text()
+    if "## Input tables and validation" in markdown or "## Precinct calculations and Table 2" in markdown:
+        raise AssertionError("Guide details leaked into main report")
+    if "all 60 roster rows" not in guide or "numerators sum to 40" not in guide or "{roster_size" in guide:
+        raise AssertionError("Guide calculations missing or unresolved")
     return run
 
 

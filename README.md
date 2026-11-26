@@ -103,7 +103,7 @@ Each execution creates a new uniquely named directory beneath `.runs/` (or the
 chosen output root), containing:
 
 - `materialized.ipynb`, then `executed.ipynb` with current outputs;
-- `report/` with Markdown, DOCX, semantic PNGs, and TSV tables;
+- `report/` with report and Data and Methods Guide Markdown/DOCX, semantic PNGs, and TSV tables;
 - `manifest.json` with completion status, effective parameters, source/input hashes,
   package/tool versions, and artifact hashes;
 - `snapshot/source/` and `snapshot/inputs/` preserving exact source and input bytes.
@@ -157,6 +157,26 @@ QA output are excluded. Named figures require alt text, stable names and titles.
 Report configuration enumerates required rendered templates, tables, figures, and
 files, so a partial export fails. Markdown and media are the inspectable source
 for the Pandoc-generated DOCX. See package docstrings and focused tests for details.
+
+### Companion Data and Methods Guide
+
+Keep detailed field definitions, formulas, joins, table grain and derivations in
+Markdown cells beside the relevant analysis. Tag each with
+`data-guide:<number>-<name>` and `report_internal`, for example
+`data-guide:03-elections`. Section numbers must be unique. The sample renders
+these sections after all calculations using `render_tagged_markdown_cells`,
+with the same restricted placeholders as report templates, and emits identified
+`guide` outputs. They remain visible in the notebook and are excluded from the
+main report. Internal tags hide source cells from export, not notebook viewers.
+
+Declare the section identifiers in `guide_sections` in report configuration and
+require `<slug>-data-and-methods.md` and `.docx` in `required_artifacts`. The
+exporter collects saved guide outputs in numeric order and creates both documents
+beside the report. Missing, empty, duplicate or undeclared sections fail export.
+Projects without a companion guide can omit `guide_sections`. Keep the main
+report's definitions and caveats sufficient to interpret its findings; put detailed
+table documentation in the guide. Both documents and table files participate in
+run manifests and baseline comparison.
 
 ## Checks and hooks
 

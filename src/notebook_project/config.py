@@ -1,5 +1,5 @@
 """Explicit report configuration; all relative paths start at project_root."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 import tomllib
@@ -34,6 +34,7 @@ class Report:
     required_templates: list[str]
     required_tables: list[str]
     required_artifacts: list[str]
+    guide_sections: list[str] = field(default_factory=list)
 
 
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
@@ -53,7 +54,7 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         seen_slugs.add(report.slug)
         relative_path(report.source)
         relative_path(report.input_root)
-        for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables):
+        for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
             if len(group) != len(set(group)):
                 raise ValueError("Duplicate required identifier or artifact")
         for value in report.inputs + report.required_artifacts:
@@ -65,6 +66,13 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         if RESERVED.intersection(report.parameters):
             raise ValueError("Report parameters contain reserved runner paths")
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
+        if report.guide_sections:
+            expected.update({f"{report.slug}-data-and-methods.md", f"{report.slug}-data-and-methods.docx"})
+        for section in report.guide_sections:
+            if not re.fullmatch(r"[0-9]+-[a-z][a-z0-9_-]*", section):
+                raise ValueError("Invalid guide section identifier")
+        if len({int(s.split("-", 1)[0]) for s in report.guide_sections}) != len(report.guide_sections):
+            raise ValueError("Duplicate guide section order")
         expected.update(f"media/{name}.png" for name in report.figures)
         expected.update(f"tables/{name}.tsv" for name in report.required_tables)
         if not expected.issubset(report.required_artifacts):

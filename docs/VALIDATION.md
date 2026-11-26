@@ -57,3 +57,23 @@ renamed-copy commands/results. The final main run is
 `.runs/20261109T003610Z-c8ca40a738/`, with its executed notebook, source/input snapshots,
 and manifest. `exports/sample/` contains a convenient copy of that report bundle.
 These paths are local verification evidence, not committed runtime dependencies.
+
+## Data and Methods Guide (2026-11-11)
+
+Adapted the ordered notebook-section pattern from DeportationData commit
+`9177c0417108ab84253dd44eb56896da8a3dc616`. A fresh offline synthetic run generated
+separate report and companion guide Markdown/DOCX from the saved notebook.
+Reviewed guide Markdown and DOCX XML: one title, one field-definition table,
+resolved calculation values. Both TSVs and PNGs matched the previous saved sample
+`.runs/20261109T003610Z-c8ca40a738` exactly; this sample is not an accepted baseline.
+Main-report prose adds a guide reference; guide artifacts are intentional additions.
+DOCX pagination/layout has not been visually verified. No accepted local baseline
+was available for a baseline repeat. Focused tests exercise ordering, placeholder
+errors, malformed/duplicate tags, missing/duplicate/unknown saved guide sections,
+and separation from the main report.
+
+Validation: Ruff/MyPy passed; 50 unit tests passed (one opt-in integration test
+excluded); tracked-file hygiene and comparator self-test passed. The aggregate
+`check` reached smoke but the sandbox denied kernel startup. Repeating `poetry run
+poe smoke` with local loopback permission passed, including companion-guide value
+and export-separation assertions (`.runs/20261111T215518Z-4429730f4c`).

@@ -60,6 +60,7 @@ These conventions apply throughout this repository and projects cloned from it. 
 ## Report and export boundary
 
 - Mark notebook-only cells with `report_internal`. Keep dynamic prose in uniquely named `markdown-template:<name>` Markdown cells and render it where it belongs in the report. Missing values/tags, duplicate tags, and missing required rendered content must fail clearly.
+- Keep supplemental calculation and table documentation beside its analysis in `data-guide:<number>-<name>` Markdown cells tagged `report_internal`. Render identified `guide` outputs after calculations and declare required sections/artifacts in report configuration. Export the companion Data and Methods Guide from the same saved notebook, retaining essential definitions and caveats in the main report.
 - Build each chart in its report section and render it through the figure manager with a stable semantic name, such as `figman.render(fig, "monthly_events")`. Keep names, visible titles, and order stable unless the task changes them. Supply descriptive alt text.
 - Explicitly identify report Markdown, tables, and figure outputs using the package's display contract. Do not export arbitrary logs, DataFrame previews, QA output, code inputs, or template source cells. Test filtering; tags have no effect unless the exporter implements them.
 - The notebook owns analysis and narrative order. Package helpers own generic document production; configuration or a thin adapter owns report filenames and special cases.

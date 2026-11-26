@@ -29,11 +29,12 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     filtered = deepcopy(notebook)
     filtered.cells = []
+    guide: dict[str, str] = {}
     seen: set[tuple[str, str]] = set()
     for cell in notebook.cells:
         tags = cell.metadata.get("tags", [])
         if (set(tags) & {"report_internal", "parameters", "injected-parameters"}
-                or any(t.startswith("markdown-template:") for t in tags)):
+                or any(t.startswith(("markdown-template:", "data-guide:")) for t in tags)):
             continue
         if cell.cell_type == "markdown":
             filtered.cells.append(deepcopy(cell))
@@ -41,6 +42,14 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
             for output in cell.outputs:
                 payload = output.get("data", {}).get(MIME)
                 if not payload:
+                    continue
+                if payload["kind"] == "guide":
+                    name = payload["name"]
+                    if name not in report.guide_sections or name in guide:
+                        raise ValueError(f"Unknown or duplicate guide section: {name}")
+                    if not isinstance(payload["text"], str) or not payload["text"].strip():
+                        raise ValueError(f"Empty guide section: {name}")
+                    guide[name] = payload["text"]
                     continue
                 kind, name = payload["kind"], safe_name(payload["name"])
                 if (kind, name) in seen:
@@ -68,12 +77,20 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
                 | {("table", name) for name in report.required_tables})
     if not expected.issubset(seen):
         raise ValueError(f"Missing required rendered content: {sorted(expected - seen)}")
+    if set(guide) != set(report.guide_sections):
+        raise ValueError(f"Missing required guide sections: {sorted(set(report.guide_sections) - set(guide))}")
     markdown, _ = MarkdownExporter().from_notebook_node(filtered)
     markdown_path = destination / f"{report.slug}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
-    subprocess.run([pandoc, str(markdown_path), "--from=markdown", "--to=docx",
-                    f"--resource-path={destination}",
-                    "--output", str(destination / f"{report.slug}.docx")], check=True, cwd=destination)
+    documents = [markdown_path]
+    if report.guide_sections:
+        guide_path = destination / f"{report.slug}-data-and-methods.md"
+        guide_path.write_text("\n\n".join(guide[name] for name in sorted(guide, key=lambda n: int(n.split("-", 1)[0]))) + "\n", encoding="utf-8")
+        documents.append(guide_path)
+    for document in documents:
+        subprocess.run([pandoc, str(document), "--from=markdown", "--to=docx",
+                        f"--resource-path={destination}",
+                        "--output", str(document.with_suffix(".docx"))], check=True, cwd=destination)
     for artifact in report.required_artifacts:
         path = destination / relative_path(artifact)
         if not path.is_file() or not path.stat().st_size:

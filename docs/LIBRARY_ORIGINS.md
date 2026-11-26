@@ -15,3 +15,13 @@ this inventory before copying another version back into a project.
 No voter, API, authentication, geography, redaction, or journey-selection code or
 real data has been copied from NoviDems or the other reference projects. The CSV
 fixtures were generated independently from the rules in examples/data/README.md.
+
+## Companion guide adaptation (2026-11-11)
+
+Based on DeportationData commit `9177c0417108ab84253dd44eb56896da8a3dc616`,
+particularly `render_tagged_markdown_cells`, `write_macomb_data_guide`, and the
+notebook's ordered guide sections. Retains documentation beside its calculations,
+numeric section ordering, format-map interpolation, and companion Markdown/DOCX.
+Uses restricted placeholders and configured section identities here; the notebook
+emits saved guide payloads, and the post-execution exporter creates both documents.
+No in-kernel document write or Macomb-specific schema/content is carried over.

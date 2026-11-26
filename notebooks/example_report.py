@@ -22,6 +22,7 @@
 # The denominator is the same frozen roster in both elections, with every member
 # assumed eligible in each. Participation records indicate whether someone
 # participated, never which candidate or party they supported.
+# Detailed calculations and table fields appear in the companion Data and Methods Guide.
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal setup
@@ -45,8 +46,8 @@ import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report
 from notebook_project.figures import FigureManager, configure_style
-from notebook_project.report_display import markdown, ReportDisplay
-from notebook_project.report_templates import render_markdown_template
+from notebook_project.report_display import markdown, ReportDisplay, emit
+from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
 
 project_root = Path(PROJECT_ROOT).resolve()
 input_root = project_root / INPUT_ROOT
@@ -68,6 +69,31 @@ if FOCUS_ELECTION not in ELECTIONS:
 roster_size = len(voters)
 unknown_precinct = int(voters["precinct"].eq("Unknown").sum())
 print("INTERNAL_DIAGNOSTIC: validation complete; excluded from reports")
+
+# %% [markdown] tags=["data-guide:01-introduction", "report_internal"]
+# # Synthetic Voting Data and Methods Guide
+#
+# This companion to Synthetic voting participation documents the same saved run.
+# All records are invented; the fixed roster contains {roster_size:,} members,
+# assumed eligible in both selected elections. Participation never records vote choice.
+
+# %% [markdown] tags=["data-guide:02-inputs", "report_internal"]
+# ## Input tables and validation
+#
+# Both CSV snapshots are preserved under snapshot/inputs in the run directory.
+# `voters.csv` has one row per voter; `participation.csv` has one row per voter/election.
+#
+# | Input field | Meaning and preparation |
+# | --- | --- |
+# | voters.voter_id | Unique six-digit string identifier; leading zeros retained. |
+# | voters.precinct | Synthetic precinct; whitespace stripped, blanks become Unknown. |
+# | participation.voter_id | Six-digit string referencing exactly one roster member. |
+# | participation.election_date | ISO YYYY-MM-DD calendar date; no timezone conversion. |
+# | participation.method | absentee, in_person, or unknown; not used to select participants. |
+#
+# Missing files/columns, empty roster, malformed IDs/dates, duplicate keys,
+# unmatched participants, and unrecognized methods fail validation. An election
+# absent from participation has unknown coverage and cannot be reported as zero.
 
 # %% [markdown]
 # ## 1. How does participation compare across elections?
@@ -109,6 +135,17 @@ election_display = election_summary.rename(columns={"election": "Election date",
 election_display["Participation (%)"] = election_display["Participation (%)"].map(lambda value: f"{value:.1f}")
 report_display.display_table(election_display, "Participation by election", "election_summary")
 
+# %% [markdown] tags=["data-guide:03-elections", "report_internal"]
+# ## Election calculations and Table 1
+#
+# `tables/election_summary.tsv` has one row per configured election, in ELECTIONS order.
+# Its display columns are Election date (selected ISO date), Participants (count of
+# unique voter/election records), Roster members (all {roster_size:,} roster rows),
+# and Participation (%) (100 × Participants / Roster members, one decimal).
+# Unrounded percentages drive chart heights and the signed last-minus-first
+# change of {rate_change_pp:+.1f} percentage points. Figure labels show counts.
+# Registration and eligibility changes are outside the fixed-roster model.
+
 # %% [markdown]
 # ## 2. How does participation differ by precinct?
 #
@@ -145,6 +182,19 @@ precinct_display = precinct_summary.rename(columns={"precinct": "Precinct", "par
 precinct_display["Participation (%)"] = precinct_display["Participation (%)"].map(lambda value: f"{value:.1f}")
 report_display.display_table(precinct_display, "Participation by precinct", "precinct_summary")
 
+# %% [markdown] tags=["data-guide:04-precincts", "report_internal"]
+# ## Precinct calculations and Table 2
+#
+# `tables/precinct_summary.tsv` has one row per precinct, sorted by label, including Unknown.
+# For {FOCUS_ELECTION}, left join the full roster to selected participation on voter_id
+# with one-to-one validation. Matched rows count as 1, unmatched rows as 0.
+# Precinct is the normalized roster precinct; Participants is the sum of indicators;
+# Roster members is the group size; Participation (%) is 100 × Participants /
+# Roster members, displayed to one decimal. Chart heights use unrounded rates.
+# Group denominators sum to {roster_size:,}; numerators sum to {focus_participants:,}
+# and match the election summary. Unknown includes {unknown_precinct:,} members.
+# These small invented groups support no statistical or causal inference.
+
 # %% [markdown]
 # ## Conclusion
 
@@ -169,3 +219,20 @@ markdown(render_markdown_template("conclusion", globals(), notebook_path=noteboo
 # eligibility changes, causal effects, and vote choice are outside this example.
 # Reported rates are rounded to one decimal; calculations use unrounded values.
 # No random draws, network lookups, or implicit current-date parameters are used.
+
+# %% [markdown] tags=["data-guide:05-reproduction", "report_internal"]
+# ## Reproduction and precision
+#
+# The companion report retains reader-facing definitions and limitations. This
+# guide provides the table/field details. TSVs use the report's display labels and
+# rounded rates, rather than full-precision calculation frames. Rates use percent
+# units (0–100); differences use percentage points. No random draws or current-date
+# defaults are used. The run manifest records effective parameters, tool versions,
+# source/input/lockfile hashes and artifact inventory. Its snapshot preserves source
+# and inputs. See the project README for locked-environment execution instructions.
+# Reproducibility does not establish the correctness of assumptions or interpretation.
+
+# %%
+# Render after all calculations; export both documents from the saved executed notebook.
+for section_name, section_text in render_tagged_markdown_cells("data-guide", globals(), notebook_path=notebook_path):
+    emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
