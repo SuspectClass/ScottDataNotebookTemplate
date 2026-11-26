@@ -50,3 +50,10 @@ and restrict access appropriately when real inputs are used. A publication can l
 a source commit/tag, input manifest, and version-specific Zenodo DOI through one run
 ID; private inputs need a separate authorized retrieval path. No cloud upload or
 publication happens automatically.
+
+
+Snapshot-manager captures use `preserved/source/` and `preserved/inputs/` rather
+than the single-report runner's `snapshot/source/` and `snapshot/inputs/` paths above.
+Use the paths and input inventory recorded in each manifest when reconstructing a
+run. Report defaults and modes belong only in `config/reports.toml`; new reports do
+not require a second registration with the snapshot manager. See SNAPSHOTS.md.
