@@ -193,6 +193,18 @@ displayed or exported. Render the same contract into the guide with
 drift from the exported table. Report-specific cohort and denominator prose stays
 in the notebook.
 
+Display helpers: `ReportDisplay.preview_table(...)` is notebook-only unless given
+`name=`, which publishes the displayed subset as a numbered table plus a row-count
+note (naming `export_name` when rows were cut). `display_table` and `table` also
+accept a pandas Styler: its formatted text, `na_rep`, hidden index and caption are
+kept, CSS is not (multi-level column headers are joined with " / "; newlines in cells are rejected), and the TSV holds the unformatted data (give the caption to
+`display_table`, not the Styler). `FigureManager(alt_text, export_dir=None,
+dpi=180)` publishes figures from the saved notebook; with `export_dir` it also
+writes `<name>.png` and `figures-unnumbered/<name>.png` at once, never inside
+`.snapshots` or any `protected_dirs`. Exported DOCX files keep table rows on one
+page, use Word's Title style for the guide's `# ` title, and carry figure alt text
+as drawing descriptions without visible image captions.
+
 ## Checks and hooks
 
 | Command (`poetry run poe …`) | Purpose |
