@@ -3,7 +3,7 @@
 1. Clone this repository into a new directory.
 2. Run `python3.13 scripts/setup_project.py` there and enter your project name.
 
-Install Python 3.13, Poetry 2.x, Git, and Pandoc before setup. The script installs
+Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
 It requires network access during dependency installation. After setup, use
 `poetry run poe execute` or `poetry run poe notebook`.

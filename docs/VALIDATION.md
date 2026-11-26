@@ -174,3 +174,14 @@ Added/removed text, PNG and DOCX artifacts receive labeled, colored previews.
 No remote CI or additional platforms were tested. Existing DOCX page-layout limits
 remain; this work changes comparison previews, not document formatting. Snapshot
 migration/compatibility was intentionally not implemented, as requested.
+
+## Unpinned Python version (2026-11-26)
+
+`requires-python` is now `>=3.11` (the `tomllib` minimum) instead of 3.13 only;
+setup, CI and MyPy use the default `python3`. Relocking kept every existing package
+version and added alternatives needed only below 3.13. On macOS with Python 3.14.7
+and Poetry 2.5.1, `poetry check --lock` and `poetry run poe check` passed: Ruff/MyPy,
+68 unit tests (one opt-in integration test excluded), hygiene and fresh synthetic
+smoke (`.runs/20261126T051105Z-5704cf2f28`). Its report, guide, both TSVs and both
+PNGs are byte-identical to the Python 3.13 run `.runs/20261115T174808Z-b9c1f7f43c`.
+Python 3.11–3.13 were not tested after this change, and CI has not run remotely.

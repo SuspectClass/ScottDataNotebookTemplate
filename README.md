@@ -19,7 +19,8 @@ one README to maintain; update its project overview and changed commands in plac
 
 ## Start a new project
 
-Install Python **3.13**, Poetry **2.x**, Git, and Pandoc first. Then:
+Install Python 3 (3.11 or newer; the default `python3` is used), Poetry **2.x**, Git,
+and Pandoc first. Then:
 
 ```bash
 git clone <repository-url> my-analysis
@@ -47,7 +48,7 @@ For an existing configured project or recovery from an interrupted installation:
 
 ```bash
 poetry config virtualenvs.in-project true --local
-poetry env use python3.13
+poetry env use python3
 poetry sync --with notebook,dev
 poetry run poe enable-hooks
 ```

@@ -19,8 +19,8 @@ def main():
     if state.exists():
         print('This clone is already configured. See README.md for normal usage.')
         return 0
-    if sys.version_info[:2] != (3, 13):
-        parser.error('Run this script with Python 3.13: python3.13 scripts/setup_project.py')
+    if sys.version_info < (3, 11):
+        parser.error('Python 3.11 or newer is required; run this script with a newer python3.')
     if not args.no_install:
         for executable in ('poetry', 'pandoc', 'git'):
             if not shutil.which(executable):
