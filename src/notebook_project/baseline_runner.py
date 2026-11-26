@@ -43,7 +43,6 @@ class ReviewEntry(TypedDict):
     status: str
     reason: str
     members: NotRequired[dict[str, list[str]]]
-    ignored_members: NotRequired[list[str]]
 
 
 def _normalized_member(name: str, data: bytes, ignored: dict[str, dict[str, str]]) -> bytes:
@@ -332,7 +331,10 @@ class BaselineRunner(ABC):
                                 continue
                             changes = _zip_changes(a, b, self.ignored_zip_xml_fields)
                             if changes["ignored"]:
-                                ignored.append({**entry, "members": changes["ignored"]})
+                                ignored.append({
+                                    **entry, "members": changes["ignored"],
+                                    "fields": {m: sorted(self.ignored_zip_xml_fields.get(m, {})) for m in changes["ignored"]},
+                                })
                             if any(changes[key] for key in ("added", "removed", "changed")):
                                 entries.append({**entry, "status": "changed", "reason": "package contents differ",
                                                 "members": changes})
@@ -656,12 +658,6 @@ class BaselineRunner(ABC):
         for entry in result["entries"]:
             counts[entry["status"]] += 1
             grouped.setdefault(entry["path"], {})[entry["mode"]] = entry.copy()
-        for entry in result["ignored_package_metadata"]:
-            mode_entries = grouped.setdefault(entry["path"], {})
-            mode_entry = mode_entries.setdefault(
-                entry["mode"], {"mode": entry["mode"], "status": "ignored", "reason": "timestamp fields differ"},
-            )
-            mode_entry["ignored_members"] = entry["members"]
         total = sum(counts.values())
         output.parent.mkdir(parents=True, exist_ok=True)
         cards = []
@@ -688,10 +684,8 @@ class BaselineRunner(ABC):
                     body = self._image_compare_html(
                         left if status != "added" else None, right if status != "removed" else None,
                     )
-                elif "members" in entry or "ignored_members" in entry:
-                    changes = {key: names for key, names in entry.get("members", {}).items() if key != "ignored"}
-                    if "ignored_members" in entry:
-                        changes["ignored timestamp fields"] = entry["ignored_members"]
+                elif "members" in entry:
+                    changes = {key: names for key, names in entry["members"].items() if key != "ignored"}
                     parts = []
                     with ZipFile(left) as a, ZipFile(right) as b:
                         for kind, names in changes.items():
@@ -719,6 +713,27 @@ class BaselineRunner(ABC):
                 f'<details class="change {overall}" open><summary><span class="badge">{overall}</span> '
                 f'<code>{html.escape(relative)}</code> <small>({len(entries)} mode(s))</small></summary>{mode_details}</details>'
             )
+        # "Close enough": packages whose only differences are configured incidental
+        # fields (default: core.xml created/modified). Shown, but not counted as changes.
+        for item in sorted(result["ignored_package_metadata"], key=lambda i: (i["path"], i["mode"])):
+            left, right = baseline / item["mode"] / item["path"], candidate / item["mode"] / item["path"]
+            field_items = "".join(
+                f"<li><code>{html.escape(member)}</code>: {', '.join(f'<code>{html.escape(f)}</code>' for f in names)}</li>"
+                for member, names in item["fields"].items()
+            )
+            parts = []
+            with ZipFile(left) as a, ZipFile(right) as b:
+                for name in item["members"]:
+                    before = [a.read(entry) for entry in a.infolist() if entry.filename == name]
+                    after = [b.read(entry) for entry in b.infolist() if entry.filename == name]
+                    parts.append(f"<details><summary><code>{html.escape(name)}</code></summary>"
+                                 f"{render_diff(_office_member_diff(name, before, after))}</details>")
+            cards.append(
+                '<details class="change close-enough"><summary><span class="badge">CLOSE ENOUGH</span> '
+                f'<code>{html.escape(item["path"])}</code> <small>{html.escape(item["mode"])}: only configured '
+                'fields differ; not counted as a change</small></summary>'
+                f'<p>Fields shown but not counted:</p><ul>{field_items}</ul>{"".join(parts)}</details>'
+            )
         diagnostics = ""
         for label, value in (
             ("Run modes", result["mode_changes"] if any(result["mode_changes"].values()) else {}),
@@ -740,6 +755,7 @@ class BaselineRunner(ABC):
     h1{{margin-bottom:.25rem}} .meta{{color:#52606d;margin:0 0 1.2rem}} .counts{{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0 1.5rem}}
     .pill,.badge{{padding:.15rem .55rem;border-radius:1rem;background:#eef2f6}} .removed .badge{{background:#ffe1df}} .added .badge{{background:#dff5e5}} .changed .badge{{background:#fff0c2}}
     details.change{{border:1px solid #d6dde5;border-radius:6px;margin:.5rem 0;overflow:hidden}} summary{{cursor:pointer;padding:.65rem .8rem;background:#f7f9fb}}
+    .close-enough .badge{{background:#dff5e5;color:#137333}}
     .mode.removed .badge{{background:#ffe1df}} .mode.added .badge{{background:#dff5e5}} .mode.changed .badge{{background:#fff0c2}}
     details.mode{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.mode summary{{background:white;font-size:.92rem}}
     summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;padding:.8rem;margin:0;font:12px/1.45 ui-monospace,monospace;background:#fbfcfd}}
@@ -756,7 +772,7 @@ class BaselineRunner(ABC):
     </style>
     <h1>Notebook baseline review</h1>
     <p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
-    <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span></div>
+    <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span><span class="pill">{len(result["ignored_package_metadata"])} CLOSE ENOUGH metadata difference(s)</span></div>
     {diagnostics}
     <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
     <div class="format-toggle"><span>View diffs:</span>

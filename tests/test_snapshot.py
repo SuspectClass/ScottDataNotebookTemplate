@@ -513,3 +513,25 @@ def test_review_offers_diff_view_toggle_defaulting_to_line_by_line(project):
     text = (b / 'review.html').read_text()
     assert 'name="format" value="line-by-line" checked' in text
     assert 'value="side-by-side"' in text and "renderDiffs('line-by-line')" in text
+
+
+def test_close_enough_card_names_ignored_fields_and_is_counted_separately(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    for run, stamp in ((a, '2026-01-01'), (b, '2027-02-02')):
+        package(run / 'example/default/exports/example.docx', [
+            ('word/document.xml', '<document>count</document>'), ('docProps/core.xml', core(created=stamp, modified=stamp))])
+    refresh(a); refresh(b)
+    result = adapter.html_report(a, b, b / 'review.html')
+    text = (b / 'review.html').read_text()
+    assert result['changed'] == 0 and result['mode_file_changes'] == 0
+    assert 'CLOSE ENOUGH' in text and '1 CLOSE ENOUGH metadata difference(s)' in text
+    assert '<code>created</code>' in text and '<code>modified</code>' in text
+    assert 'docProps/core.xml' in text and 'not counted as a change' in text
+    # A real change in the same package is a change card, with the ignored part still separate.
+    package(b / 'example/default/exports/example.docx', [
+        ('word/document.xml', '<document>other</document>'), ('docProps/core.xml', core(created='2027-02-02', modified='2027-02-02'))])
+    refresh(b)
+    result = adapter.html_report(a, b, b / 'review.html')
+    assert result['changed'] == 1
+    assert '1 CLOSE ENOUGH metadata difference(s)' in (b / 'review.html').read_text()
