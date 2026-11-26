@@ -1,8 +1,6 @@
 # Snapshot commands and shared report registry
 
-The snapshot manager uses a **copied** DeportationData BaselineRunner. Its source
-hashes and patch are recorded in `SNAPSHOT_SOURCE.json` and `SNAPSHOT_RUNNER.patch`.
-The adapter supplies project configuration; the copied manager owns the orchestration,
+The snapshot manager uses a **copied** BaselineRunner. The adapter supplies project configuration; the copied manager owns the orchestration,
 verification loop, comparison, diff viewer, acceptance and retention algorithm.
 
 ## Commands
@@ -137,5 +135,4 @@ inside `.snapshots/`. `latest`/`accepted` targets remain protected regardless.
 Mutation checks live in `tests/test_snapshot.py`; source retention tests were copied
 into `tests/test_snapshot_cleanup.py`. `poetry run poe check` runs unit checks and a
 fresh synthetic single-report smoke without any accepted/private baseline. `check-full`
-adds `snapshot repeat` and therefore requires an accepted snapshot. Real independent
-snapshot captures and HTML rendering evidence are documented in VALIDATION.md.
+adds `snapshot repeat` and therefore requires an accepted snapshot.

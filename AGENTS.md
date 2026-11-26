@@ -26,7 +26,7 @@ These conventions apply throughout this repository and projects cloned from it. 
 - In the template repository, read `docs/DESIGN.md` before changing the scaffold. It defines the design decisions, contracts, and release acceptance test.
 - Keep this example's data wholly synthetic. Its fixed roster assumes eligibility in both configured elections; participation means participation only. Retain leading-zero string IDs and the explicit Unknown precinct. An absent election is unknown coverage, not zero participation.
 - Keep report ID, parameters, figure descriptions, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
-- When changing helpers imported from other projects, update `docs/LIBRARY_ORIGINS.md` with source, retained behavior, and changes. Do not add a runtime dependency on sibling repositories.
+- Do not add a runtime dependency on sibling repositories.
 - Source projects are read-only. Import their code per the section below; private inputs, names, absolute paths, and domain assumptions must not survive generalization, but command syntax and features do.
 - Keep the template small: no unrelated additions. A generator, separately released framework, remote storage integration, or migration of existing projects requires a concrete task. Small is not a reason to omit features of imported tools.
 <!-- END TEMPLATE MAINTAINERS -->
@@ -35,7 +35,7 @@ These conventions apply throughout this repository and projects cloned from it. 
 
 Importing a tool is **copy, then generalize**. Never reimplement it from a description or plan. Details: `docs/IMPORTING.md`.
 
-- First commit: verbatim copy of the source, with repo/commit recorded in `docs/LIBRARY_ORIGINS.md`. If the source is unavailable, stop and ask.
+- First commit: verbatim copy of the source, with its repository, commit and file paths in the commit message (reword an unpushed copy commit that lacks them). If the source is unavailable, stop and ask.
 - Next: generalize (move project-specific names, paths, and hardcoded values into config or an adapter) and port plus add tests, as separate commits.
 - Preserve the interface (commands, flags, outputs, config keys) and behavior under default config. Ask before changing either.
 - Every source feature must end up kept, generalized, or omitted with owner approval. Report gaps; never describe a partial port as the same tool.
@@ -91,7 +91,10 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 
 ## Data and repository hygiene
 
-- `plans/` holds working documents for current work: plans, checklists, inventories, audits. It is git-ignored and discarded when the work is done; the code, tests, and `docs/` should then speak for themselves. `docs/` holds durable documentation that stays accurate as the code changes. Before discarding a plan, move any lasting facts (contracts, origins, known limitations) into `docs/`, code, or tests. Tracked files must not link to `plans/`.
+- Keep working files in `plans/`: plans, checklists, inventories, audits, scratch notes and drafts. It is git-ignored and discarded when the work is done. Tracked files must not link to `plans/`.
+- Put only durable project documentation in `docs/`: contracts, design decisions and instructions that stay true as the code changes. Do not commit history lessons: how or when something was done, parity or validation logs, dated results, diffs against a source, or the reasons for past decisions. Those belong in the commit message or PR description. Before adding a doc, name who will read it and what they would do differently without it.
+- Document each thing once, where its reader will look. Usage goes in the tool's `--help` plus a short README summary; contracts in `docs/DESIGN.md`; the reason for non-obvious code in a comment; feature file lists in `docs/FEATURES.md` once it exists. A new standalone document needs a reason none of those fit. Before discarding a plan, move any lasting fact to one of these places and drop the rest.
+- When a PR gets review feedback, rewrite its branch history so the changes read as if they were made that way from the start: fold fixes into the commits they belong to, keep one logical change per commit (a verbatim copy stays its own first commit), and update the PR with `git push --force-with-lease`. Do not append "address review feedback" commits. Rewrite history only on a PR branch or on local commits that have not been pushed; never rewrite `main` or any other pushed branch, and say when you have rewritten a PR branch.
 - Commit source, configuration, lockfiles, documentation, and explicitly safe synthetic fixtures. Keep private data, credentials, caches, executed notebooks, exports, run manifests, and local baselines out of Git by default.
 - Ignore rules do not untrack existing files and do not protect sensitive literals in source. Inspect staged/tracked files when changing data or artifact paths. Avoid printing private records or secrets into logs and test artifacts.
 - Keep hooks configured in version control and installation explicit per clone. Hooks delegate to project tasks; CI verifies safe synthetic checks independently. Do not bypass failing checks to finish a task.
