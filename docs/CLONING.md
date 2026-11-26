@@ -5,6 +5,9 @@
 
 Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
+It also writes `docs/VENDORED_FEATURES.md`, recording the template commit each
+template feature came from, so a later "update the baselines feature" request has a
+starting point; see [FEATURES.md](FEATURES.md).
 It requires network access during dependency installation. After setup, use
 `poetry run poe execute` or `poetry run poe notebook`.
 
