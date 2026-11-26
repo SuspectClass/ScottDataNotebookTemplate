@@ -1,7 +1,7 @@
 # Start another analysis
 
 1. Clone this repository into a new directory.
-2. Run `python3.13 scripts/setup_project.py` there and enter your project name.
+2. Run `./scripts/setup_project.py` there and enter your project name.
 
 Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.

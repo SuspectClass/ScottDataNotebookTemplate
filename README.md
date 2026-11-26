@@ -25,7 +25,7 @@ and Pandoc first. Then:
 ```bash
 git clone <repository-url> my-analysis
 cd my-analysis
-python3.13 scripts/setup_project.py
+./scripts/setup_project.py
 ```
 
 Enter your project name when prompted. Setup configures the package name and README,
