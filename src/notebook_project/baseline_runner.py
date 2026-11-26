@@ -560,6 +560,10 @@ class BaselineRunner(ABC):
         return {"verified": True, "modes": verified}
 
 
+    def preview_sorts_rows(self, suffix: str) -> bool:
+        """Whether text previews of this table type sort rows (as the comparison does)."""
+        return True
+
     def include_artifact(self, relative: str) -> bool:
         return True
 
@@ -584,15 +588,13 @@ class BaselineRunner(ABC):
                     with path.open(encoding="utf-8-sig", newline="") as stream:
                         reader = csv.reader(stream, delimiter="\t")
                         rows = list(reader)
-                    return (["\t".join(rows[0])] if rows else []) + [
-                        "\t".join(row) for row in rows[1:]
-                    ]
+                    body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
+                    return (["\t".join(rows[0])] if rows else []) + ["\t".join(row) for row in body]
                 if suffix == ".csv":
                     with path.open(encoding="utf-8-sig", newline="") as stream:
                         rows = list(csv.reader(stream))
-                    return ([",".join(rows[0])] if rows else []) + [
-                        ",".join(row) for row in rows[1:]
-                    ]
+                    body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
+                    return ([",".join(rows[0])] if rows else []) + [",".join(row) for row in body]
                 if suffix == ".json":
                     try:
                         return json.dumps(json.loads(path.read_text(encoding="utf-8")), indent=2, sort_keys=True).splitlines()

@@ -173,6 +173,10 @@ class SnapshotAdapter(BaselineRunner):
     def verification_summary(self, parameters):
         return {"parameters": parameters}
 
+    def preview_sorts_rows(self, suffix):
+        # Previews follow the comparison: only unordered TSV ignores row order.
+        return suffix == ".tsv" and self.comparison_policy["tsv"] == "unordered"
+
     def include_artifact(self, relative):
         return Path(relative).parts[0] == "exports"
 

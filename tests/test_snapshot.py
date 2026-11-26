@@ -535,3 +535,21 @@ def test_close_enough_card_names_ignored_fields_and_is_counted_separately(projec
     result = adapter.html_report(a, b, b / 'review.html')
     assert result['changed'] == 1
     assert '1 CLOSE ENOUGH metadata difference(s)' in (b / 'review.html').read_text()
+
+
+@pytest.mark.parametrize('policy,sorted_preview', [('ordered', False), ('unordered', True)])
+def test_tsv_preview_sorts_rows_only_when_comparison_ignores_order(project, policy, sorted_preview):
+    registry = project / 'config/reports.toml'
+    registry.write_text(registry.read_text() + f'\n[snapshot]\npng = "pixels"\ntsv = "{policy}"\n')
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    (a / 'example/default/exports/tables/counts.tsv').write_text('Count\n9\n1\n')
+    (b / 'example/default/exports/tables/counts.tsv').write_text('Count\n1\n9\n2\n')
+    refresh(a); refresh(b)
+    preview = adapter._review_diff(a / 'example/default/exports/tables/counts.tsv',
+                                   b / 'example/default/exports/tables/counts.tsv', 'counts.tsv')
+    lines = preview.splitlines()
+    if sorted_preview:
+        assert '+2' in lines and not any(l in {'-9', '+9', '-1', '+1'} for l in lines)
+    else:
+        assert '-9' in lines or '+1' in lines  # order-only moves are visible
