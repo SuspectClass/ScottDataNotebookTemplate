@@ -85,3 +85,52 @@ def test_docs_templates_include_description_derivation_and_stream_output():
         "* **`request_id`**: Request identifier.\n"
         "* **`month`**: Preparation month."
     )
+
+
+def test_guide_markdown_states_grain_artifact_units_and_derivations():
+    table = Table("rates", "One row per group.", "tables/rates.tsv").add_column(
+        Column("Rate (%)", "Share that participated.", "100 × a / b.", "percent, one decimal")
+    )
+    assert table.guide_markdown() == (
+        "Table `rates`: One row per group.\n"
+        "Artifact: `tables/rates.tsv`.\n\n"
+        "* **`Rate (%)`**: Share that participated. Unit: percent, one decimal. "
+        "Derivation: 100 × a / b."
+    )
+    assert Table("t", "Grain.").add_column(Column("a", "A.")).guide_markdown() == (
+        "Table `t`: Grain.\n\n* **`a`**: A."
+    )
+
+
+def test_export_escapes_delimiters_quotes_and_newlines():
+    table = Table("t", "g").add_column(Column("a", "A")).add_column(Column("b", "B"))
+    frame = pd.DataFrame({"a": ["x\ty", 'say "hi"'], "b": ["line1\nline2", "a|b"]})
+    output = StringIO()
+    table.to_csv(frame, output, sep="\t", index=False)
+    back = pd.read_csv(StringIO(output.getvalue()), sep="\t", dtype=str)
+    assert back.equals(frame)
+
+
+def test_display_table_rejects_drift_before_emitting(monkeypatch):
+    from notebook_project.report_display import ReportDisplay
+
+    payloads = []
+    monkeypatch.setattr("notebook_project.report_display.emit", lambda p, **k: payloads.append(p))
+    table = make_table()
+    good = pd.DataFrame({"request_id": ["a"], "month": ["2026-01"]})
+    display = ReportDisplay()
+    display.display_table(good, "Good", "good", table)
+    emitted = len(payloads)
+    for bad in (good.assign(extra=1), good.drop(columns="month"), good[["month", "request_id"]]):
+        with pytest.raises(ValueError, match="columns do not match"):
+            display.display_table(bad, "Bad", "bad", table)
+    assert len(payloads) == emitted
+
+
+def test_example_notebook_guide_comes_from_the_export_contract():
+    from pathlib import Path
+
+    source = (Path(__file__).parents[1] / "notebooks" / "example_report.py").read_text()
+    assert "election_table.guide_markdown()" in source
+    assert "precinct_table.guide_markdown()" in source
+    assert "display_table(election_display, \"Participation by election\", \"election_summary\", election_table)" in source
