@@ -281,10 +281,9 @@ class BaselineRunner(ABC):
                 reader = csv.DictReader(stream, delimiter="\t")
                 fields = list(reader.fieldnames or ())
                 rows = list(reader)
-                if path.name == "source_manifest.tsv":
-                    # Redaction changes file byte counts and hashes; still require
-                    # matching sources, types, and parsed row counts.
-                    fields = [field for field in fields if field not in {"bytes", "sha256"}]
+                ignored_columns = self.ignored_tsv_columns(path)
+                if ignored_columns:
+                    fields = [field for field in fields if field not in ignored_columns]
                     rows = [{key: value for key, value in row.items() if key in fields} for row in rows]
                 stable_rows = [tuple(sorted(row.items())) for row in rows]
                 return (tuple(fields), tuple(sorted(stable_rows)))
@@ -559,6 +558,14 @@ class BaselineRunner(ABC):
             }
         return {"verified": True, "modes": verified}
 
+
+    def ignored_tsv_columns(self, path: Path) -> set[str]:
+        """TSV columns excluded from comparison for this file (default: none).
+
+        FlockData used this for a redaction-dependent source manifest's byte count
+        and hash columns; that project-specific rule is now an adapter hook.
+        """
+        return set()
 
     def preview_sorts_rows(self, suffix: str) -> bool:
         """Whether text previews of this table type sort rows (as the comparison does)."""

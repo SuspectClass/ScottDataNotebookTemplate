@@ -253,9 +253,25 @@ content both sides, with explicit labels and green/red/amber status badges. Text
 PNG and DOCX previews work offline. Provenance differences are reported separately.
 Exit codes are 0 for equal outputs/success, 1 for differences, and 2 for errors.
 
-The snapshot core is a copied BaselineRunner with a registry adapter; see
-[snapshot details](docs/SNAPSHOTS.md). Mutation/self-tests live in `tests/` and
-run as part of `poetry run poe check`; there is no self-test CLI command.
+`poetry run snapshot help [command]` is the full command reference: per-command
+behavior, exit codes, kernel selection and the operation lock. `compare --output PATH`
+writes the review elsewhere and `repeat --baseline PATH` compares against another
+snapshot. Each `accept` is appended to `.snapshots/acceptance.jsonl`. Comparison
+policy lives in `config/reports.toml`:
+
+```toml
+[snapshot]
+png = "pixels"    # or "bytes"
+tsv = "ordered"   # or "unordered" (sort whole rows), "bytes"
+```
+
+Packages (DOCX, PPTX, XLSX, any ZIP) compare member by member and ignore only the
+`created`/`modified` timestamps in `docProps/core.xml`; such packages appear as
+"CLOSE ENOUGH" in the review and are not counted as changes. These checks do not
+authenticate evidence against someone able to replace all manifests and content,
+or establish analytical correctness. The snapshot core is a copied BaselineRunner
+with a registry adapter. Mutation/self-tests live in `tests/` and run as part of
+`poetry run poe check`; there is no self-test CLI command.
 
 ## Preserve and reproduce a run
 

@@ -553,3 +553,30 @@ def test_tsv_preview_sorts_rows_only_when_comparison_ignores_order(project, poli
         assert '+2' in lines and not any(l in {'-9', '+9', '-1', '+1'} for l in lines)
     else:
         assert '-9' in lines or '+1' in lines  # order-only moves are visible
+
+
+def test_base_tsv_columns_can_be_excluded_by_adapter_hook(tmp_path):
+    class Runner(SnapshotAdapter):
+        def __init__(self):
+            pass
+        def ignored_tsv_columns(self, path):
+            return {'sha256'}
+    left, right = tmp_path / 'a.tsv', tmp_path / 'b.tsv'
+    left.write_text('name\tsha256\nx\t1\n')
+    right.write_text('name\tsha256\nx\t2\n')
+    runner = Runner()
+    assert BaselineRunner._artifact_value(runner, left) == BaselineRunner._artifact_value(runner, right)
+    right.write_text('name\tsha256\ny\t2\n')
+    assert BaselineRunner._artifact_value(runner, left) != BaselineRunner._artifact_value(runner, right)
+    assert BaselineRunner.ignored_tsv_columns(object(), left) == set()  # default: nothing excluded
+
+
+def test_help_documents_exit_codes_lock_and_command_details(capsys):
+    from notebook_project.snapshot_cli import main
+    assert main(['help']) == 0
+    out = capsys.readouterr().out
+    assert 'Exit codes' in out and '.operation-lock' in out and '$SNAPSHOT_KERNEL' in out
+    assert main(['help', 'accept']) == 0
+    assert 'acceptance.jsonl' in capsys.readouterr().out
+    assert main(['help', 'compare']) == 0
+    assert 'CLOSE ENOUGH' in capsys.readouterr().out
