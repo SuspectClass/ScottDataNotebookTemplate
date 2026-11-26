@@ -283,13 +283,13 @@ class SnapshotAdapter(BaselineRunner):
             result["difference_count"] += 1
         return result
 
-    def html_report(self, baseline, candidate, output):
+    def html_report(self, baseline, candidate, output, *, result=None):
         # HTML generation is also an evidence operation, not a corruption bypass.
         self.verify(baseline)
         self.verify(candidate)
         data = json.loads((baseline / "manifest.json").read_text())
         saved = SnapshotAdapter(baseline / "preserved/source", data["config"], **data["selection"])
-        return BaselineRunner.html_report(saved, baseline, candidate, output)
+        return BaselineRunner.html_report(saved, baseline, candidate, output, result=result)
 
     def validate_cleanup(self, capture):
         self.verify(capture)
