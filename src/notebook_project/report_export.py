@@ -7,6 +7,7 @@ import subprocess
 import nbformat
 from nbconvert import MarkdownExporter
 from .config import Report, relative_path, safe_name
+from .data_methods_export import finish_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
 
@@ -82,15 +83,18 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     markdown, _ = MarkdownExporter().from_notebook_node(filtered)
     markdown_path = destination / f"{report.slug}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
-    documents = [markdown_path]
+    # Without implicit_figures, descriptive alt text is not repeated as a visible caption.
+    subprocess.run([pandoc, str(markdown_path), "--from=markdown-implicit_figures", "--to=docx",
+                    f"--resource-path={destination}",
+                    "--output", str(markdown_path.with_suffix(".docx"))], check=True, cwd=destination)
+    finish_docx(markdown_path.with_suffix(".docx"),
+                figure_descriptions={f"{name}.png": alt for name, alt in report.figures.items()})
     if report.guide_sections:
-        guide_path = destination / f"{report.slug}-data-and-methods.md"
-        guide_path.write_text("\n\n".join(guide[name] for name in sorted(guide, key=lambda n: int(n.split("-", 1)[0]))) + "\n", encoding="utf-8")
-        documents.append(guide_path)
-    for document in documents:
-        subprocess.run([pandoc, str(document), "--from=markdown", "--to=docx",
-                        f"--resource-path={destination}",
-                        "--output", str(document.with_suffix(".docx"))], check=True, cwd=destination)
+        text = "\n\n".join(guide[name] for name in sorted(guide, key=lambda n: int(n.split("-", 1)[0]))) + "\n"
+        title, _, _ = text.partition("\n")
+        if not title.startswith("# "):
+            raise ValueError("The first guide section must begin with a '# ' document title")
+        write_data_and_methods_guide(text, destination, title=title[2:], stem=f"{report.slug}-data-and-methods")
     for artifact in report.required_artifacts:
         path = destination / relative_path(artifact)
         if not path.is_file() or not path.stat().st_size:

@@ -106,3 +106,53 @@ def test_guide_is_separate_and_ordered(executed, report, tmp_path):
     guide = (destination / f'{report.slug}-data-and-methods.md').read_text()
     assert 'Guide detail' not in main
     assert [guide.index(name) for name in report.guide_sections] == sorted(guide.index(name) for name in report.guide_sections)
+
+
+def _document(path):
+    import zipfile
+    import xml.etree.ElementTree as ET
+    with zipfile.ZipFile(path) as archive:
+        return ET.fromstring(archive.read("word/document.xml"))
+
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+
+
+def _paragraph_styles(root):
+    return [(p.find(f"{W}pPr/{W}pStyle").get(f"{W}val") if p.find(f"{W}pPr/{W}pStyle") is not None else None,
+             "".join(t.text or "" for t in p.iter(f"{W}t"))) for p in root.iter(f"{W}p")]
+
+
+def test_docx_finishing_for_report_and_guide(executed, report, tmp_path):
+    destination = tmp_path / "docx"
+    export_report(executed, destination, report)
+    guide_text = (destination / f"{report.slug}-data-and-methods.md").read_text()
+    assert guide_text.startswith("# Test guide title\n")
+    guide = _document(destination / f"{report.slug}-data-and-methods.docx")
+    titles = [text for style, text in _paragraph_styles(guide) if style == "Title"]
+    assert titles == ["Test guide title"]
+    assert not any(style and style.startswith("Heading") and text == "Test guide title"
+                   for style, text in _paragraph_styles(guide))
+    main = _document(destination / f"{report.slug}.docx")
+    for root in (main, guide):
+        rows = list(root.iter(f"{W}tr"))
+        assert all(row.find(f"{W}trPr/{W}cantSplit") is not None for row in rows)
+    assert list(main.iter(f"{W}tr"))
+    described = {d.get("descr") for d in main.iter(f"{WP}docPr")}
+    assert described == set(report.figures.values())
+    styles = {style for style, _ in _paragraph_styles(main)}
+    assert "ImageCaption" not in styles and "CaptionedFigure" not in styles
+    assert "](media/" in (destination / f"{report.slug}.md").read_text()
+
+
+def test_guide_without_title_is_rejected(executed, report, tmp_path):
+    nb = nbformat.read(executed, as_version=4)
+    for cell in nb.cells:
+        for output in cell.get("outputs", []):
+            payload = output.get("data", {}).get(MIME)
+            if payload and payload["kind"] == "guide":
+                payload["text"] = payload["text"].replace("# Test guide title", "Untitled")
+    nbformat.write(nb, executed)
+    with pytest.raises(ValueError, match="document title"):
+        export_report(executed, tmp_path / "untitled", report)
