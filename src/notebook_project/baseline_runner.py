@@ -119,6 +119,11 @@ class BaselineRunner(ABC):
     def notebook_name(self) -> str: ...
 
     @property
+    def notebook_sources(self) -> tuple[tuple[Path, str], ...]:
+        """Source notebooks to execute together for one complete artifact capture."""
+        return ((self.notebook_source, self.notebook_name),)
+
+    @property
     @abstractmethod
     def data_dir(self) -> Path: ...
 
@@ -336,8 +341,9 @@ class BaselineRunner(ABC):
                 f"Refusing to replace existing baseline: {destination}\n"
                 "Choose a new destination to capture a separate baseline."
             )
-        if not self.notebook_source.is_file():
-            raise FileNotFoundError(self.notebook_source)
+        missing_sources = [source for source, _ in self.notebook_sources if not source.is_file()]
+        if missing_sources:
+            raise FileNotFoundError("Notebook sources are missing:\n" + "\n".join(map(str, missing_sources)))
         missing = [path for path in self.source_inputs if not path.is_file()]
         if missing:
             raise FileNotFoundError("Required baseline inputs are missing:\n" + "\n".join(map(str, missing)))
@@ -350,64 +356,80 @@ class BaselineRunner(ABC):
             snapshot = temp_root / "baseline"
             snapshot.mkdir()
             records = {}
+            source_records = [
+                {
+                    "source": str(source.relative_to(self.code_dir)),
+                    "source_sha256": self.sha256(source),
+                    "notebook_name": name,
+                }
+                for source, name in self.notebook_sources
+            ]
             for label, mode_config in self.run_modes.items():
                 run_dir = temp_root / label
                 run_dir.mkdir()
                 mirror = self.make_mirror(temp_root / f"{label}-workspace")
-                notebook_path = mirror / "code" / self.notebook_name
-                jupytext.write(jupytext.read(str(self.notebook_source)), str(notebook_path), fmt="ipynb")
-                executed = run_dir / self.notebook_name
-                pythonpath_key = "PYTHONPATH"
-                prior_pythonpath = os.environ.get(pythonpath_key)
-                prior_values = {key: os.environ.get(key) for key in mode_config.get("environment", {})}
-                os.environ.update({str(key): str(value) for key, value in mode_config.get("environment", {}).items()})
-                os.environ[pythonpath_key] = str(mirror / "code") + (
-                    os.pathsep + prior_pythonpath if prior_pythonpath else ""
-                )
-                try:
-                    pm.execute_notebook(
-                        str(notebook_path),
-                        str(executed),
-                        kernel_name=kernel_name,
-                        parameters=mode_config.get("parameters", {}),
-                        cwd=str(mirror / "code"),
-                        log_output=True,
+                executed_notebooks = []
+                for notebook_source, notebook_name in self.notebook_sources:
+                    notebook_path = mirror / "code" / notebook_name
+                    notebook_path.parent.mkdir(parents=True, exist_ok=True)
+                    jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
+                    executed = temp_root / f"{label}-executed" / notebook_name
+                    executed.parent.mkdir(parents=True, exist_ok=True)
+                    pythonpath_key = "PYTHONPATH"
+                    prior_pythonpath = os.environ.get(pythonpath_key)
+                    prior_values = {key: os.environ.get(key) for key in mode_config.get("environment", {})}
+                    os.environ.update({str(key): str(value) for key, value in mode_config.get("environment", {}).items()})
+                    os.environ[pythonpath_key] = str(mirror / "code") + (
+                        os.pathsep + prior_pythonpath if prior_pythonpath else ""
                     )
-                finally:
-                    for key, prior_value in prior_values.items():
-                        if prior_value is None:
-                            os.environ.pop(key, None)
+                    parameters = dict(mode_config.get("parameters", {}))
+                    parameters["TEMPLATE_NOTEBOOK_PATH"] = str(notebook_path)
+                    try:
+                        pm.execute_notebook(
+                            str(notebook_path),
+                            str(executed),
+                            kernel_name=kernel_name,
+                            parameters=parameters,
+                            cwd=str(mirror / "code"),
+                            log_output=True,
+                        )
+                    finally:
+                        for key, prior_value in prior_values.items():
+                            if prior_value is None:
+                                os.environ.pop(key, None)
+                            else:
+                                os.environ[key] = prior_value
+                        if prior_pythonpath is None:
+                            os.environ.pop(pythonpath_key, None)
                         else:
-                            os.environ[key] = prior_value
-                    if prior_pythonpath is None:
-                        os.environ.pop(pythonpath_key, None)
-                    else:
-                        os.environ[pythonpath_key] = prior_pythonpath
+                            os.environ[pythonpath_key] = prior_pythonpath
 
-                # Papermill writes the executed notebook after cells finish. Export now
-                # so saved outputs, rather than the source notebook's stale outputs,
-                # are the captured report baseline.
-                self.export_report(executed, mirror)
-
-                shutil.copy2(executed, run_dir / "executed.ipynb")
-                notebook_data = json.loads(executed.read_text(encoding="utf-8"))
-                recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
-                if any(recorded_parameters.get(key) != value for key, value in mode_config.get("parameters", {}).items()):
-                    raise RuntimeError(
-                        f"Papermill recorded parameters {recorded_parameters!r} "
-                        f"for {label}; expected {mode_config.get('parameters', {})!r}"
-                    )
-                errors = [
-                    cell.get("id", f"cell-{index}")
-                    for index, cell in enumerate(notebook_data.get("cells", []))
-                    if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
-                ]
-                if errors:
-                    raise RuntimeError(f"Notebook contains error outputs in {label}: {', '.join(errors)}")
+                    # Keep both executed notebooks; their report artifacts share
+                    # the clean mirror export tree and are copied after both runs.
+                    self.export_report(executed, mirror)
+                    notebook_data = json.loads(executed.read_text(encoding="utf-8"))
+                    recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
+                    if any(recorded_parameters.get(key) != value for key, value in parameters.items()):
+                        raise RuntimeError(
+                            f"Papermill recorded parameters {recorded_parameters!r} "
+                            f"for {notebook_name}; expected {parameters!r}"
+                        )
+                    errors = [
+                        cell.get("id", f"cell-{index}")
+                        for index, cell in enumerate(notebook_data.get("cells", []))
+                        if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+                    ]
+                    if errors:
+                        raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
+                    notebook_relative = Path("notebooks") / notebook_name
+                    captured_notebook = run_dir / notebook_relative
+                    captured_notebook.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(executed, captured_notebook)
+                    executed_notebooks.append(notebook_relative.as_posix())
                 shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
                 records[label] = {
-                    "executed_notebook": "executed.ipynb",
+                    "executed_notebooks": executed_notebooks,
                     "exports_directory": "exports",
                     "artifact_sha256": {
                         str(path.relative_to(run_dir)): self.sha256(path)
@@ -420,6 +442,7 @@ class BaselineRunner(ABC):
                 "captured_at_utc": datetime.now(timezone.utc).isoformat(),
                 "source": str(self.notebook_source.relative_to(self.code_dir)),
                 "source_sha256": self.sha256(self.notebook_source),
+                "notebook_sources": source_records,
                 "git": self.git_identity(),
                 "python": sys.version,
                 "papermill": pm.__version__,
@@ -442,7 +465,7 @@ class BaselineRunner(ABC):
 
 
     def verify(self, destination: Path) -> dict:
-        """Validate the two-mode capture metadata, notebook execution, and required exports."""
+        """Validate configured notebook executions, capture metadata, and required exports."""
         destination = destination.expanduser().resolve()
         manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
         expected_modes = self.run_modes
@@ -451,24 +474,42 @@ class BaselineRunner(ABC):
         verified = {}
         for mode, mode_config in expected_modes.items():
             run = destination / mode
-            notebook = json.loads((run / "executed.ipynb").read_text(encoding="utf-8"))
-            parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
-            expected_parameters = mode_config.get("parameters", {})
-            if any(parameters.get(key) != value for key, value in expected_parameters.items()):
-                raise RuntimeError(f"{mode}: Papermill parameters recorded as {parameters!r}; expected {expected_parameters!r}")
-            errors = [
-                cell.get("id", f"cell-{index}")
-                for index, cell in enumerate(notebook.get("cells", []))
-                if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
-            ]
-            if errors:
-                raise RuntimeError(f"{mode}: notebook has error outputs in {', '.join(errors)}")
+            run_record = manifest["runs"][mode]
+            notebook_paths = run_record.get("executed_notebooks")
+            if notebook_paths is None:
+                notebook_paths = [run_record.get("executed_notebook", "executed.ipynb")]
+            if not notebook_paths:
+                raise RuntimeError(f"{mode}: capture does not list an executed notebook")
+            notebook_parameters = []
+            for notebook_relative in notebook_paths:
+                notebook_path = run / notebook_relative
+                if not notebook_path.is_file():
+                    raise RuntimeError(f"{mode}: executed notebook is missing: {notebook_relative}")
+                notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+                parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
+                notebook_parameters.append(parameters)
+                expected_parameters = mode_config.get("parameters", {})
+                if any(parameters.get(key) != value for key, value in expected_parameters.items()):
+                    raise RuntimeError(
+                        f"{mode}/{notebook_relative}: Papermill parameters recorded as {parameters!r}; "
+                        f"expected {expected_parameters!r}"
+                    )
+                errors = [
+                    cell.get("id", f"cell-{index}")
+                    for index, cell in enumerate(notebook.get("cells", []))
+                    if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+                ]
+                if errors:
+                    raise RuntimeError(
+                        f"{mode}/{notebook_relative}: notebook has error outputs in {', '.join(errors)}"
+                    )
             exports = run / "exports"
             missing = [name for name in self.required_exports if not (exports / name).is_file()]
             if missing:
                 raise RuntimeError(f"{mode}: required exports missing: {', '.join(missing)}")
             verified[mode] = {
-                **self.verification_summary(parameters),
+                "executed_notebooks": notebook_paths,
+                **self.verification_summary(notebook_parameters[-1]),
                 "error_outputs": 0,
                 "export_files": sum(path.is_file() for path in exports.rglob("*")),
             }
@@ -495,7 +536,7 @@ class BaselineRunner(ABC):
             str(path.relative_to(run))
             for path in run.rglob("*")
             if path.is_file()
-            and path.relative_to(run) != Path(self.notebook_name)
+            and path.suffix.lower() != ".ipynb"
             and not self.ignore_png_copy(str(path.relative_to(run)), linked_images)
         }
 
@@ -771,7 +812,7 @@ class BaselineRunner(ABC):
         capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
         capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
         capture_parser.add_argument("--input-dir", type=Path, help="Alternative project data root to capture")
-        repeat_parser = subparsers.add_parser("repeat", help="Run both modes and compare to a baseline")
+        repeat_parser = subparsers.add_parser("repeat", help="Run configured notebooks and compare to a baseline")
         repeat_parser.add_argument(
             "paths", nargs="*", type=Path,
             help="No paths: compare current to a timestamped run; one path: output directory; two: baseline and output",
@@ -785,7 +826,7 @@ class BaselineRunner(ABC):
         compare_parser = subparsers.add_parser("compare", help="Compare two existing captures")
         compare_parser.add_argument("baseline", type=Path)
         compare_parser.add_argument("candidate", type=Path)
-        verify_parser = subparsers.add_parser("verify", help="Validate a two-mode capture")
+        verify_parser = subparsers.add_parser("verify", help="Validate captured notebook executions and exports")
         verify_parser.add_argument("capture", type=Path)
         self_test_parser = subparsers.add_parser("self-test", help="Prove the comparator catches a changed report")
         self_test_parser.add_argument("baseline", type=Path)
