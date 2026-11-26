@@ -486,3 +486,19 @@ def test_kernel_precedence(project, monkeypatch):
     main(prefix + ['capture', 'k2'])
     main(prefix + ['--kernel-name', 'from-flag', 'capture', 'k3'])
     assert seen == ['snapshot-project', 'from-env', 'from-flag']
+
+
+def test_acceptance_is_logged(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    adapter.accept(a)
+    adapter.accept(b)
+    log = project / '.snapshots/acceptance.jsonl'
+    records = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [r['capture'] for r in records] == ['first', 'second']
+    assert records[1]['manifest_sha256'] == adapter.sha256(b / 'manifest.json')
+    assert {'accepted_at', 'path'} <= set(records[0])
+    assert adapter.cleanup(dry_run=True)['removed'] == []  # the log is not a capture
+    with pytest.raises(ValueError):
+        adapter.accept(project)  # a rejected acceptance is not logged
+    assert len(log.read_text().splitlines()) == 2

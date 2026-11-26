@@ -800,6 +800,15 @@ class BaselineRunner(ABC):
         # A completed capture must carry its manifest and both report modes.
         self.verify(selected)
         link = self._set_link("accepted", selected)
+        # Append-only audit trail of acceptances (idea from NoviElectionResults2026).
+        record = {
+            "accepted_at": datetime.now(timezone.utc).isoformat(),
+            "capture": selected.name,
+            "path": selected.relative_to(root).as_posix(),
+            "manifest_sha256": self.sha256(selected / "manifest.json"),
+        }
+        with (root / "acceptance.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
         return {"accepted": str(selected), "accepted_link": str(link)}
 
 
