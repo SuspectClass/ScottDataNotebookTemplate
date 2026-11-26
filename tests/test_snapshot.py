@@ -308,3 +308,181 @@ def test_unreadable_document_rejected_even_with_updated_hash(project):
     refresh(a)
     with pytest.raises(ValueError,match='Unreadable'):
         adapter.verify(a)
+
+
+# --- Package (ZIP/Office) comparison -------------------------------------------------
+
+DC = '{http://purl.org/dc/terms/}'
+CORE = ('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">'
+        '<dc:title>{title}</dc:title><dcterms:created>{created}</dcterms:created>'
+        '<dcterms:modified>{modified}</dcterms:modified></cp:coreProperties>')
+
+
+def package(path, members):
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name, data in members:
+            archive.writestr(name, data)
+    return path
+
+
+def core(title='T', created='2026-01-01', modified='2026-01-02'):
+    return CORE.format(title=title, created=created, modified=modified)
+
+
+def changes(tmp_path, left, right, ignored=None):
+    from notebook_project.baseline_runner import IGNORED_ZIP_XML_FIELDS, _zip_changes
+    a = package(tmp_path / 'a.pkg', left)
+    b = package(tmp_path / 'b.pkg', right)
+    return _zip_changes(a, b, IGNORED_ZIP_XML_FIELDS if ignored is None else ignored)
+
+
+def test_timestamp_only_change_is_ignored(tmp_path):
+    result = changes(tmp_path, [('docProps/core.xml', core())],
+                     [('docProps/core.xml', core(created='2027-05-05', modified='2027-05-06'))])
+    assert result == {'added': [], 'removed': [], 'changed': [], 'ignored': ['docProps/core.xml']}
+
+
+def test_non_timestamp_core_change_is_still_detected(tmp_path):
+    result = changes(tmp_path, [('docProps/core.xml', core())],
+                     [('docProps/core.xml', core(title='Other', created='2027-05-05'))])
+    assert result['changed'] == ['docProps/core.xml'] and not result['ignored']
+
+
+def test_configured_extra_field_and_nested_depth_are_ignored(tmp_path):
+    table = {'docProps/app.xml': {'revision': '{urn:x}revision'}}
+    left = [('docProps/app.xml', '<a xmlns:x="urn:x"><wrap><x:revision>1</x:revision></wrap><keep>k</keep></a>')]
+    right = [('docProps/app.xml', '<a xmlns:x="urn:x"><wrap><x:revision>9</x:revision></wrap><keep>k</keep></a>')]
+    assert changes(tmp_path, left, right, table)['ignored'] == ['docProps/app.xml']
+    assert changes(tmp_path, left, right)['changed'] == ['docProps/app.xml']  # not in the default table
+    changed = [('docProps/app.xml', '<a xmlns:x="urn:x"><wrap><x:revision>9</x:revision></wrap><keep>z</keep></a>')]
+    assert changes(tmp_path, left, changed, table)['changed'] == ['docProps/app.xml']
+
+
+def test_unparseable_xml_falls_back_to_bytes(tmp_path):
+    same = changes(tmp_path, [('docProps/core.xml', '<broken')], [('docProps/core.xml', '<broken')])
+    assert same == {'added': [], 'removed': [], 'changed': [], 'ignored': []}
+    different = changes(tmp_path, [('docProps/core.xml', '<broken')], [('docProps/core.xml', '<broken again')])
+    assert different['changed'] == ['docProps/core.xml']
+
+
+@pytest.mark.filterwarnings('ignore:Duplicate name')
+def test_member_additions_removals_and_duplicates(tmp_path):
+    result = changes(tmp_path, [('a.txt', 'x'), ('gone.txt', 'y'), ('dup.txt', '1'), ('dup.txt', '2')],
+                     [('a.txt', 'x'), ('new.txt', 'z'), ('dup.txt', '1'), ('dup.txt', '1')])
+    assert result['added'] == ['new.txt'] and result['removed'] == ['gone.txt']
+    assert result['changed'] == ['dup.txt']
+
+
+def test_any_zip_package_is_compared_not_only_office_suffixes(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    for run, title in ((a, 'T'), (b, 'Changed')):
+        package(run / 'example/default/exports/data.xlsx', [('docProps/core.xml', core(title=title))])
+    refresh(a); refresh(b)
+    result = adapter.compare(a, b)
+    assert not result['equal']
+    assert any(e['path'].endswith('data.xlsx') and e['status'] == 'changed' for e in result['entries'])
+
+
+def test_docx_timestamp_difference_is_reported_as_ignored_not_changed(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    for run, stamp in ((a, '2026-01-01'), (b, '2027-02-02')):
+        docx = run / 'example/default/exports/example.docx'
+        package(docx, [('word/document.xml', '<document>count</document>'),
+                       ('docProps/core.xml', core(created=stamp, modified=stamp))])
+    refresh(a); refresh(b)
+    result = adapter.compare(a, b)
+    assert result['equal'] and not result['entries']
+    ignored = result['ignored_package_metadata']
+    assert [(i['mode'], i['path'], i['members']) for i in ignored] == [
+        ('example/default', 'exports/example.docx', ['docProps/core.xml'])]
+    text = (b / 'review.html')
+    adapter.html_report(a, b, text, result=result)
+    assert 'docProps/core.xml' in text.read_text()
+
+
+# --- Comparison result structure -----------------------------------------------------
+
+def test_structured_entries_and_mode_changes(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    (b / 'example/default/exports/example.md').write_text('different')
+    (b / 'example/default/exports/extra.md').write_text('extra')
+    (a / 'example/default/exports/only-baseline.md').write_text('old')
+    refresh(a); refresh(b)
+    result = adapter.compare(a, b)
+    statuses = {(e['path'], e['status']) for e in result['entries']}
+    assert {('exports/example.md', 'changed'), ('exports/extra.md', 'added'),
+            ('exports/only-baseline.md', 'removed')} <= statuses
+    assert all({'mode', 'path', 'status', 'reason'} <= set(e) for e in result['entries'])
+    assert result['difference_count'] == len(result['differences']) == len(result['entries'])
+    assert not any(result['mode_changes'].values())
+
+
+def test_mode_added_and_removed_are_reported(project):
+    full_adapter, full = capture(project, 'full')
+    _, one = capture(project, 'one', report='example', mode='earlier')
+    result = full_adapter.compare(one, full)
+    assert not result['equal']
+    assert result['mode_changes']['added'] and not result['mode_changes']['removed']
+    assert 'manifest.json: run modes differ' in result['differences']
+    assert one.exists()
+    reverse = full_adapter.compare(full, one)
+    assert reverse['mode_changes']['removed']
+
+
+# --- Acceptance, self-test, CLI additions --------------------------------------------
+
+def test_accept_refuses_captures_outside_snapshot_storage(project, tmp_path_factory):
+    adapter, a = capture(project)
+    outside = tmp_path_factory.mktemp('outside') / 'copy'
+    shutil.copytree(a, outside)
+    with pytest.raises(ValueError, match='outside'):
+        adapter.accept(outside)
+    assert not (project / '.snapshots/accepted').exists()
+    assert main(['--project-root', str(project), 'accept', str(outside)]) == 2
+    assert not (project / '.snapshots/accepted').exists()
+    adapter.accept(a)
+    assert (project / '.snapshots/accepted').resolve() == a.resolve()
+
+
+def test_self_test_detects_mutation_of_a_real_capture(project):
+    adapter, a = capture(project)
+    mutated = project / 'mutated'
+    shutil.copytree(a, mutated)
+    report = mutated / adapter.self_test_report
+    report.write_bytes(report.read_bytes() + b'\nIntentional mutation.\n')
+    refresh(mutated)
+    result = adapter.compare(a, mutated)
+    assert not result['equal']
+    assert f'{adapter.self_test_report.as_posix()}: differs' in result['differences']
+    assert adapter.compare(a, a)['equal']
+
+
+def test_compare_output_and_repeat_baseline(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', 'first-run']) == 0
+    assert main(prefix + ['capture', 'second-run']) == 0
+    target = project / 'reviews-out' / 'mine.html'
+    target.parent.mkdir()
+    assert main(prefix + ['compare', 'first-run', 'second-run', '--output', str(target)]) == 0
+    assert target.is_file() and 'Notebook baseline review' in target.read_text()
+    # repeat compares against an explicit baseline instead of accepted (none exists yet here).
+    assert main(prefix + ['repeat', 'third-run', '--baseline', 'first-run']) == 0
+    comparison = json.loads((project / 'third-run/comparison.json').read_text())
+    assert comparison['equal']
+    capsys.readouterr()
+
+
+def test_kernel_precedence(project, monkeypatch):
+    seen = []
+    monkeypatch.setattr(SnapshotAdapter, 'capture', lambda self, destination, kernel: (seen.append(kernel), destination.mkdir(parents=True)))
+    prefix = ['--project-root', str(project)]
+    monkeypatch.delenv('SNAPSHOT_KERNEL', raising=False)
+    main(prefix + ['capture', 'k1'])
+    monkeypatch.setenv('SNAPSHOT_KERNEL', 'from-env')
+    main(prefix + ['capture', 'k2'])
+    main(prefix + ['--kernel-name', 'from-flag', 'capture', 'k3'])
+    assert seen == ['snapshot-project', 'from-env', 'from-flag']
