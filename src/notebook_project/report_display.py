@@ -35,7 +35,10 @@ class ReportDisplay:
     def __init__(self):
         self._table_number = 0
 
-    def display_table(self, frame, caption: str, name: str) -> None:
+    def display_table(self, frame, caption: str, name: str, contract=None) -> None:
+        """Display a published table; a ``Table`` contract must match its columns exactly."""
+        if contract is not None:
+            contract.validate(frame)
         self._table_number += 1
         markdown(f"**Table {self._table_number}. {caption}**", f"caption_{name}")
         table(frame, name)

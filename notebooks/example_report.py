@@ -1,11 +1,13 @@
 # ---
 # jupyter:
 #   jupytext:
+#     cell_metadata_filter: tags
 #     formats: ipynb,py:percent
 #     text_representation:
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
+#       jupytext_version: 1.19.6
 #   kernelspec:
 #     display_name: Python 3 (project environment)
 #     language: python
@@ -47,6 +49,7 @@ from notebook_project.analysis import load_inputs, summarize_elections, summariz
 from notebook_project.config import load_report, effective_parameters
 from notebook_project.figures import FigureManager, configure_style
 from notebook_project.report_display import markdown, ReportDisplay, emit
+from notebook_project.table_metadata import Column, Table
 from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
 
 project_root = Path(PROJECT_ROOT).resolve()
@@ -134,19 +137,26 @@ for i, row in election_summary.iterrows():
 figman.render(fig, "election_participation")
 
 # %%
+election_table = (
+    Table("election_summary", "One row per configured election, in ELECTIONS order.", "tables/election_summary.tsv")
+    .add_column(Column("Election date", "Selected election, ISO calendar date.", "Value from ELECTIONS; no timezone conversion."))
+    .add_column(Column("Participants", "Unique voter/election participation records.", "Count of records for that election.", "voters"))
+    .add_column(Column("Roster members", "All members of the frozen roster, assumed eligible.", "Row count of voters.csv.", "voters"))
+    .add_column(Column("Participation (%)", "Share of the roster that participated.", "100 × Participants / Roster members from unrounded counts; displayed rounded.", "percent (0-100), one decimal"))
+)
 election_display = election_summary.rename(columns={"election": "Election date", "participants": "Participants", "roster": "Roster members", "participation_pct": "Participation (%)"}).copy()
 election_display["Participation (%)"] = election_display["Participation (%)"].map(lambda value: f"{value:.1f}")
-report_display.display_table(election_display, "Participation by election", "election_summary")
+report_display.display_table(election_display, "Participation by election", "election_summary", election_table)
+election_fields = election_table.guide_markdown()
 
 # %% [markdown] tags=["data-guide:03-elections", "report_internal"]
 # ## Election calculations and Table 1
 #
-# `tables/election_summary.tsv` has one row per configured election, in ELECTIONS order.
-# Its display columns are Election date (selected ISO date), Participants (count of
-# unique voter/election records), Roster members (all {roster_size:,} roster rows),
-# and Participation (%) (100 × Participants / Roster members, one decimal).
-# Unrounded percentages drive chart heights and the signed last-minus-first
-# change of {rate_change_pp:+.1f} percentage points. Figure labels show counts.
+# {election_fields}
+#
+# The roster has {roster_size:,} rows. Unrounded percentages drive chart heights and
+# the signed last-minus-first change of {rate_change_pp:+.1f} percentage points.
+# Figure labels show counts.
 # Registration and eligibility changes are outside the fixed-roster model.
 
 # %% [markdown]
@@ -181,19 +191,25 @@ for i, row in precinct_summary.iterrows():
 figman.render(fig, "precinct_participation")
 
 # %%
+precinct_table = (
+    Table("precinct_summary", "One row per precinct in the focus election, sorted by label, including Unknown.", "tables/precinct_summary.tsv")
+    .add_column(Column("Precinct", "Normalized synthetic roster precinct.", "Whitespace stripped; blank becomes Unknown."))
+    .add_column(Column("Roster members", "All roster members in the precinct, including nonparticipants.", "Group size.", "voters"))
+    .add_column(Column("Participants", "Group members with a participation record in the focus election.", "Sum of 1/0 indicators from a one-to-one left join on voter_id.", "voters"))
+    .add_column(Column("Participation (%)", "Share of the precinct roster that participated.", "100 × Participants / Roster members from unrounded counts; displayed rounded.", "percent (0-100), one decimal"))
+)
 precinct_display = precinct_summary.rename(columns={"precinct": "Precinct", "participants": "Participants", "roster": "Roster members", "participation_pct": "Participation (%)"}).copy()
 precinct_display["Participation (%)"] = precinct_display["Participation (%)"].map(lambda value: f"{value:.1f}")
-report_display.display_table(precinct_display, "Participation by precinct", "precinct_summary")
+report_display.display_table(precinct_display, "Participation by precinct", "precinct_summary", precinct_table)
+precinct_fields = precinct_table.guide_markdown()
 
 # %% [markdown] tags=["data-guide:04-precincts", "report_internal"]
 # ## Precinct calculations and Table 2
 #
-# `tables/precinct_summary.tsv` has one row per precinct, sorted by label, including Unknown.
-# For {FOCUS_ELECTION}, left join the full roster to selected participation on voter_id
-# with one-to-one validation. Matched rows count as 1, unmatched rows as 0.
-# Precinct is the normalized roster precinct; Participants is the sum of indicators;
-# Roster members is the group size; Participation (%) is 100 × Participants /
-# Roster members, displayed to one decimal. Chart heights use unrounded rates.
+# {precinct_fields}
+#
+# For {FOCUS_ELECTION}, the full roster is left-joined to selected participation on
+# voter_id with one-to-one validation. Chart heights use unrounded rates.
 # Group denominators sum to {roster_size:,}; numerators sum to {focus_participants:,}
 # and match the election summary. Unknown includes {unknown_precinct:,} members.
 # These small invented groups support no statistical or causal inference.

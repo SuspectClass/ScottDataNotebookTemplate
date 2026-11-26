@@ -183,6 +183,16 @@ report's definitions and caveats sufficient to interpret its findings; put detai
 table documentation in the guide. Both documents and table files participate in
 run manifests and baseline comparison.
 
+Define each published table's columns once with `Table`/`Column`
+(`notebook_project.table_metadata`), beside the calculation that builds it: name,
+description, derivation and unit per column, plus the table's grain and artifact
+path. Pass the table as the last argument to `ReportDisplay.display_table`; a frame
+whose columns differ from the contract in name, order or count fails before it is
+displayed or exported. Render the same contract into the guide with
+`Table.guide_markdown()` in a `data-guide` cell, so field documentation cannot
+drift from the exported table. Report-specific cohort and denominator prose stays
+in the notebook.
+
 ## Checks and hooks
 
 | Command (`poetry run poe …`) | Purpose |
