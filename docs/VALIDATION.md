@@ -80,8 +80,9 @@ and export-separation assertions (`.runs/20261111T215518Z-4429730f4c`).
 
 ## Baseline restoration, phase 1 (2026-11-15)
 
-Implemented checklist items 1.1–1.8; see `BASELINES.md` for schema 2, verification,
-suites, policies, capture-based self-tests, offline review and safe retention.
+Covers the rewritten baseline engine: schema 2, verification, suites,
+policies, capture-based self-tests, offline review, and safe retention. That engine
+was later replaced by the copied runner (next section).
 
 - `poetry run poe check`: passed with approved local Jupyter loopback access:
   Ruff/MyPy, **85 unit tests**, tracked-file hygiene, fresh synthetic execution,

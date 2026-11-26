@@ -1,8 +1,7 @@
 # Local shared-library adaptations
 
-These adaptations do **not** preserve full source-library behavior. See the
-[source capability audit](SOURCE_CAPABILITY_AUDIT.md) for omitted APIs, changed
-comparison/rendering behavior, and gaps in the companion-guide implementation.
+These adaptations do **not** preserve full source-library behavior. See
+[known differences from the sources](#known-differences-from-the-sources) below.
 
 These helpers are local copies/adaptations, with no runtime dependency on sibling
 repositories. Source inspection date: 2026-11-08. Keep fixes portable and consult
@@ -72,3 +71,33 @@ private inputs, machine paths, domain selections or runtime sibling imports copi
 The normal single-report `runner.py` remains the existing automated execution helper;
 it is separate from the copied snapshot manager. Both consume the same registry and
 exporter. Its `.runs/` manifests are not snapshot-manager captures.
+
+## Known differences from the sources
+
+Reviewed 2026-11-15 against DeportationData `3ae62962` and FlockData `b1b1159`.
+Existing source notebooks cannot be assumed to work unchanged with these helpers.
+
+Not yet carried over:
+
+- DeportationData `table_metadata.Column`/`Table`: published-column definitions,
+  exact column/order validation, and documentation rendered from the same contract.
+  Guide field definitions here are handwritten.
+- DeportationData DOCX finishing: `cantSplit` table rows, Word Title style for
+  the guide, and alt text in drawing properties instead of visible captions.
+- DeportationData/FlockData deferred Markdown, which lets an early summary use
+  values calculated later.
+- FlockData `ReportDisplay.preview_table(..., name=...)`. Previews here are always
+  notebook-only.
+- FlockData `InteractiveReport` export from the live kernel. Export here requires a
+  saved, completed notebook.
+- HTML/Styler table conversion. Tables here use their own Markdown/TSV payload.
+
+Deliberate differences:
+
+- Template placeholders are simple names with format specifiers. The sources'
+  attribute and index access (`{row.name}`, `{values[0]}`) is unsupported.
+- `FigureManager` stores a 140-DPI PNG payload and writes files at export time. The
+  sources write 180-DPI PNGs immediately.
+
+The snapshot runner is being consolidated with FlockData's newer version; this
+section will be updated when that work lands.

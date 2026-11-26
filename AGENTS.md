@@ -5,8 +5,8 @@ This repository demonstrates a reproducible analysis with entirely invented voti
 participation data. The example compares participation across two elections and
 synthetic precincts; it does not contain real voter data or vote choices. Its core
 contracts are the roster and participation schemas in `examples/data/README.md`,
-report IDs/parameters/artifacts in `config/reports.toml`, and the implementation
-plan in `plans/DATA_NOTEBOOK_TEMPLATE.md` while working in the template repository.
+report IDs/parameters/artifacts in `config/reports.toml`, and the template design
+and contracts in `docs/DESIGN.md`.
 <!-- END PROJECT CONTEXT -->
 
 When adapting this repository, replace the project context above with a concise
@@ -23,7 +23,7 @@ These conventions apply throughout this repository and projects cloned from it. 
 ## Project-specific implementation guidance
 
 <!-- TEMPLATE MAINTAINERS: replace this section's project details after cloning. -->
-- In the template repository, read `plans/DATA_NOTEBOOK_TEMPLATE.md` before changing the scaffold. It defines interfaces and acceptance criteria. `plans/PACKAGE_CONVENTIONS.md` inventories reference practices; follow the template plan where it deliberately differs.
+- In the template repository, read `docs/DESIGN.md` before changing the scaffold. It defines the design decisions, contracts, and release acceptance test.
 - Keep this example's data wholly synthetic. Its fixed roster assumes eligibility in both configured elections; participation means participation only. Retain leading-zero string IDs and the explicit Unknown precinct. An absent election is unknown coverage, not zero participation.
 - Keep report ID, parameters, figure descriptions, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
 - When changing helpers imported from other projects, update `docs/LIBRARY_ORIGINS.md` with source, retained behavior, and changes. Do not add a runtime dependency on sibling repositories.
@@ -91,6 +91,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 
 ## Data and repository hygiene
 
+- `plans/` holds working documents for current work: plans, checklists, inventories, audits. It is git-ignored and discarded when the work is done; the code, tests, and `docs/` should then speak for themselves. `docs/` holds durable documentation that stays accurate as the code changes. Before discarding a plan, move any lasting facts (contracts, origins, known limitations) into `docs/`, code, or tests. Tracked files must not link to `plans/`.
 - Commit source, configuration, lockfiles, documentation, and explicitly safe synthetic fixtures. Keep private data, credentials, caches, executed notebooks, exports, run manifests, and local baselines out of Git by default.
 - Ignore rules do not untrack existing files and do not protect sensitive literals in source. Inspect staged/tracked files when changing data or artifact paths. Avoid printing private records or secrets into logs and test artifacts.
 - Keep hooks configured in version control and installation explicit per clone. Hooks delegate to project tasks; CI verifies safe synthetic checks independently. Do not bypass failing checks to finish a task.

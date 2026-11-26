@@ -1,0 +1,104 @@
+# Template design and contracts
+
+The lasting design decisions behind this template, and why they were made. README
+covers how to use it; this file covers what must stay true when changing it.
+Inspired by [Collegica's Python for Reproducible Research](https://www.collegica.org/python/reproducible-research/),
+adopted selectively alongside Poetry/Poe.
+
+## Scope
+
+This is a repository template, copied and renamed for each new analysis (see
+[CLONING.md](CLONING.md)). It is not a released framework, generator, or plugin
+system. It contains a working synthetic example, reusable helpers, explicit
+commands, and verification automation. Tools proven in other projects are imported
+here by copying, then generalizing them ([IMPORTING.md](IMPORTING.md)).
+
+These are deferred until a concrete report needs them: migrating existing projects,
+a separately versioned shared package, a template generator, live API adapters,
+redaction, remote baseline storage, statistical/modeling stacks, PDF output,
+strict typing or schema frameworks, and formatter adoption.
+
+## What "reproducible" means
+
+The same preserved input bytes, code, effective configuration, and documented
+environment regenerate the same analytical results. Running on a second dataset is
+a separate reuse test. Reproducing an answer does not establish that it is correct.
+
+- Checksums identify inputs but cannot recover them. Preserve the original bytes,
+  and document how an authorized reader obtains exact snapshots.
+- Never rely on mutable URLs, current API responses, or editable working files as
+  historical inputs. Fetching data is a separate step from running a report.
+- A historical run needs reconstructable source, not just a dirty-tree flag.
+
+**Release acceptance test:** start from a clean checkout and preserved synthetic
+inputs. Install the recorded environment and run twice into independent directories,
+with fresh kernels and no network access. Compare the declared artifacts using
+explicit equality and tolerance rules, and report provenance differences separately.
+Verify that changing an input or an effective parameter is detected, and that a
+renamed copy works. Repeating a run on the developer's existing kernel does not pass.
+
+## Environment and layout
+
+- **Installable `src/` package.** Notebooks and tests import the installed project;
+  there are no `sys.path` patches or pytest `pythonpath` shortcuts.
+- **Poetry 2.x with a committed lockfile, and Poe tasks for every command.** Hooks
+  and CI delegate to the same tasks. Poe was chosen over Make to keep commands
+  portable and next to the Python configuration.
+- **No pinned Python.** Use the default `python3`; `requires-python` states only
+  the minimum the code needs (3.11, for `tomllib`). Record the versions actually
+  tested rather than claiming untested support.
+- **Small dependency set.** Use pandas, Matplotlib, and the notebook
+  execution/export stack. Pandoc is a documented system prerequisite. JupyterLab
+  goes in the notebook group; lint, types, tests, and hooks go in dev.
+- **Jupytext percent-format `.py` sources are tracked; `.ipynb` copies are
+  generated.** `--sync` chooses by modification time, so it is not an authoritative
+  source for automation. Automated runs materialize directly from the tracked
+  source.
+- **Generated and private paths are ignored, and a tracked-file check enforces
+  this.** Ignore rules don't untrack files. Don't blanket-ignore CSVs or images,
+  which would hide fixtures.
+
+## Execution contract
+
+1. Resolve an explicit project root and configuration. Never infer paths from an
+   arbitrary working directory or a home directory.
+2. Create a unique run directory and materialize a new notebook from source; never
+   overwrite an interactive working copy.
+3. Execute with Papermill in a fresh kernel from the project environment, with an
+   explicit working directory and a finite cell timeout. Inject the input root,
+   output root, and materialized notebook path. The `parameters` cell holds only
+   independent literal defaults; derived values come after it so overrides apply.
+4. Export from the saved executed notebook after execution finishes. An in-kernel
+   final cell is not authoritative, because its on-disk outputs can be stale.
+5. Validate required artifacts and write the completion manifest only on success.
+   A failure returns nonzero and cannot leave an earlier run's files looking current.
+
+## Report export contract
+
+- Report outputs are identified explicitly through a versioned MIME payload that
+  survives saving and reloading without a live kernel. Identity comes from semantic
+  names, never from cell or output position.
+- The exporter works on a copy of the executed notebook. It removes code inputs and
+  internal/template cells, and keeps ordinary report Markdown plus identified
+  outputs, in notebook order. Logs, previews, parameters, and diagnostics are
+  dropped. Tags do nothing unless the exporter implements and tests them.
+- Markdown is the inspectable intermediate. DOCX is generated from it by Pandoc,
+  with relative media links and semantic filenames. A missing Pandoc, missing
+  rendered content, or a missing required artifact fails clearly.
+- Report filenames, titles, figures, tables, and required artifacts live in report
+  configuration. The generic exporter contains no project-specific assumptions.
+
+## Comparison principles
+
+- Compare declared report content, tables, figures, and required artifacts. Never
+  compare raw DOCX ZIP bytes; compare document content and structure, and review
+  layout manually when export changes materially.
+- Normalize only documented incidental variation, such as timestamps and execution
+  timing. Ignore row order only where it is explicitly irrelevant, and use numeric
+  tolerances only where they are declared and reported.
+- Report output equality and provenance equality separately. A changed input
+  fingerprint is reported even when outputs match.
+- Captures are immutable. Repeats create new candidates, and acceptance is always a
+  separate explicit step. A missing baseline is an actionable failure, not a pass.
+- Baselines are local and untracked, so CI never depends on them. CI runs `check`
+  with synthetic inputs; `check-full` adds the local baseline repeat.

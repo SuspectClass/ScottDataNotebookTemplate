@@ -278,6 +278,7 @@ Do not maintain a second README template that can drift from these instructions.
 ## Development references
 
 - [AGENTS.md](AGENTS.md): instructions for agents implementing or changing notebooks.
+- [Design and contracts](docs/DESIGN.md): lasting design decisions and the release acceptance test.
 - [Library origins](docs/LIBRARY_ORIGINS.md): reusable helpers adapted from existing projects.
 - [Validation record](docs/VALIDATION.md): current implementation checks and limitations;
   replace with the new project's actual verification evidence after adapting.

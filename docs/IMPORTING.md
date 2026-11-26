@@ -17,12 +17,15 @@ original.
    and ask; do not reconstruct it.
 2. **Inventory.** List the source's features: commands, subcommands, flags,
    config keys, output files and formats, report/comparison types, and tests.
-   Keep the inventory in `docs/`. Every item must end up marked as one of:
+   Keep the working inventory in `plans/`. Every item must end up marked as one
+   of:
    - kept unchanged;
    - generalized (say how);
    - omitted, with the owner's approval and the reason.
 
-   Nothing may be silently missing.
+   Nothing may be silently missing. When the import is done, record the
+   generalized and omitted items in `LIBRARY_ORIGINS.md`, then discard the
+   inventory.
 3. **Generalize.** Remove project-specific content from the copy: hardcoded
    names, paths, report IDs, column names, domain assumptions, and private data.
    Move what varies into `config/` or an adapter module (for example,
