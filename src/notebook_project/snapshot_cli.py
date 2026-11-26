@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,30 +12,84 @@ import webbrowser
 from .snapshot_adapter import SnapshotAdapter
 
 
+# Long help text lives here: `snapshot help [command]` is the command reference.
+SUMMARIES = {
+    "capture": "Run every report/mode and save a new snapshot; update latest.",
+    "verify": "Verify a snapshot (default: latest).",
+    "compare": "Compare accepted → latest by default; always write JSON and HTML.",
+    "accept": "Accept a reviewed snapshot (default: latest).",
+    "repeat": "Capture, update latest, compare against accepted; never accept automatically.",
+    "cleanup": "Preview retention cleanup; --apply deletes eligible snapshots.",
+    "help": "Show help, optionally for one command.",
+}
+DETAILS = {
+    "capture": """\
+PATH is a new destination; by default a timestamped directory under .snapshots/.
+Destinations must not exist and must be outside every input root. `latest` moves
+only after a complete, verified capture; a failed capture keeps its workspace for
+diagnosis and moves nothing. --report runs one report (all its modes), --mode one
+of its modes. With neither, every report and mode in config/reports.toml runs.""",
+    "verify": """\
+Checks source/input inventories, notebook and artifact hashes, expected report/mode
+coverage, parameters, notebook errors and required artifacts against the preserved
+registry. PATH defaults to `latest`.""",
+    "compare": """\
+With no paths, compares `accepted` → `latest`; with two, compares those captures
+(one path is an error). Always writes JSON and an offline HTML review, and prints
+the HTML path; --output chooses where. If the candidate is also the accepted
+capture, the review goes under .snapshots/reviews/ so accepted evidence is not
+changed. Packages (DOCX, PPTX, XLSX, any ZIP) compare member by member, ignoring
+only the timestamps in docProps/core.xml; those show as CLOSE ENOUGH, not changes.
+Runtime/input/source provenance differences are reported separately from outputs.""",
+    "accept": """\
+Moves `accepted` to PATH (default `latest`) after verifying it; never executes
+anything. PATH must be inside .snapshots/. Each acceptance is appended to
+.snapshots/acceptance.jsonl (time, capture, manifest hash).""",
+    "repeat": """\
+Captures again (same --report/--mode selection as capture), updates `latest`, and
+compares with `accepted`, or with --baseline. Verifies the accepted evidence before
+executing. Never accepts. Exit status follows compare.""",
+    "cleanup": """\
+Previews by default; --apply deletes eligible captures after planning and
+validation. Keeps the newest --keep captures plus the `latest` and `accepted`
+targets; failed workspaces are retained.""",
+}
+EPILOG = """\
+`latest` and `accepted` are visible links under .snapshots/; the literal names also
+work as path arguments. Other paths are relative to the project root.
+The kernel is --kernel-name, else $SNAPSHOT_KERNEL, else the project's snapshot
+kernel. Reports and modes are registered once in config/reports.toml; comparison
+policy (png = pixels|bytes, tsv = ordered|unordered|bytes) is its [snapshot] table.
+Exit codes: 0 equal outputs/success, 1 changed outputs, membership or policy,
+2 invalid evidence or input, or execution failure.
+Operations hold .snapshots/.operation-lock; if a process died, inspect before
+removing it by hand. Snapshots are immutable by convention: back them up."""
+
+
 def parser_and_commands():
-    parser = argparse.ArgumentParser(prog="snapshot", description=__doc__)
+    parser = argparse.ArgumentParser(prog="snapshot", description=__doc__, epilog=EPILOG,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--config", default="config/reports.toml")
+    parser.add_argument("--kernel-name", help="Jupyter kernel (default: $SNAPSHOT_KERNEL, else the snapshot kernel)")
     commands = parser.add_subparsers(dest="command")
     parsers = {}
-    for name, description in {
-        "capture": "Run every report/mode and save a new snapshot; update latest.",
-        "verify": "Verify a snapshot (default: latest).",
-        "compare": "Compare accepted → latest by default; always write JSON and HTML.",
-        "accept": "Accept a reviewed snapshot (default: latest).",
-        "repeat": "Capture, update latest, compare against accepted; never accept automatically.",
-        "cleanup": "Preview retention cleanup; --apply deletes eligible snapshots.",
-        "help": "Show help, optionally for one command.",
-    }.items():
-        sub = commands.add_parser(name, help=description, description=description)
+    for name, summary in SUMMARIES.items():
+        description = summary + ("\n\n" + DETAILS[name] if name in DETAILS else "")
+        sub = commands.add_parser(name, help=summary, description=description,
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
         parsers[name] = sub
         if name in {"capture", "repeat", "verify", "accept"}:
             sub.add_argument("path", nargs="?", type=Path)
         if name in {"capture", "repeat"}:
             sub.add_argument("--report", help="Only this report (all its modes)")
             sub.add_argument("--mode", help="Only this mode; requires --report")
+        if name == "repeat":
+            sub.add_argument("--baseline", type=Path, help="Compare against this snapshot instead of accepted")
         if name == "compare":
             sub.add_argument("paths", nargs="*", type=Path, metavar="BASELINE CANDIDATE")
+        if name == "compare":
+            sub.add_argument("--output", type=Path, help="Write the HTML review here instead of beside the candidate")
         if name in {"compare", "repeat"}:
             sub.add_argument("--open", action="store_true", help="Open the generated HTML review in your browser")
         if name == "cleanup":
@@ -72,7 +127,7 @@ def main(argv=None):
         elif args.command == "compare":
             left = resolve(args.paths[0], "accepted") if args.paths else resolve(None, "accepted")
             right = resolve(args.paths[1], "latest") if args.paths else resolve(None, "latest")
-            result = compare_and_review(adapter, left, right)
+            result = compare_and_review(adapter, left, right, args.output)
         else:
             with adapter.operation():
                 if args.command == "accept":
@@ -80,7 +135,7 @@ def main(argv=None):
                 elif args.command == "cleanup":
                     result = adapter.cleanup(dry_run=not args.apply, keep=args.keep)
                 else:
-                    baseline = resolve(None, "accepted") if args.command == "repeat" else None
+                    baseline = resolve(args.baseline, "accepted") if args.command == "repeat" else None
                     if baseline is not None:
                         adapter.verify(baseline)  # Fail before execution if accepted evidence is invalid.
                     destination = root / args.path if args.path else storage / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
@@ -88,7 +143,8 @@ def main(argv=None):
                         inputs = (root / report.input_root).resolve()
                         if destination.resolve() == inputs or destination.resolve().is_relative_to(inputs):
                             raise ValueError("Snapshot destination must be outside every input root")
-                    adapter.capture(destination, adapter.default_kernel_name)
+                    kernel = args.kernel_name or os.environ.get(adapter.kernel_env_var) or adapter.default_kernel_name
+                    adapter.capture(destination, kernel)
                     adapter._set_link("latest", destination)
                     if baseline is None:
                         result = {"snapshot": str(destination.resolve()), "latest": str(storage / "latest")}
@@ -103,7 +159,7 @@ def main(argv=None):
         return 2
 
 
-def compare_and_review(adapter, baseline, candidate):
+def compare_and_review(adapter, baseline, candidate, output=None):
     result = adapter.compare(baseline, candidate)
     accepted = adapter.baseline_root / "accepted"
     protected = accepted.resolve() if accepted.exists() else None
@@ -112,7 +168,8 @@ def compare_and_review(adapter, baseline, candidate):
         directory.mkdir(parents=True)
     else:
         directory = candidate
-    output = directory / "review.html"
+    output = Path.cwd() / output if output is not None and not output.is_absolute() else output
+    output = output or directory / "review.html"
     result["html"] = adapter.html_report(baseline, candidate, output)
     (directory / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

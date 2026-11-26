@@ -56,4 +56,4 @@ Snapshot-manager captures use `preserved/source/` and `preserved/inputs/` rather
 than the single-report runner's `snapshot/source/` and `snapshot/inputs/` paths above.
 Use the paths and input inventory recorded in each manifest when reconstructing a
 run. Report defaults and modes belong only in `config/reports.toml`; new reports do
-not require a second registration with the snapshot manager. See SNAPSHOTS.md.
+not require a second registration with the snapshot manager. See `poetry run snapshot help`.
