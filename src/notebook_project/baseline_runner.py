@@ -751,6 +751,7 @@ class BaselineRunner(ABC):
     .image-compare{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem;padding:.8rem}}
     .image-compare figure{{margin:0;min-width:0}} .image-compare figcaption{{font-weight:600;margin-bottom:.35rem}}
     .image-compare img{{display:block;width:100%;height:auto;border:1px solid #d6dde5;background:white}}
+    .format-toggle{{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:0 0 1rem}} .format-toggle input{{width:auto;margin:0 .25rem 0 0}}
     input{{padding:.55rem;width:min(100%,32rem);margin:.3rem 0 1rem}} .empty{{padding:1rem;background:#eef8f0}}
     </style>
     <h1>Notebook baseline review</h1>
@@ -758,9 +759,16 @@ class BaselineRunner(ABC):
     <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span></div>
     {diagnostics}
     <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
+    <div class="format-toggle"><span>View diffs:</span>
+      <label><input type="radio" name="format" value="line-by-line" checked> Line-by-line</label>
+      <label><input type="radio" name="format" value="side-by-side"> Side-by-side</label></div>
     <main id="changes">{''.join(cards) if cards else '<p class="empty">No normalized differences.</p>'}</main>
     <script>{diff_js}</script>
-    <script>const diffs={diff_json};Object.entries(diffs).forEach(([id,diff])=>{{const target=document.getElementById(id);if(target)target.innerHTML=Diff2Html.html(diff,{{drawFileList:false,matching:'lines',outputFormat:'line-by-line',colorScheme:'light'}});}});document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
+    <script>const diffs={diff_json};
+    function renderDiffs(format){{Object.entries(diffs).forEach(([id,diff])=>{{const target=document.getElementById(id);if(target)target.innerHTML=Diff2Html.html(diff,{{drawFileList:false,matching:'lines',outputFormat:format,colorScheme:'light'}});}});}}
+    renderDiffs('line-by-line');
+    document.querySelectorAll('input[name="format"]').forEach(radio=>radio.addEventListener('change',e=>renderDiffs(e.target.value)));
+    document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
     </html>'''
         output.write_text(content, encoding="utf-8")
         return {"html": str(output), "mode_file_changes": total, **counts}

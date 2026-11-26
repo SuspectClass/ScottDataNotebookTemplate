@@ -502,3 +502,14 @@ def test_acceptance_is_logged(project):
     with pytest.raises(ValueError):
         adapter.accept(project)  # a rejected acceptance is not logged
     assert len(log.read_text().splitlines()) == 2
+
+
+def test_review_offers_diff_view_toggle_defaulting_to_line_by_line(project):
+    adapter, a = capture(project)
+    _, b = capture(project, 'second')
+    (b / 'example/default/exports/example.md').write_text('changed')
+    refresh(b)
+    adapter.html_report(a, b, b / 'review.html')
+    text = (b / 'review.html').read_text()
+    assert 'name="format" value="line-by-line" checked' in text
+    assert 'value="side-by-side"' in text and "renderDiffs('line-by-line')" in text
