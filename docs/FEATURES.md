@@ -258,7 +258,10 @@ locked environment, enables hooks and materializes the example notebook.
 | Role | Files |
 | --- | --- |
 | Copy as is | `scripts/setup_project.py` |
+| Tests | `tests/test_setup_project.py` |
 | Documentation | `docs/CLONING.md`, "Start a new project" in `README.md` |
+| Creates | `docs/VENDORED_FEATURES.md` in the new clone (see [Tracking what a project has vendored](#tracking-what-a-project-has-vendored)) |
+| Depends on | `docs/FEATURES.md` (its feature table is the list of IDs recorded) |
 | Ignore rules | `/.project-setup.json`, `/poetry.toml` |
 
 ## 12. Agent instructions and design docs
@@ -312,8 +315,10 @@ Features are described in the template's docs/FEATURES.md.
 - **Local changes** names any file of the feature the project edited after copying,
   and why. Write `none` when there are none. Prefer a subclass or configuration over
   editing a **copy as is** file.
-- A project cloned from the template starts with every feature at the commit it was
-  cloned from. If that is not recorded, find it with
+- `./scripts/setup_project.py` creates this file in a new clone, listing every feature
+  in the table above at the template commit the clone was made from, with the
+  clone's `origin` URL as the template. It does not overwrite an existing file.
+- For a project cloned before this existed, find the starting commit with
   `git merge-base HEAD template/main` (when the history is shared) or the project's
   first commit message, or ask the owner.
 

@@ -1,12 +1,45 @@
 #!/usr/bin/env python3
 """Configure a cloned notebook project using only the Python standard library."""
 import argparse
+from datetime import date
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+
+
+def git_output(root, *args):
+    try:
+        result = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip() or None
+
+
+def write_vendored_features(root):
+    """Record that every template feature in docs/FEATURES.md came from this clone's template commit."""
+    target = root / 'docs/VENDORED_FEATURES.md'
+    features = root / 'docs/FEATURES.md'
+    if target.exists() or not features.is_file():
+        return
+    ids = re.findall(r'(?m)^\| `([a-z][a-z-]*)` \|', features.read_text())
+    commit = git_output(root, 'rev-parse', 'HEAD') or 'unknown'
+    remote = git_output(root, 'remote', 'get-url', 'origin') or '<template repository URL>'
+    dirty = commit != 'unknown' and git_output(root, 'status', '--porcelain')
+    rows = '\n'.join(f'| {name} | {commit} | {date.today().isoformat()} | none |' for name in ids)
+    note = '\nThe clone was not a clean checkout when this was written; local changes are not recorded below.\n' if dirty else ''
+    target.write_text(
+        '# Vendored template features\n\n'
+        f'Template: {remote}\n'
+        "Features are described in the template's docs/FEATURES.md. Update a row whenever a\n"
+        'feature is copied or updated from the template; list local edits to its files.\n'
+        f'{note}\n'
+        '| Feature ID | Template commit | Updated | Local changes |\n'
+        '| --- | --- | --- | --- |\n'
+        f'{rows}\n'
+    )
 
 
 def main():
@@ -29,6 +62,7 @@ def main():
     slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
     if not slug or not slug[0].isalpha():
         parser.error('Use a project name beginning with a letter.')
+    write_vendored_features(root)  # before setup edits, so the checkout state is the template's
     pyproject = root / 'pyproject.toml'
     original = pyproject.read_text()
     updated, count = re.subn(r'(?m)^name = "[^"]+"$', f'name = "{slug}"', original, count=1)
