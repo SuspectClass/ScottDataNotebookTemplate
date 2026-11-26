@@ -52,7 +52,7 @@ def executed(tmp_path, report):
         cells.append(cell)
     for name in report.guide_sections:
         cell = nbformat.v4.new_code_cell("guide()", execution_count=4)
-        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "guide", "name": name, "text": f"Guide detail {name}"}})]
+        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "guide", "name": name, "text": f"Guide detail {name}" if name != report.guide_sections[0] else f"# Test guide title\n\nGuide detail {name}"}})]
         cells.append(cell)
     diagnostic = nbformat.v4.new_code_cell("print('QA')", execution_count=4)
     diagnostic.outputs = [nbformat.v4.new_output("stream", name="stdout", text="PRIVATE_QA_OUTPUT")]

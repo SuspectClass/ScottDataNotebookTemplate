@@ -1,7 +1,9 @@
 """Portable named figure outputs and shared readable plotting defaults."""
 import base64
 import io
+from pathlib import Path
 import re
+import shutil
 import matplotlib.pyplot as plt
 from .config import safe_name
 from .report_display import emit
@@ -14,11 +16,30 @@ def configure_style() -> None:
 
 
 class FigureManager:
-    def __init__(self, alt_text: dict[str, str], *, number_figures: bool = True):
+    """Number, display and close notebook figures; optionally write PNGs immediately.
+
+    The saved notebook payload (at ``dpi``) is what the exporter publishes. With
+    ``export_dir`` each figure is also written at once as ``<name>.png`` (numbered
+    title) plus an unnumbered copy in ``figures-unnumbered/``. Output goes only to
+    that directory: it must not be inside ``.snapshots`` or any ``protected_dirs``
+    (give raw-input roots there).
+    """
+
+    def __init__(self, alt_text: dict[str, str], *, number_figures: bool = True,
+                 export_dir=None, dpi: int = 180, protected_dirs=()):
+        if not dpi > 0:
+            raise ValueError(f"dpi must be positive: {dpi!r}")
         self.number_figures = number_figures
         self.number = 0
         self.alt_text = alt_text
         self.names: set[str] = set()
+        self.dpi = dpi
+        self.export_dir = None if export_dir is None else _checked_directory(Path(export_dir), protected_dirs)
+        self.unnumbered_dir = None if self.export_dir is None else self.export_dir / "figures-unnumbered"
+
+    def _save(self, fig, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(path, dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
 
     def render(self, fig, name: str) -> None:
         safe_name(name)
@@ -30,12 +51,56 @@ class FigureManager:
                 (axis.title for axis in fig.axes if axis.get_title()), None)
             if title_artist is None:
                 raise ValueError(f"Figure {name!r} has no title to number")
-            self.number += 1
             title = re.sub(r"^Figure\s+\d+\.\s*", "", title_artist.get_text())
+            if self.unnumbered_dir is not None:
+                title_artist.set_text(title)
+                self._save(fig, self.unnumbered_dir / f"{name}.png")
+            self.number += 1
             title_artist.set_text(f"Figure {self.number}. {title}")
         self.names.add(name)
+        if self.export_dir is not None:
+            self._save(fig, self.export_dir / f"{name}.png")
         stream = io.BytesIO()
-        fig.savefig(stream, format="png", dpi=140, bbox_inches="tight", metadata={"Software": "notebook-report"})
+        fig.savefig(stream, format="png", dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
         encoded = base64.b64encode(stream.getvalue()).decode("ascii")
         emit({"kind": "figure", "name": name, "alt": self.alt_text[name], "png": encoded}, **{"image/png": encoded})
         plt.close(fig)
+
+    def _unnumbered_path(self, name: str, caller: str) -> Path:
+        safe_name(name)
+        if self.unnumbered_dir is None:
+            raise ValueError(f"{caller} requires export_dir")
+        return self.unnumbered_dir / f"{name}.png"
+
+    def save_unnumbered(self, fig, name: str) -> Path:
+        """Save a reusable figure asset outside the report flow (requires ``export_dir``)."""
+        path = self._unnumbered_path(name, "save_unnumbered")
+        if name in self.names:
+            raise ValueError(f"Duplicate figure name: {name}")
+        self._save(fig, path)
+        self.names.add(name)
+        plt.close(fig)
+        return path
+
+    def export_unnumbered(self, name: str, destination: str | Path) -> Path:
+        """Copy an already saved unnumbered figure to another publication tree."""
+        source = self._unnumbered_path(name, "export_unnumbered")
+        if not source.is_file():
+            raise FileNotFoundError(f"Figure has not been rendered: {source}")
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        return destination
+
+
+def _checked_directory(path: Path, protected_dirs) -> Path:
+    resolved = path.resolve()
+    if ".snapshots" in resolved.parts:
+        raise ValueError(f"Figures must not be written inside .snapshots: {path}")
+    for protected in map(Path, protected_dirs):
+        root = protected.resolve()
+        if resolved == root or root in resolved.parents:
+            raise ValueError(f"Figures must not be written inside protected directory {protected}")
+    if resolved.exists() and not resolved.is_dir():
+        raise ValueError(f"Figure export path is not a directory: {path}")
+    return resolved
