@@ -10,10 +10,9 @@ of how it worked.
 Do each step as a separate commit so every change stays reviewable against the
 original.
 
-1. **Copy verbatim.** Copy the source files unchanged into the package. Record
-   the source repository, commit, date, and original file SHA-256 values (see
-   `SNAPSHOT_SOURCE.json` for an example) and add a row to
-   `LIBRARY_ORIGINS.md`. If the source is missing, private, or unreadable, stop
+1. **Copy verbatim.** Copy the source files unchanged into the package. Put
+   the source repository and commit in the commit message; git history is the
+   provenance record. If the source is missing, private, or unreadable, stop
    and ask; do not reconstruct it.
 2. **Inventory.** List the source's features: commands, subcommands, flags,
    config keys, output files and formats, report/comparison types, and tests.
@@ -23,9 +22,8 @@ original.
    - generalized (say how);
    - omitted, with the owner's approval and the reason.
 
-   Nothing may be silently missing. When the import is done, record the
-   generalized and omitted items in `LIBRARY_ORIGINS.md`, then discard the
-   inventory.
+   Nothing may be silently missing. Report generalized and omitted items in the
+   PR description, then discard the inventory.
 3. **Generalize.** Remove project-specific content from the copy: hardcoded
    names, paths, report IDs, column names, domain assumptions, and private data.
    Move what varies into `config/` or an adapter module (for example,
@@ -36,10 +34,12 @@ original.
    for gaps in the original coverage.
 5. **Check parity.** Where possible, run the original and the imported tool on
    the same input and compare their outputs. Report the result, including any
-   intended differences.
-6. **Document.** Record each generalization in `LIBRARY_ORIGINS.md`, and keep a
-   direct diff against the source where practical (see `SNAPSHOT_RUNNER.patch`
-   for an example).
+   intended differences, in the PR description. Do not commit it.
+6. **Document.** Describe the tool where its reader will look (see the
+   documentation placement rules in `AGENTS.md`): usage in `--help`, a short
+   README summary, and a comment on each non-obvious change to copied code. Do
+   not commit a history of the import, a diff against the source, or source
+   hashes.
 
 ## Rules
 
