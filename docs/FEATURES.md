@@ -57,7 +57,7 @@ the baselines feature" means the feature with that ID (or name).
 | `display` | Report display contract | Mark which notebook outputs belong in the report | [4](#4-report-display-contract) |
 | `figures` | Figure manager | Named, described, portable figures | [5](#5-figure-manager) |
 | `templates` | Markdown templates and data guide | Prose that uses computed values; companion guide | [6](#6-markdown-templates-and-data-guide) |
-| `exporter` | Report exporter | Markdown, DOCX, images and tables from a saved notebook | [7](#7-report-exporter) |
+| `exporter` | Report exporter | Markdown, DOCX, images and tables from an executed notebook | [7](#7-report-exporter) |
 | `baselines` | **Repeatable baselines (`snapshot`)** | Capture, compare, review and accept report outputs | [8](#8-repeatable-baselines-snapshot) |
 | `notebook-sync` | Notebook source sync | Jupytext percent source plus working notebooks | [9](#9-notebook-source-sync) |
 | `checks` | Checks, hooks and CI | Static checks, tests, smoke run, hygiene | [10](#10-checks-hooks-and-ci) |
@@ -93,7 +93,7 @@ needed, including for snapshots.
 ## 2. Notebook runner
 
 Materializes a tracked Jupytext source, executes it with Papermill in a run-local
-kernel, saves the executed notebook, exports reports from that saved notebook, and
+kernel, exports reports from the executed notebook, and
 writes a manifest of parameters, hashes and tool versions.
 
 | Role | Files |
@@ -164,7 +164,7 @@ boundary).
 
 ## 7. Report exporter
 
-Exports a saved, fully executed notebook into Markdown, DOCX (through Pandoc),
+Exports a fully executed notebook into Markdown, DOCX (through Pandoc),
 semantic PNG files and TSV tables, filtering to only the declared outputs and
 failing clearly when a required artifact is missing.
 
