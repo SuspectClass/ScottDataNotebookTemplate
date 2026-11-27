@@ -40,6 +40,13 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 - Preserve the interface (commands, flags, outputs, config keys) and behavior under default config. Ask before changing either.
 - Every source feature must end up kept, generalized, or omitted with owner approval. Report gaps; never describe a partial port as the same tool.
 
+## Vendored template features
+
+- Features from the template are copied, not installed. `docs/FEATURES.md` lists each feature's ID, files, tests, config and dependencies, and how to adopt or update it. Follow it; do not copy files from memory.
+- Keep `docs/VENDORED_FEATURES.md`: for each template feature this project has taken, its ID, the template commit it came from, the date, and any local changes to its files. Create it when the first feature is taken. Update the row in the same commit that adopts or updates a feature.
+- When asked to "update the X feature", follow the "When asked to \"update the X feature\"" steps in `docs/FEATURES.md`: diff the template since the recorded commit, apply it without discarding local changes, ask before interface changes, run the checks, and update the record. Do not update unrelated features in the same change.
+- In the template repository, update `docs/FEATURES.md` in the same commit as any change that moves a feature's files, changes module imports, or adds, removes or changes the interface of a feature.
+
 ## Start each task with context
 
 - Read the README, relevant plans, `pyproject.toml`, report configuration, and any more specific agent instructions. Inspect Git status before editing; leave unrelated changes intact.

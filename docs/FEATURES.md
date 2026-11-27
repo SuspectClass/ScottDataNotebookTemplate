@@ -1,0 +1,379 @@
+# Features and where to find them
+
+This template is a collection of features that other projects can take à la carte,
+or update later to the template's latest version. This file lists each feature, the
+files that make it up, what it depends on, and how to adopt or update it.
+
+Each section answers: *what do I copy, what do I edit, and how do I know it works?*
+
+A project that takes features records them in its own `docs/VENDORED_FEATURES.md`
+(see [Tracking what a project has vendored](#tracking-what-a-project-has-vendored)), so
+"update the baselines feature" is a one-line request.
+
+## Updating a feature in another project
+
+Features are copied, not installed. There is no shared package, and no project
+depends on this repository at runtime ([DESIGN.md](DESIGN.md)).
+
+1. Add the template as a remote and fetch it:
+   ```bash
+   git remote add template <template-repository-url>   # once
+   git fetch template
+   ```
+2. See what changed since your last copy. Use the file list from the feature's
+   section below:
+   ```bash
+   git log --oneline template/main -- <files from the section>
+   git diff HEAD template/main -- <files from the section>
+   ```
+3. Copy the files marked **copy as is** over your versions. Merge the files marked
+   **project-owned** by hand: the diff shows what changed in the template, and your
+   project's own settings stay.
+4. Add the **tests**, **config**, **dependencies** and **ignore rules** the section
+   lists.
+5. Run `poetry run poe check`. Then follow the feature's own verification step.
+6. Update the feature's row in your `docs/VENDORED_FEATURES.md` with the template
+   commit you copied from and today's date, so the next update knows its starting
+   point.
+
+Rules for copied files:
+
+- A **copy as is** file is kept recognizable. Do not edit it in your project. If it
+  needs to change, make the change in the template first, or put the project-specific
+  part in the project-owned file.
+- If a feature depends on another feature, bring that one too. Dependencies are
+  listed per feature, and the module graph is at the end.
+
+## Feature list
+
+The **ID** is the name used in `docs/VENDORED_FEATURES.md`. A request such as "update
+the baselines feature" means the feature with that ID (or name).
+
+| ID | Feature | Use it for | Section |
+| --- | --- | --- | --- |
+| `registry` | Report registry | One place to declare reports, parameters, modes, artifacts | [1](#1-report-registry) |
+| `runner` | Notebook runner | Run a notebook in a fresh kernel and export it | [2](#2-notebook-runner) |
+| `kernel` | Local kernel with network guard | Offline report execution | [3](#3-local-kernel-with-network-guard) |
+| `display` | Report display contract | Mark which notebook outputs belong in the report | [4](#4-report-display-contract) |
+| `figures` | Figure manager | Named, described, portable figures | [5](#5-figure-manager) |
+| `templates` | Markdown templates and data guide | Prose that uses computed values; companion guide | [6](#6-markdown-templates-and-data-guide) |
+| `exporter` | Report exporter | Markdown, DOCX, images and tables from a saved notebook | [7](#7-report-exporter) |
+| `baselines` | **Repeatable baselines (`snapshot`)** | Capture, compare, review and accept report outputs | [8](#8-repeatable-baselines-snapshot) |
+| `notebook-sync` | Notebook source sync | Jupytext percent source plus working notebooks | [9](#9-notebook-source-sync) |
+| `checks` | Checks, hooks and CI | Static checks, tests, smoke run, hygiene | [10](#10-checks-hooks-and-ci) |
+| `setup` | Project setup | One-command setup of a cloned project | [11](#11-project-setup) |
+| `agent-instructions` | Agent instructions | Reproducibility conventions for coding agents | [12](#12-agent-instructions-and-design-docs) |
+| `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
+
+The synthetic voting example (`src/notebook_project/analysis.py`,
+`notebooks/example_report.py`, `examples/data/`) is a demonstration, not a feature to
+copy. Replace it with your own analysis.
+
+All paths are relative to the repository root. Package code lives in
+`src/notebook_project/`; call that `pkg/` below.
+
+---
+
+## 1. Report registry
+
+Declares every report once: its notebook, input files, parameters, modes (named
+parameter overrides) and the artifacts it must produce. Notebooks, the runner, the
+exporter and snapshots all read this one file.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/config.py` |
+| Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
+| Tests | `tests/test_runner.py` (covers loading) |
+| Dependencies | none (standard library) |
+
+To add a report: add one `[[reports]]` entry and its notebook. No other edit is
+needed, including for snapshots.
+
+## 2. Notebook runner
+
+Materializes a tracked Jupytext source, executes it with Papermill in a run-local
+kernel, saves the executed notebook, exports reports from that saved notebook, and
+writes a manifest of parameters, hashes and tool versions.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
+| Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
+| Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter |
+| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
+
+Commands: `poetry run poe execute | materialize | export | smoke | hygiene`
+(the `notebook-project` script).
+
+`pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
+
+## 3. Local kernel with network guard
+
+A kernel entry point that allows only loopback sockets, so a report cannot
+accidentally reach the network. It is an accident guard, not a security sandbox.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/kernel.py` |
+| Used by | 2 Notebook runner, 8 Snapshots (both write a kernel spec pointing at it) |
+| Dependencies | `ipykernel` |
+
+## 4. Report display contract
+
+How a notebook marks report content: Markdown text, tables (as portable Markdown and
+TSV) and figures, carried as a versioned MIME output that the exporter reads.
+Anything not marked is not exported. Tables may be DataFrames or pandas Styler objects;
+named previews publish a numbered table when given a name.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/report_display.py` |
+| Tests | `tests/test_report_display.py` |
+| Depends on | 1 Report registry |
+| Python packages | `pandas` (tables and Styler tables) |
+| Used in notebooks as | `from notebook_project.report_display import markdown, ReportDisplay, emit` |
+
+## 5. Figure manager
+
+Numbers figures, requires a unique semantic name and alt text for each, renders PNG
+payloads through the display contract, and closes figures.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/figures.py` |
+| Tests | `tests/test_figures.py` |
+| Depends on | 1, 4 |
+| Python packages | `matplotlib` |
+
+## 6. Markdown templates and data guide
+
+Tagged Markdown cells (`markdown-template:<name>`) filled with computed values using
+restricted placeholders, and `data-guide:<number>-<name>` cells that become a
+companion Data and Methods Guide.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/report_templates.py` |
+| Tests | `tests/test_report_templates.py` |
+| Depends on | none |
+
+Conventions for the cells are in [AGENTS.md](../AGENTS.md) (Report and export
+boundary).
+
+## 7. Report exporter
+
+Exports a saved, fully executed notebook into Markdown, DOCX (through Pandoc),
+semantic PNG files and TSV tables, filtering to only the declared outputs and
+failing clearly when a required artifact is missing.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style) |
+| Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py` |
+| Depends on | 1, 4, 6 |
+| Python packages | `nbconvert` |
+| External tool | Pandoc, for DOCX |
+
+## 8. Repeatable baselines (`snapshot`)
+
+Captures every registered report and mode in a disposable workspace, saves the report
+config and lockfile and records hashes of the code and inputs, verifies the result,
+compares two captures, writes an offline HTML review, and lets you explicitly accept
+a reviewed capture as the new baseline. Normal use:
+
+```bash
+poetry run snapshot capture          # first baseline
+poetry run snapshot accept
+# edit, then:
+poetry run snapshot repeat --open    # capture, compare with accepted, open review
+poetry run snapshot accept           # when you are happy
+```
+
+Commands and behavior: `poetry run snapshot help` and the "Snapshots and baseline
+review" section of the README.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
+| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_adapter.py` |
+| Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting) |
+| Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
+| Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
+| Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
+| Tests | `tests/test_snapshot.py`, `tests/test_snapshot_cleanup.py` |
+| Agent rules | "Baselines and validation" section of `AGENTS.md` |
+| Depends on | 1 Registry, 2 Runner (`pkg/runner.py` supplies `source_files` and `write_json`), 3 Kernel, 7 Exporter (and through it 4 and 6) |
+| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
+
+Notes for adopters:
+
+- `baseline_runner.py` is the copied core and should stay recognizable; its template
+  patches are commented where they are made.
+- `snapshot_adapter.py` reads the registry, so a project normally does not edit it.
+  If your project needs a different setting (kernel name, extra ignored package
+  fields, ignored table columns, a review warning), override the matching hook in a
+  subclass instead of editing the copied core.
+- An existing project that already has an older baseline runner: bring every
+  file above, then run `poetry run snapshot capture` and `accept` to start a new
+  baseline. Old capture layouts are not migrated.
+- Verify the update with `poetry run poe check` (includes the snapshot tests on a
+  synthetic project), then a real `snapshot capture` and `snapshot repeat` on your
+  project.
+
+## 9. Notebook source sync
+
+Track the Jupytext percent-format `.py` source and treat `.ipynb` working copies as
+local, ignored files.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `jupytext.toml` |
+| Project-owned | `notebooks/` (your notebooks) |
+| Ignore rules | `*.ipynb` in `.gitignore` |
+| Poe tasks | `materialize`, `sync`, `notebook` in `pyproject.toml` |
+| Python packages | `jupytext`; the `notebook` group adds `jupyterlab` |
+
+## 10. Checks, hooks and CI
+
+Ruff and MyPy (`check-static`), tests, a repository hygiene check, and a fresh-kernel
+synthetic smoke run (`check`); `check-full` adds a snapshot repeat. Hooks run the
+static checks before commit and the full `check` before push.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
+| Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
+| Code | `smoke` and `hygiene` in `pkg/cli.py` |
+| Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit` |
+
+Hooks are installed per clone with `poetry run poe enable-hooks`.
+
+## 11. Project setup
+
+A standard-library script that renames and configures a cloned project, installs the
+locked environment, enables hooks and materializes the example notebook.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `scripts/setup_project.py` |
+| Tests | `tests/test_setup_project.py` |
+| Documentation | `docs/CLONING.md`, "Start a new project" in `README.md` |
+| Creates | `docs/VENDORED_FEATURES.md` in the new clone (see [Tracking what a project has vendored](#tracking-what-a-project-has-vendored)) |
+| Depends on | `docs/FEATURES.md` (its feature table is the list of IDs recorded) |
+| Ignore rules | `/.project-setup.json`, `/poetry.toml` |
+
+## 12. Agent instructions and design docs
+
+Conventions for reproducible analysis, written for coding agents and people: input
+identification, notebook authorship, the report/export boundary, baselines, and repository
+hygiene. Includes the copy-then-generalize import policy.
+
+| Role | Files |
+| --- | --- |
+| Copy, then edit | `AGENTS.md` (replace the marked project context), `docs/IMPORTING.md` |
+| Template-only | `docs/DESIGN.md` (keep your own version) |
+
+## 13. Table metadata
+
+A `Table` object records the ordered columns a published table promises, checks a
+DataFrame against that promise, and renders the same column descriptions for
+documentation, so the description stays next to the calculation that produces the field.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/table_metadata.py` |
+| Tests | `tests/test_table_metadata.py` |
+| Depends on | none (standard library and `pandas`) |
+| Python packages | `pandas` |
+
+---
+
+## Tracking what a project has vendored
+
+Each project that copies features keeps `docs/VENDORED_FEATURES.md`. It is the
+project's local record of which template features it has, where they came from, and
+when they were last updated. Create it the first time a feature is taken:
+
+```markdown
+# Vendored template features
+
+Template: <template repository URL>
+Features are described in the template's docs/FEATURES.md.
+
+| Feature ID | Template commit | Updated | Local changes |
+| --- | --- | --- | --- |
+| registry | <template hash> | <date> | none |
+| baselines | <template hash> | <date> | snapshot_adapter.py: kernel name |
+```
+
+- **Template commit** is the template commit the files were copied from (the full
+  hash is better than an abbreviation if the project may fetch more than a few
+  commits). All files of a feature share one commit.
+- **Updated** is the date of that copy.
+- **Local changes** names any file of the feature the project edited after copying,
+  and why. Write `none` when there are none. Prefer a subclass or configuration over
+  editing a **copy as is** file.
+- `./scripts/setup_project.py` creates this file in a new clone, listing every feature
+  in the table above at the template commit the clone was made from, with the
+  clone's `origin` URL as the template. It does not overwrite an existing file.
+- For a project cloned before this existed, find the starting commit with
+  `git merge-base HEAD template/main` (when the history is shared) or the project's
+  first commit message, or ask the owner.
+
+### When asked to "update the X feature"
+
+1. Find X in the [feature list](#feature-list) and read its section for the file list,
+   dependencies, tests, config and ignore rules. Read the row for X in
+   `docs/VENDORED_FEATURES.md`. If there is none, create it using the commit rule
+   above.
+2. `git fetch template`, then see what changed since the recorded commit:
+   `git log --oneline <recorded>..template/main -- <files>` and
+   `git diff <recorded> template/main -- <files>`. Read the template's changed docs,
+   especially the section for X, for interface changes.
+3. Check the project's local changes against the template diff before copying.
+   Replace **copy as is** files; merge **project-owned** files by hand; carry local
+   changes forward or move them to a subclass or configuration.
+4. If a dependency feature (see the module graph) changed in a way X needs, update it
+   too and record it. Do not update unrelated features in the same change.
+5. If the diff changes a command, flag, config key or output layout, tell the owner
+   and wait for approval before applying it ([IMPORTING.md](IMPORTING.md)).
+6. Add or update the tests, config, ignore rules, scripts and packages the section
+   lists. Run `poetry run poe check`, then the feature's own verification step.
+7. Update the row (commit, date, local changes), and commit as
+   "Update X feature from template <short hash>". Report what changed, what was
+   merged by hand, and what was not tested.
+
+## Module dependency graph
+
+Which package modules import which (derived from the code; check it with
+`grep -n "^from \." src/notebook_project/*.py`):
+
+```text
+config.py            (no package imports)
+kernel.py            (no package imports)
+report_templates.py  (no package imports)
+baseline_runner.py   (no package imports)
+data_methods_export.py (no package imports)
+table_metadata.py    (no package imports)
+report_display.py  -> config
+figures.py         -> config, report_display
+report_export.py   -> config, data_methods_export, report_display, report_templates
+runner.py          -> config, report_export
+cli.py             -> config, report_export, runner
+snapshot_adapter.py-> baseline_runner, config, report_export, runner
+snapshot_cli.py    -> snapshot_adapter
+```
+
+`kernel.py` is not imported; the runner and the snapshot adapter launch it as the
+kernel module. A feature needs every module in its row of the graph, so adopting
+snapshots alone means also bringing `config.py`, `report_export.py` (and so
+`data_methods_export.py`, `report_display.py` and `report_templates.py`), `runner.py` and `kernel.py`.
+
+## Keeping this file accurate
+
+In the template, when a feature's files move, a module gains an import, a feature is
+added or removed, or an interface changes, update this file in the same commit. A
+wrong file list defeats its purpose. The check is cheap: for each section, `git ls-files`
+every listed path and confirm the module graph with `grep -n "^from \." src/notebook_project/*.py`.

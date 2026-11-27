@@ -17,6 +17,10 @@ repository also serves as a starting point for other analyses: follow
 [the adaptation checklist](docs/CLONING.md) when creating a new project. There is
 one README to maintain; update its project overview and changed commands in place.
 
+To take or update a single feature (for example the repeatable baseline tool) in an
+existing project, see [the feature list](docs/FEATURES.md). It names each feature's
+source files, tests and dependencies, and how a project records what it has copied.
+
 ## Start a new project
 
 Install Python 3 (3.11 or newer; the default `python3` is used), Poetry **2.x**, Git,
