@@ -28,7 +28,10 @@ a separate reuse test. Reproducing an answer does not establish that it is corre
   and document how an authorized reader obtains exact snapshots.
 - Never rely on mutable URLs, current API responses, or editable working files as
   historical inputs. Fetching data is a separate step from running a report.
-- A historical run needs reconstructable source, not just a dirty-tree flag.
+- Code is identified by the Git revision. A run records whether the working tree was
+  clean (anything differing from HEAD: modified, staged or untracked non-ignored
+  files), lists the changed files, and warns when it was not, so a result from
+  uncommitted changes is not mistaken for one the revision can reproduce.
 
 **Release acceptance test:** start from a clean checkout and preserved synthetic
 inputs. Install the recorded environment and run twice into independent directories,
@@ -68,8 +71,9 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
    explicit working directory and a finite cell timeout. Inject the input root,
    output root, and materialized notebook path. The `parameters` cell holds only
    independent literal defaults; derived values come after it so overrides apply.
-4. Export from the saved executed notebook after execution finishes. An in-kernel
-   final cell is not authoritative, because its on-disk outputs can be stale.
+4. Export only from a completed, validated run: every cell executed in order, no
+   errors. Never export from live kernel state or from a notebook a kernel is still
+   writing, because its on-disk outputs can be stale or partial.
 5. Validate required artifacts and write the completion manifest only on success.
    A failure returns nonzero and cannot leave an earlier run's files looking current.
 

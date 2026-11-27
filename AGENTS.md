@@ -61,7 +61,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 - Resolve input roots, output roots, and report configuration explicitly. Keep derived parameters after Papermill's `parameters` cell; that cell contains independent literal defaults only. Document override precedence.
 - Keep execution offline by default against saved inputs. Separate fetching or refreshing external data from report execution. Never silently substitute current API responses or changed remote files for a historical snapshot.
 - Keep original input bytes and reviewed supplementary inputs unchanged and available outside the run. Runs and snapshots read them in place and record their hashes; a run fails if an input changes while it executes. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
-- Record effective non-secret parameters, source revision and dirty-state/source hashes, input and lockfile hashes, tool versions, and artifact inventory. A historical run needs reconstructable source, not just a dirty flag.
+- Record effective non-secret parameters, the Git revision, whether the working tree was clean (anything differing from HEAD: modified, staged or untracked non-ignored files) with the changed files, input and lockfile hashes, tool versions, and artifact inventory. Warn when a run starts from an unclean tree: its results cannot necessarily be reproduced from the revision alone.
 - Make date windows, timezone, units, random seeds, and ordering rules explicit. State numeric tolerances and platform/rendering limitations. Do not promise byte-identical results across environments without evidence.
 
 ## Notebook authorship
@@ -76,11 +76,11 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 ## Report and export boundary
 
 - Mark notebook-only cells with `report_internal`. Keep dynamic prose in uniquely named `markdown-template:<name>` Markdown cells and render it where it belongs in the report. Missing values/tags, duplicate tags, and missing required rendered content must fail clearly.
-- Keep supplemental calculation and table documentation beside its analysis in `data-guide:<number>-<name>` Markdown cells tagged `report_internal`. Render identified `guide` outputs after calculations and declare required sections/artifacts in report configuration. Export the companion Data and Methods Guide from the same saved notebook, retaining essential definitions and caveats in the main report.
+- Keep supplemental calculation and table documentation beside its analysis in `data-guide:<number>-<name>` Markdown cells tagged `report_internal`. Render identified `guide` outputs after calculations and declare required sections/artifacts in report configuration. Export the companion Data and Methods Guide from the same run, retaining essential definitions and caveats in the main report.
 - Build each chart in its report section and render it through the figure manager with a stable semantic name, such as `figman.render(fig, "monthly_events")`. Keep names, visible titles, and order stable unless the task changes them. Supply descriptive alt text.
 - Explicitly identify report Markdown, tables, and figure outputs using the package's display contract. Do not export arbitrary logs, DataFrame previews, QA output, code inputs, or template source cells. Test filtering; tags have no effect unless the exporter implements them.
 - The notebook owns analysis and narrative order. Package helpers own generic document production; configuration or a thin adapter owns report filenames and special cases.
-- Execute, save the completed notebook, then export from that exact saved artifact. Do not treat an in-kernel final cell reading its own partially saved notebook as proof of a complete export.
+- Build reports only from a completed, validated run: every cell executed in order, no errors. An export from incomplete state must fail clearly or be explicitly marked partial, and stale output must never look complete. Do not treat an in-kernel final cell reading its own partially saved notebook as proof of a complete export.
 - Keep Markdown as an inspectable intermediate and generate DOCX from that Markdown. Use relative media links, semantic filenames, and explicit required-artifact checks. Fail clearly for missing Pandoc or incomplete output.
 - Write each automated run to an isolated directory. Preserve failure artifacts for diagnosis; stale files from an earlier run must never satisfy the current run's success checks. Never overwrite raw inputs.
 

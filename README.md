@@ -124,7 +124,7 @@ Agg plotting backend and reject external socket connections/DNS while allowing
 Jupyter's loopback sockets. This is an accidental-network-use guard, not a sandbox
 for untrusted code. A kernel launch requires local loopback permission.
 
-To export a saved, fully executed interactive notebook separately:
+To export a fully executed interactive notebook separately:
 
 ```bash
 poetry run poe export --notebook notebooks/example_report.ipynb --destination exports/manual-report
@@ -181,7 +181,7 @@ main report. Internal tags hide source cells from export, not notebook viewers.
 
 Declare the section identifiers in `guide_sections` in report configuration and
 require `<slug>-data-and-methods.md` and `.docx` in `required_artifacts`. The
-exporter collects saved guide outputs in numeric order and creates both documents
+exporter collects the guide outputs in numeric order and creates both documents
 beside the report. Missing, empty, duplicate or undeclared sections fail export.
 Projects without a companion guide can omit `guide_sections`. Keep the main
 report's definitions and caveats sufficient to interpret its findings; put detailed
@@ -204,7 +204,7 @@ note (naming `export_name` when rows were cut). `display_table` and `table` also
 accept a pandas Styler: its formatted text, `na_rep`, hidden index and caption are
 kept, CSS is not (multi-level column headers are joined with " / "; newlines in cells are rejected), and the TSV holds the unformatted data (give the caption to
 `display_table`, not the Styler). `FigureManager(alt_text, export_dir=None,
-dpi=180)` publishes figures from the saved notebook; with `export_dir` it also
+dpi=180)` publishes figures as notebook outputs; with `export_dir` it also
 writes `<name>.png` and `figures-unnumbered/<name>.png` at once, never inside
 `.snapshots` or any `protected_dirs`. Exported DOCX files keep table rows on one
 page, use Word's Title style for the guide's `# ` title, and carry figure alt text
