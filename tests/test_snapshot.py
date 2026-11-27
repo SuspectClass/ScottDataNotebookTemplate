@@ -580,3 +580,96 @@ def test_help_documents_exit_codes_lock_and_command_details(capsys):
     assert 'acceptance.jsonl' in capsys.readouterr().out
     assert main(['help', 'compare']) == 0
     assert 'CLOSE ENOUGH' in capsys.readouterr().out
+
+
+def _snapshots(project):
+    return sorted(p.name for p in (project / '.snapshots').iterdir()
+                  if p.is_dir() and not p.is_symlink() and (p / 'manifest.json').is_file())
+
+
+def test_automatic_cleanup_is_off_by_default(project, capsys):
+    prefix = ['--project-root', str(project)]
+    for name in ('one', 'two', 'three'):
+        assert main(prefix + ['capture', f'.snapshots/{name}']) == 0
+    assert _snapshots(project) == ['one', 'three', 'two']
+    assert '"cleanup"' not in capsys.readouterr().out
+
+
+def test_configured_cleanup_prunes_after_capture_and_reports_it(project, capsys):
+    (project / 'config/reports.toml').write_text(CONFIG + '\n[snapshot.cleanup]\nenabled = true\nkeep_newest = 1\n')
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one']) == 0
+    capsys.readouterr()
+    assert main(prefix + ['capture', '.snapshots/two']) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert _snapshots(project) == ['two']
+    assert [p.rsplit('/', 1)[1] for p in result['cleanup']['removed']] == ['one']
+    assert list(result['cleanup']['kept_because'].values()) == ['named on the command line']
+    # Retention is housekeeping and must not become part of the recorded comparison policy.
+    assert 'cleanup' not in json.loads((project / '.snapshots/two/manifest.json').read_text())['comparison_policy']
+
+
+def test_cleanup_keeps_what_the_command_line_names(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/old-baseline']) == 0
+    assert main(prefix + ['capture', '.snapshots/middle']) == 0
+    capsys.readouterr()
+    # old-baseline is neither accepted, latest, nor within keep=0, but was named by --baseline.
+    assert main(prefix + ['repeat', '--baseline', '.snapshots/old-baseline', '--cleanup', '--keep-newest', '0', '.snapshots/new']) in {0, 1}
+    result = json.loads(capsys.readouterr().out)
+    assert _snapshots(project) == ['new', 'old-baseline']
+    assert result['cleanup']['kept_because'][str((project / '.snapshots/old-baseline').resolve())] == 'named on the command line'
+    assert [p.rsplit('/', 1)[1] for p in result['cleanup']['removed']] == ['middle']
+
+
+def test_failed_capture_deletes_nothing(project):
+    (project / 'config/reports.toml').write_text(CONFIG + '\n[snapshot.cleanup]\nenabled = true\nkeep_newest = 0\n')
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one']) == 0
+    assert main(prefix + ['capture', '.snapshots/one']) == 2  # destination exists: capture fails
+    assert _snapshots(project) == ['one']
+
+
+def test_corrupt_capture_stops_cleanup_without_deleting(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one']) == 0
+    (project / '.snapshots/one/example/default/exports/example.md').write_text('corrupt')
+    capsys.readouterr()
+    assert main(prefix + ['capture', '.snapshots/two', '--cleanup', '--keep-newest', '0']) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert 'error' in out['cleanup']
+    assert _snapshots(project) == ['one', 'two']
+
+
+def test_retention_setting_is_validated(project):
+    (project / 'config/reports.toml').write_text(CONFIG + '\n[snapshot.cleanup]\nkeep_newest = -1\n')
+    with pytest.raises(ValueError, match='keep_newest'):
+        SnapshotAdapter(project)
+
+
+def test_cleanup_flags_override_the_config_for_one_run(project, capsys):
+    (project / 'config/reports.toml').write_text(CONFIG + '\n[snapshot.cleanup]\nenabled = true\nkeep_newest = 0\n')
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one']) == 0
+    assert main(prefix + ['capture', '.snapshots/two', '--no-cleanup']) == 0
+    assert _snapshots(project) == ['one', 'two']
+    assert main(prefix + ['capture', '.snapshots/three', '--keep-newest', '2']) == 0
+    assert _snapshots(project) == ['three', 'two']
+    capsys.readouterr()
+
+
+def test_keep_newest_without_cleanup_is_an_error(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one', '--keep-newest', '2']) == 2
+    assert 'needs cleanup turned on' in capsys.readouterr().err
+    assert _snapshots(project) == []
+
+
+def test_manual_cleanup_uses_the_configured_keep_newest(project, capsys):
+    (project / 'config/reports.toml').write_text(CONFIG + '\n[snapshot.cleanup]\nkeep_newest = 1\n')
+    prefix = ['--project-root', str(project)]
+    for name in ('one', 'two'):
+        assert main(prefix + ['capture', f'.snapshots/{name}']) == 0
+    capsys.readouterr()
+    assert main(prefix + ['cleanup', '--apply']) == 0
+    assert _snapshots(project) == ['two']

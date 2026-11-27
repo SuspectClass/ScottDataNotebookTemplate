@@ -27,3 +27,10 @@ FOCUS_ELECTION = "2024-11-05"
 [snapshot]
 png = "pixels"
 tsv = "ordered"
+
+# Automatic cleanup: after each successful capture or repeat, keep the newest
+# keep_newest captures plus accepted, latest and anything named on the command line.
+# Set enabled = false, or remove this table, to turn it off.
+[snapshot.cleanup]
+enabled = true
+keep_newest = 5

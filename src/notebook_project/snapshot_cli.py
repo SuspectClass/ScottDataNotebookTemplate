@@ -50,6 +50,13 @@ Captures again (same --report/--mode selection as capture), updates `latest`, an
 compares with `accepted`, or with --baseline. Verifies the accepted evidence before
 executing. Never accepts. Exit status follows compare.""",
     "cleanup": """\
+Automatic cleanup: set `enabled = true` (and optionally `keep_newest = N`, default 5)
+under [snapshot.cleanup] in config/reports.toml to run this after every successful
+capture or repeat; --cleanup/--no-cleanup and --keep-newest N override it for one
+run. It deletes without --apply, never removes the new capture, the --baseline or a
+PATH you named, and the output lists what was removed and why the rest was kept.
+It is off unless enabled.
+
 Previews by default; --apply deletes eligible captures after planning and
 validation. Keeps the newest --keep captures plus the `latest` and `accepted`
 targets; failed workspaces are retained.""",
@@ -92,8 +99,13 @@ def parser_and_commands():
             sub.add_argument("--output", type=Path, help="Write the HTML review here instead of beside the candidate")
         if name in {"compare", "repeat"}:
             sub.add_argument("--open", action="store_true", help="Open the generated HTML review in your browser")
-        if name == "cleanup":
-            sub.add_argument("--keep", type=int, default=5)
+        if name in {"capture", "repeat"}:
+            sub.add_argument("--cleanup", action=argparse.BooleanOptionalAction, default=None,
+                             help="Delete older captures after a successful capture "
+                                  "(default: [snapshot.cleanup] enabled, else off)")
+        if name in {"capture", "repeat", "cleanup"}:
+            sub.add_argument("--keep-newest", "--keep", type=int, dest="keep_newest", metavar="N",
+                             help="Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)")
             group = sub.add_mutually_exclusive_group()
             group.add_argument("--apply", action="store_true")
             group.add_argument("--dry-run", action="store_true", help="Default: preview only")
@@ -133,8 +145,12 @@ def main(argv=None):
                 if args.command == "accept":
                     result = adapter.accept(resolve(args.path, "latest"))
                 elif args.command == "cleanup":
-                    result = adapter.cleanup(dry_run=not args.apply, keep=args.keep)
+                    keep = args.keep_newest if args.keep_newest is not None else adapter.cleanup_keep
+                    result = adapter.cleanup(dry_run=not args.apply, keep=keep)
                 else:
+                    cleanup = adapter.cleanup_enabled if args.cleanup is None else args.cleanup
+                    if args.keep_newest is not None and not cleanup:
+                        raise ValueError("--keep-newest needs cleanup turned on: pass --cleanup or enable it in [snapshot.cleanup]")
                     baseline = resolve(args.baseline, "accepted") if args.command == "repeat" else None
                     if baseline is not None:
                         adapter.verify(baseline)  # Fail before execution if accepted evidence is invalid.
@@ -150,7 +166,19 @@ def main(argv=None):
                         result = {"snapshot": str(destination.resolve()), "latest": str(storage / "latest")}
                     else:
                         result = compare_and_review(adapter, baseline, destination)
+                    if cleanup:
+                        keep = args.keep_newest if args.keep_newest is not None else adapter.cleanup_keep
+                        # Only after a complete capture; anything named on the command
+                        # line (the destination and --baseline) is never removed.
+                        named = tuple(p for p in (destination, baseline) if p is not None)
+                        try:
+                            result["cleanup"] = adapter.cleanup(dry_run=False, keep=keep, protect=named)
+                        except (OSError, ValueError, RuntimeError, KeyError) as error:
+                            result["cleanup"] = {"error": f"{type(error).__name__}: {error}", "removed": []}
         print(json.dumps(result, indent=2))
+        if result.get("cleanup", {}).get("error"):
+            print("Cleanup failed; nothing was deleted. The capture itself completed.", file=sys.stderr)
+            return 2
         if getattr(args, "open", False) and result.get("html"):
             webbrowser.open_new_tab(Path(result["html"]["html"]).as_uri())
         return 0 if result.get("equal", True) else 1
