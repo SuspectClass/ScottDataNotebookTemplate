@@ -9,7 +9,8 @@ import sys
 import uuid
 import webbrowser
 
-from .snapshot_adapter import SnapshotAdapter, describe_input_changes
+from .snapshot_adapter import SnapshotAdapter
+from .snapshot_base import describe_input_changes
 
 
 # Long help text lives here: `snapshot help [command]` is the command reference.

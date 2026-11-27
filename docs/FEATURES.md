@@ -197,12 +197,12 @@ review" section of the README.
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
-| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_adapter.py` |
+| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
 | Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
 | Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
-| Tests | `tests/test_snapshot.py`, `tests/test_snapshot_cleanup.py` |
+| Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
 | Agent rules | "Baselines and validation" section of `AGENTS.md` |
 | Depends on | 1 Registry, 2 Runner (`pkg/runner.py` supplies `source_files` and `write_json`), 3 Kernel, 7 Exporter (and through it 4 and 6) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
@@ -211,8 +211,14 @@ Notes for adopters:
 
 - `baseline_runner.py` is the copied core and should stay recognizable; its template
   patches are commented where they are made.
-- `snapshot_adapter.py` reads the registry, so a project normally does not edit it.
-  If your project needs a different setting (kernel name, extra ignored package
+- `snapshot_adapter.py` reads the registry, so a project that uses the registry feature
+  normally does not edit it. A project with its own configuration format replaces it:
+  write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
+  its own config (use `parse_snapshot_settings` for the `[snapshot]` table), and supplies
+  the members listed in the `SnapshotBase` docstring (notably `code_files()`, which should
+  be an allowlist or `git ls-files`, not every file). `snapshot_cli.py` imports
+  `SnapshotAdapter` from `.snapshot_adapter`, so keep those names.
+- If your project needs a different setting (kernel name, extra ignored package
   fields, ignored table columns, a review warning), override the matching hook in a
   subclass instead of editing the copied core.
 - An existing project that already has an older baseline runner: bring every
@@ -362,8 +368,9 @@ figures.py         -> config, report_display
 report_export.py   -> config, data_methods_export, report_display, report_templates
 runner.py          -> config, report_export
 cli.py             -> config, report_export, runner
-snapshot_adapter.py-> baseline_runner, config, report_export, runner
-snapshot_cli.py    -> snapshot_adapter
+snapshot_base.py    -> baseline_runner
+snapshot_adapter.py-> config, report_export, runner, snapshot_base
+snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```
 
 `kernel.py` is not imported; the runner and the snapshot adapter launch it as the
