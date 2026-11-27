@@ -9,7 +9,8 @@ import sys
 import uuid
 import webbrowser
 
-from .snapshot_adapter import SnapshotAdapter, describe_input_changes
+from .snapshot_adapter import SnapshotAdapter
+from .snapshot_base import describe_input_changes
 
 
 # Long help text lives here: `snapshot help [command]` is the command reference.
@@ -30,13 +31,12 @@ only after a complete, verified capture; a failed capture keeps its workspace fo
 diagnosis and moves nothing. --report runs one report (all its modes), --mode one
 of its modes. With neither, every report and mode in config/reports.toml runs.""",
     "verify": """\
-Checks source/input inventories, notebook and artifact hashes, expected report/mode
-coverage, parameters, notebook errors and required artifacts against the preserved
-registry. PATH defaults to `latest`. If the input
-files on disk no longer match the recorded hashes, a boxed "INPUT FILES DIFFER"
-warning is printed to stderr (verification itself still succeeds). `repeat` and
-`compare` print the same warning, and the HTML review shows it at the top, when baseline
-and candidate used different inputs.""",
+Checks the saved config and lockfile, notebook and artifact hashes, expected
+report/mode coverage, parameters, notebook errors and required artifacts. PATH
+defaults to `latest`. If the input files on disk no longer match the recorded hashes,
+a boxed "INPUT FILES DIFFER" warning is printed to stderr (verification itself still
+succeeds). `repeat` and `compare` print the same warning, and the HTML review shows
+it at the top, when baseline and candidate used different inputs.""",
     "compare": """\
 With no paths, compares `accepted` → `latest`; with two, compares those captures
 (one path is an error). Always writes JSON and an offline HTML review, and prints

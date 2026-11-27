@@ -732,3 +732,12 @@ def test_html_review_shows_an_input_warning_only_when_inputs_differ(project):
     text = (project / 'review.html').read_text()
     assert 'INPUT FILES DIFFER' in text and 'inputs/data.csv (changed)' in text
     assert text.index('INPUT FILES DIFFER') < text.index('class="counts"')
+
+
+def test_verify_rejects_manifest_names_that_escape_the_capture(project):
+    adapter,run=capture(project)
+    data=json.loads((run/'manifest.json').read_text())
+    data['runs']['../outside']=data['runs'].pop('example/default')
+    (run/'manifest.json').write_text(json.dumps(data))
+    with pytest.raises(ValueError,match='safe relative path'):
+        adapter.verify(run)
