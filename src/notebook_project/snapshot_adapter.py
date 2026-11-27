@@ -21,7 +21,17 @@ class SnapshotAdapter(BaselineRunner):
         self.config = str(relative_path(config))
         self.selected_report, self.selected_mode = report, mode
         with (self.root / self.config).open("rb") as stream:
-            self.comparison_policy = {"png": "pixels", "tsv": "ordered", **tomllib.load(stream).get("snapshot", {})}
+            table = dict(tomllib.load(stream).get("snapshot", {}))
+        # Retention is housekeeping, not comparison policy: it is not recorded in
+        # captures and must not make two captures' policies differ.
+        retention = table.pop("cleanup", {})
+        if (set(retention) - {"enabled", "keep_newest"} or not isinstance(retention.get("enabled", False), bool)
+                or not isinstance(retention.get("keep_newest", 5), int) or isinstance(retention.get("keep_newest", 5), bool)
+                or retention.get("keep_newest", 5) < 0):
+            raise ValueError("[snapshot.cleanup] accepts enabled = true|false and keep_newest = <non-negative integer>")
+        self.cleanup_enabled = retention.get("enabled", False)
+        self.cleanup_keep = retention.get("keep_newest", 5)
+        self.comparison_policy = {"png": "pixels", "tsv": "ordered", **table}
         if (set(self.comparison_policy) != {"png", "tsv"} or self.comparison_policy["png"] not in {"pixels", "bytes"}
                 or self.comparison_policy["tsv"] not in {"ordered", "unordered", "bytes"}):
             raise ValueError("Snapshot policy requires png=pixels|bytes and tsv=ordered|unordered|bytes")

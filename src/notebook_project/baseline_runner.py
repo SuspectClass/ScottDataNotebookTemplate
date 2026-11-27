@@ -864,8 +864,12 @@ class BaselineRunner(ABC):
         return result
 
 
-    def cleanup(self, *, dry_run: bool = True, keep: int = 5) -> dict:
-        """Remove older capture directories while preserving aliases and newest captures."""
+    def cleanup(self, *, dry_run: bool = True, keep: int = 5, protect: tuple[Path, ...] = ()) -> dict:
+        """Remove older capture directories while preserving aliases and newest captures.
+
+        Template patch: ``protect`` names captures that must survive (anything the
+        user named on the command line), and the result adds ``kept_because``.
+        """
         if keep < 0:
             raise ValueError("keep must be non-negative")
         root = self._baseline_root().resolve()
@@ -891,10 +895,21 @@ class BaselineRunner(ABC):
                 raise ValueError(f"Capture timestamp has no timezone: {manifest}")
             captures.append((captured, path))
         captures.sort(key=lambda item: (item[0], item[1].name), reverse=True)
-        protected.update(path for _, path in captures[:keep])
+        named = {Path(path).resolve() for path in protect}
+        newest = {path for _, path in captures[:keep]}
+        protected.update(newest, named)
         kept = [path for _, path in captures if any(target.is_relative_to(path) for target in protected)]
+        kept_because = {}
+        for path in kept:
+            if any(path.resolve() == target for target in named):
+                kept_because[str(path)] = "named on the command line"
+            elif path in newest:
+                kept_because[str(path)] = f"one of the newest {keep}"
+            else:
+                kept_because[str(path)] = "target of the accepted or latest link"
         removed = [path for _, path in captures if path not in kept]
         if not dry_run:
             for path in removed:
                 shutil.rmtree(path)
-        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed))}
+        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed)),
+                "kept_because": kept_because}

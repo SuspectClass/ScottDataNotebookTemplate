@@ -263,6 +263,13 @@ poetry run snapshot cleanup                 # Preview only
 poetry run snapshot cleanup --apply --keep 5
 ```
 
+To prune automatically, set `enabled = true` (and optionally `keep_newest = N`,
+default 5) under `[snapshot.cleanup]` in `config/reports.toml`. After each successful
+`capture` or `repeat` the tool deletes older captures beyond the newest `N`, never
+the `accepted` and `latest` targets, the new capture, or a `--baseline` you named,
+and its output lists what it removed and why the rest was kept. It is off unless
+enabled; `--cleanup`/`--no-cleanup` and `--keep-newest N` override it for one run.
+
 Reports are registered once in `config/reports.toml`. Normal parameter defaults live
 in `[reports.parameters]`; optional `[reports.modes.NAME]` tables contain overrides.
 The default mode is implicit. Adding a notebook and one report entry automatically
