@@ -210,8 +210,9 @@ class BaselineRunner(ABC):
     def execution_options(self, mirror: Path) -> dict:
         return {}
 
-    def preserve_snapshot(self, mirror: Path, snapshot: Path) -> None:
-        pass
+    def check_stable_and_save_config(self, mirror: Path, snapshot: Path) -> None:
+        """Template patch (was preserve_snapshot): after one member's run, save the
+        configuration the snapshot needs and fail if source or inputs changed."""
 
     def capture_metadata(self) -> dict:
         return {}
@@ -468,7 +469,7 @@ class BaselineRunner(ABC):
                     executed_notebooks.append(notebook_relative.as_posix())
                 shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
-                self.preserve_snapshot(mirror, snapshot)
+                self.check_stable_and_save_config(mirror, snapshot)
                 records[label] = {
                     "executed_notebooks": executed_notebooks,
                     "exports_directory": "exports",
@@ -657,6 +658,10 @@ class BaselineRunner(ABC):
             figures.append(f"<figure><figcaption>{label}</figcaption>{preview}</figure>")
         return '<div class="image-compare">' + "".join(figures) + "</div>"
 
+    def review_warning(self, baseline: Path, candidate: Path) -> tuple[str, list[str]] | None:
+        """Template patch: a (message, items) warning shown above the review's change list."""
+        return None
+
     def html_report(self, baseline: Path, candidate: Path, output: Path, *, result: dict | None = None) -> dict:
         """Render the same comparison used by the command line."""
         baseline, candidate, output = (p.expanduser().resolve() for p in (baseline, candidate, output))
@@ -744,6 +749,12 @@ class BaselineRunner(ABC):
                 f'<p>Fields shown but not counted:</p><ul>{field_items}</ul>{"".join(parts)}</details>'
             )
         diagnostics = ""
+        warning_html = ""
+        warning = self.review_warning(baseline, candidate)
+        if warning:
+            message, items = warning
+            warning_html = (f'<div class="warning" role="alert"><strong>{html.escape(message)}</strong><ul>'
+                           + "".join(f"<li><code>{html.escape(item)}</code></li>" for item in items) + "</ul></div>")
         for label, value in (
             ("Run modes", result["mode_changes"] if any(result["mode_changes"].values()) else {}),
             ("Provenance changes", result["provenance"]),
@@ -765,6 +776,8 @@ class BaselineRunner(ABC):
     .pill,.badge{{padding:.15rem .55rem;border-radius:1rem;background:#eef2f6}} .removed .badge{{background:#ffe1df}} .added .badge{{background:#dff5e5}} .changed .badge{{background:#fff0c2}}
     details.change{{border:1px solid #d6dde5;border-radius:6px;margin:.5rem 0;overflow:hidden}} summary{{cursor:pointer;padding:.65rem .8rem;background:#f7f9fb}}
     .close-enough .badge{{background:#dff5e5;color:#137333}}
+    .warning{{border:3px solid #b42318;background:#fee4e2;color:#7a271a;padding:.8rem 1rem;margin:1rem 0;border-radius:6px}}
+    .warning strong{{font-size:1.1em}}
     .mode.removed .badge{{background:#ffe1df}} .mode.added .badge{{background:#dff5e5}} .mode.changed .badge{{background:#fff0c2}}
     details.mode{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.mode summary{{background:white;font-size:.92rem}}
     summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;padding:.8rem;margin:0;font:12px/1.45 ui-monospace,monospace;background:#fbfcfd}}
@@ -781,6 +794,7 @@ class BaselineRunner(ABC):
     </style>
     <h1>Notebook baseline review</h1>
     <p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
+    {warning_html}
     <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span><span class="pill">{len(result["ignored_package_metadata"])} CLOSE ENOUGH metadata difference(s)</span></div>
     {diagnostics}
     <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">

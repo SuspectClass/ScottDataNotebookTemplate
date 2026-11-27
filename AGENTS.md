@@ -53,7 +53,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 - Execute notebooks from beginning to end in fresh kernels. Do not depend on cell execution history, variables left from a prior run, unsaved outputs, or automatic module reloads.
 - Resolve input roots, output roots, and report configuration explicitly. Keep derived parameters after Papermill's `parameters` cell; that cell contains independent literal defaults only. Document override precedence.
 - Keep execution offline by default against saved inputs. Separate fetching or refreshing external data from report execution. Never silently substitute current API responses or changed remote files for a historical snapshot.
-- Preserve original input bytes and reviewed supplementary inputs. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
+- Keep original input bytes and reviewed supplementary inputs unchanged and available outside the run. Runs and snapshots read them in place and record their hashes; a run fails if an input changes while it executes. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
 - Record effective non-secret parameters, source revision and dirty-state/source hashes, input and lockfile hashes, tool versions, and artifact inventory. A historical run needs reconstructable source, not just a dirty flag.
 - Make date windows, timezone, units, random seeds, and ordering rules explicit. State numeric tolerances and platform/rendering limitations. Do not promise byte-identical results across environments without evidence.
 

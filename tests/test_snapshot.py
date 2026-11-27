@@ -89,8 +89,11 @@ def test_registry_and_defaults(project):
     assert effective_parameters(report,'earlier')=={'VALUE':41}
     adapter,run=capture(project)
     assert set(adapter.verify(run)['modes'])=={'example/default','example/earlier'}
-    assert (run/'preserved/inputs/inputs/data.csv').read_text()=='id\n001\n'
-    assert (run/'preserved/source/config/reports.toml').exists()
+    assert not (run/'preserved').exists()  # only config and lockfile are saved; inputs and code are hashes
+    assert sorted(p.relative_to(run/'saved').as_posix() for p in (run/'saved').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
+    assert json.loads((run/'manifest.json').read_text())['inputs']=={'inputs/data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
+    manifest=json.loads((run/'manifest.json').read_text())
+    assert 'notebooks/example.py' in manifest['code_hashes'] and 'poetry.lock' in manifest['code_hashes']
     # A historical snapshot keeps its contract after the active registry changes.
     (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 40','VALUE = 99'))
     assert adapter.verify(run)['verified']
@@ -116,13 +119,11 @@ def test_selection_and_invalid_configuration(project):
         SnapshotAdapter(project)
 
 
-@pytest.mark.parametrize('fault',['input','source','artifact','notebook','missing','parameter','error'])
+@pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
 def test_verification_rejects_corruption(project,fault):
     adapter,run=capture(project)
-    if fault=='input':
-        (run/'preserved/inputs/inputs/data.csv').write_text('changed')
-    elif fault=='source':
-        (run/'preserved/source/notebooks/example.py').write_text('changed')
+    if fault=='source':
+        (run/'saved/config/reports.toml').write_text('changed')
     elif fault=='artifact':
         (run/'example/default/exports/example.md').write_text('changed')
     elif fault=='missing':
@@ -673,3 +674,61 @@ def test_manual_cleanup_uses_the_configured_keep_newest(project, capsys):
     capsys.readouterr()
     assert main(prefix + ['cleanup', '--apply']) == 0
     assert _snapshots(project) == ['two']
+
+
+def test_verify_reports_whether_inputs_are_unchanged_without_failing(project):
+    adapter,run=capture(project)
+    assert adapter.verify(run)['inputs_current']=={'matches':True,'changed':[],'missing':[]}
+    (project/'inputs/data.csv').write_text('id\n002\n')
+    result=adapter.verify(run)  # still valid evidence
+    assert result['inputs_current']=={'matches':False,'changed':['inputs/data.csv'],'missing':[]}
+    (project/'inputs/data.csv').unlink()
+    assert adapter.verify(run)['inputs_current']['missing']==['inputs/data.csv']
+
+
+def test_input_changed_during_capture_is_rejected(project,monkeypatch):
+    adapter=SnapshotAdapter(project)
+    original=adapter.make_mirror
+    def mirror_then_change(root):
+        result=original(root)
+        (project/'inputs/data.csv').write_text('id\n999\n')  # changes after the inputs were hashed
+        return result
+    monkeypatch.setattr(adapter,'make_mirror',mirror_then_change)
+    with pytest.raises(RuntimeError,match='Input changed'):
+        adapter.capture(project/'.snapshots'/'x',adapter.default_kernel_name)
+    assert not (project/'.snapshots/x/manifest.json').exists()
+
+
+def test_verify_warns_loudly_when_inputs_differ(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/one']) == 0
+    capsys.readouterr()
+    assert main(prefix + ['verify', '.snapshots/one']) == 0
+    assert 'INPUT FILES DIFFER' not in capsys.readouterr().err
+    (project / 'inputs/data.csv').write_text('id\n002\n')
+    assert main(prefix + ['verify', '.snapshots/one']) == 0  # still valid evidence
+    err = capsys.readouterr().err
+    assert 'INPUT FILES DIFFER' in err and 'inputs/data.csv (changed)' in err
+
+
+def test_repeat_warns_when_baseline_inputs_differ(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', '.snapshots/old']) == 0
+    (project / 'inputs/data.csv').write_text('id\n002\n')
+    capsys.readouterr()
+    main(prefix + ['repeat', '--baseline', '.snapshots/old', '.snapshots/new'])
+    err = capsys.readouterr().err
+    assert 'INPUT FILES DIFFER' in err and 'DIFFERENT input files' in err and 'inputs/data.csv (changed)' in err
+
+
+def test_html_review_shows_an_input_warning_only_when_inputs_differ(project):
+    adapter, a = capture(project)
+    _, same = capture(project, 'same')
+    adapter.html_report(a, same, project / 'plain.html')
+    assert 'INPUT FILES DIFFER' not in (project / 'plain.html').read_text()
+    (project / 'inputs/data.csv').write_text('id\n002\n')
+    _, other = capture(project, 'other')
+    adapter.html_report(a, other, project / 'review.html')
+    text = (project / 'review.html').read_text()
+    assert 'INPUT FILES DIFFER' in text and 'inputs/data.csv (changed)' in text
+    assert text.index('INPUT FILES DIFFER') < text.index('class="counts"')

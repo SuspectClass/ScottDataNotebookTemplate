@@ -111,7 +111,8 @@ chosen output root), containing:
 - `report/` with report and Data and Methods Guide Markdown/DOCX, semantic PNGs, and TSV tables;
 - `manifest.json` with completion status, effective parameters, source/input hashes,
   package/tool versions, and artifact hashes;
-- `snapshot/source/` and `snapshot/inputs/` preserving exact source and input bytes.
+- `snapshot/source/` preserving exact source bytes. Inputs are read in place;
+  the manifest records their hashes, and a run fails if one changes during execution.
 
 Fresh kernels use the Poetry interpreter through a run-local kernel specification.
 No global kernel installation is required. Automated kernels force the headless
@@ -308,7 +309,8 @@ See [snapshot reconstruction](docs/CLONING.md#reconstruct-a-preserved-run). Keep
 Git, private originals and frozen local snapshots outside Git, and publish suitable
 frozen releases only when requested. Optional storage can use Drive and Zenodo;
 neither is required for this workflow. A hash is an identifier, not an archive.
-Keep exact input bytes and source snapshots with the manifest. Synthetic fixtures
+Keep the original input files (identified by the hashes in the manifest) and the
+source snapshot with the manifest. Synthetic fixtures
 are intentionally committed. Private data, executed notebooks, outputs, credentials,
 and local baselines remain ignored; inspect tracked files because ignore rules do
 not remove already tracked content.

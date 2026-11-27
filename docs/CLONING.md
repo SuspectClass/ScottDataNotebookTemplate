@@ -30,8 +30,8 @@ configuration are separate actions as well.
 ## Reconstruct a preserved run
 
 A run's `snapshot/source/` contains executable package/notebook/config sources,
-README, AGENTS, `pyproject.toml`, and `poetry.lock`. `snapshot/inputs/` retains original
-input filenames and bytes. Reconstruct to a new directory; never run in or overwrite
+README, AGENTS, `pyproject.toml`, and `poetry.lock`. The manifest records the names and
+hashes of the inputs; retrieve the original files. Reconstruct to a new directory; never run in or overwrite
 the capture itself. Install Python/tool versions from its manifest, install the
 lockfile into a fresh Poetry environment, and invoke `execute` using the preserved
 input root and effective parameters from the manifest. Point output elsewhere.
@@ -52,8 +52,10 @@ ID; private inputs need a separate authorized retrieval path. No cloud upload or
 publication happens automatically.
 
 
-Snapshot-manager captures use `preserved/source/` and `preserved/inputs/` rather
-than the single-report runner's `snapshot/source/` and `snapshot/inputs/` paths above.
-Use the paths and input inventory recorded in each manifest when reconstructing a
-run. Report defaults and modes belong only in `config/reports.toml`; new reports do
+Snapshot-manager captures keep only the report config and `poetry.lock` (under
+`saved/`) and record hashes of the code and inputs, rather than the single-report
+runner's full `snapshot/source/` copy above. Get the code from the recorded Git
+revision, and the inputs by their recorded names and hashes; `snapshot verify`
+reports whether the input files on disk still match. Report defaults and modes belong
+only in `config/reports.toml`; new reports do
 not require a second registration with the snapshot manager. See `poetry run snapshot help`.
