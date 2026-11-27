@@ -92,13 +92,8 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         copy = run / "snapshot" / "source" / path.relative_to(root)
         copy.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, copy)
-    for name in report.inputs:
-        copy = run / "snapshot" / "inputs" / name
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(inputs / name, copy)
-    if any(digest(run / "snapshot" / "inputs" / name) != value for name, value in input_hashes.items()):
-        raise RuntimeError("Input changed while snapshotting; rerun from stable inputs")
-    # Execute from preserved input bytes, not editable working input files.
+    # Inputs are read in place, not copied (they can be large). Their hashes are
+    # recorded in the manifest and checked again after execution.
     materialized = run / "materialized.ipynb"
     materialize(source, materialized)
     kernel_name = "report-" + uuid.uuid4().hex
@@ -109,7 +104,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         "display_name": "Isolated project report kernel", "language": "python",
         "env": {"MPLCONFIGDIR": str(run / "matplotlib"), "MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1", "IPYTHONDIR": str(run / "ipython")},
     })
-    injected = {**effective, "PROJECT_ROOT": str(root), "INPUT_ROOT": str(run / "snapshot" / "inputs"),
+    injected = {**effective, "PROJECT_ROOT": str(root), "INPUT_ROOT": str(inputs),
                 "OUTPUT_ROOT": str(run / "report"), "TEMPLATE_NOTEBOOK_PATH": str(materialized),
                 "REPORT_CONFIG": str(config_path), "REPORT_ID": report.id}
     try:
@@ -120,6 +115,8 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         export_report(run / "executed.ipynb", run / "report", report)
         if any(digest(root / name) != value for name, value in source_hashes.items()):
             raise RuntimeError("Source changed during execution; rerun from stable source")
+        if any(digest(inputs / name) != value for name, value in input_hashes.items()):
+            raise RuntimeError("Input changed during execution; rerun from stable inputs")
         try:
             revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True, stderr=subprocess.DEVNULL).strip()
             dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=root, text=True))

@@ -20,7 +20,7 @@ strict typing or schema frameworks, and formatter adoption.
 
 ## What "reproducible" means
 
-The same preserved input bytes, code, effective configuration, and documented
+The same input bytes (identified by hash), code, effective configuration, and documented
 environment regenerate the same analytical results. Running on a second dataset is
 a separate reuse test. Reproducing an answer does not establish that it is correct.
 

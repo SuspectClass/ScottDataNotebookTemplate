@@ -33,6 +33,8 @@ def smoke(root: Path) -> Path:
     generated = ("Table `election_summary`:", "Artifact: `tables/precinct_summary.tsv`.", "* **`Participation (%)`**", "Unit: percent (0-100), one decimal.")
     if any(text not in guide for text in generated) or "The roster has 60 rows" not in guide or "numerators sum to 40" not in guide or "{roster_size" in guide:
         raise AssertionError("Guide calculations missing or unresolved")
+    if (run / "snapshot" / "inputs").exists():
+        raise AssertionError("Inputs must be read in place, not copied into the run")
     return run
 
 

@@ -51,3 +51,21 @@ def test_kernel_rejects_external_network():
     local_address(("::1", 5555))
     with pytest.raises(OSError, match="Offline"):
         local_address(("example.org", 443))
+
+
+def test_inputs_are_read_in_place_and_a_change_during_execution_fails(root, inputs, tmp_path, monkeypatch):
+    from notebook_project import runner
+    seen = {}
+
+    def run_notebook(source, destination, *, parameters, **kwargs):
+        seen["input_root"] = parameters["INPUT_ROOT"]
+        (inputs / "voters.csv").write_text("changed")
+
+    monkeypatch.setattr(runner.papermill, "execute_notebook", run_notebook)
+    monkeypatch.setattr(runner, "export_report", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="Input changed during execution"):
+        execute(root, input_root=inputs, output_root=tmp_path / "out")
+    assert seen["input_root"] == str(inputs.resolve())
+    (failed,) = (tmp_path / "out").iterdir()
+    assert not (failed / "snapshot" / "inputs").exists()
+    assert (failed / "failure.json").is_file()
