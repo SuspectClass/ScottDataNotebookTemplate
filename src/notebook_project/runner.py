@@ -14,7 +14,7 @@ import uuid
 import jupytext
 import nbformat
 import papermill
-from .config import RESERVED, load_report, relative_path
+from .config import RESERVED, expand_inputs, load_report, relative_path
 from .report_export import export_report
 
 
@@ -70,9 +70,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     if set(overrides) - set(report.parameters) or RESERVED.intersection(overrides):
         raise ValueError("Only declared report parameters may be overridden")
     effective = {**report.parameters, **overrides}
-    for name in report.inputs:
-        if not (inputs / name).is_file():
-            raise FileNotFoundError(f"Required input is missing: {name} under {inputs}")
+    input_files = expand_inputs(inputs, report.inputs)  # raises if a declared input is missing
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError("Output root must be outside the input snapshot")
     source = root / relative_path(report.source)
@@ -82,7 +80,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         raise ValueError("Report config must be inside the project root")
     if config_path not in files:
         files.append(config_path)
-    input_hashes = {name: digest(inputs / name) for name in report.inputs}
+    input_hashes = {path.relative_to(inputs).as_posix(): digest(path) for path in input_files}
     source_hashes = {str(path.relative_to(root)): digest(path) for path in files}
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
     run = parent / run_id

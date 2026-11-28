@@ -1,8 +1,10 @@
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 import zipfile
 import inspect
 
@@ -43,7 +45,8 @@ def project(tmp_path, monkeypatch):
     def execute(source, destination, *, parameters, **kwargs):
         with (tmp_path / 'executions.jsonl').open('a') as log:  # what the capture ran with
             log.write(json.dumps({'cwd': kwargs.get('cwd'), 'source': str(source), 'parameters': parameters,
-                                  'jupyter_path': os.environ.get('JUPYTER_PATH')}) + '\n')
+                                  'jupyter_path': os.environ.get('JUPYTER_PATH'),
+                                  'timeout': kwargs.get('execution_timeout'), 'progress': kwargs.get('progress_bar')}) + '\n')
         notebook = nbformat.read(source, as_version=4)
         notebook.metadata.papermill = {'parameters': parameters}
         for cell in notebook.cells:
@@ -921,4 +924,74 @@ def test_a_self_contained_project_keeps_the_default_snapshot_directory(project):
 def test_snapshot_directory_must_be_a_relative_path(project,value):
     (project/'config/reports.toml').write_text(CONFIG+f'\n[snapshot]\ndirectory = "{value}"\n'.replace('\\','\\\\'))
     with pytest.raises(ValueError,match='directory'):
+        SnapshotAdapter(project)
+
+
+def test_input_patterns_are_expanded_and_hashed_individually(project):
+    (project/'inputs/sub/deeper').mkdir(parents=True)
+    (project/'inputs/sub/a.csv').write_text('a\n1\n'); (project/'inputs/sub/deeper/b.csv').write_text('b\n2\n')
+    (project/'inputs/sub/ignored.txt').write_text('not matched')
+    (project/'config/reports.toml').write_text(CONFIG.replace('inputs = ["data.csv"]','inputs = ["data.csv", "sub/**/*.csv"]'))
+    _,run=capture(project)
+    assert sorted(_manifest(run)['inputs'])==['inputs/data.csv','inputs/sub/a.csv','inputs/sub/deeper/b.csv']
+
+
+def test_an_input_pattern_that_matches_nothing_is_an_error(project):
+    (project/'config/reports.toml').write_text(CONFIG.replace('inputs = ["data.csv"]','inputs = ["data.csv", "missing/*.csv"]'))
+    with pytest.raises(FileNotFoundError,match=r'Required input is missing: missing/\*\.csv'):
+        capture(project)
+
+
+def test_cell_timeout_and_quiet_progress_are_applied_to_every_notebook_run(project):
+    capture(project,'default')
+    (project/'config/reports.toml').write_text(CONFIG+'\n[snapshot]\ntimeout = 300\n')
+    capture(project,'configured')
+    runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
+    assert [r['timeout'] for r in runs]==[120,120,300,300] and not any(r['progress'] for r in runs)  # stderr is not a terminal here
+
+
+def test_progress_bar_is_shown_only_when_stderr_is_a_terminal(project,monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setattr(sys,'stderr',Terminal())
+    capture(project)
+    runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
+    assert runs and all(r['progress'] is True for r in runs)
+
+
+@pytest.mark.parametrize('value',['0','-5','"fast"','true'])
+def test_timeout_must_be_a_positive_number_of_seconds(project,value):
+    (project/'config/reports.toml').write_text(CONFIG+f'\n[snapshot]\ntimeout = {value}\n')
+    with pytest.raises(ValueError,match='timeout'):
+        SnapshotAdapter(project)
+
+
+def _with_manifest_table(monkeypatch):
+    """Exports gain a table whose sha256 column changes on every capture (like a source manifest)."""
+    export=SnapshotAdapter.export_report
+    counter=iter(range(100))
+    def export_with_manifest(self,executed,mirror):
+        export(self,executed,mirror)
+        (self.exports_directory(mirror)/'tables/source_manifest.tsv').write_text(f'file\tsha256\ndata.csv\t{next(counter)}\n')
+    monkeypatch.setattr(SnapshotAdapter,'export_report',export_with_manifest)
+
+
+def test_ignored_tsv_columns_are_left_out_of_the_comparison(project,monkeypatch):
+    _with_manifest_table(monkeypatch)
+    adapter,a=capture(project,'a'); _,b=capture(project,'b')
+    assert not adapter.compare(a,b)['equal']  # the hash column differs
+    (project/'config/reports.toml').write_text(CONFIG+'\n[snapshot.ignore_tsv_columns]\n"source_manifest.tsv" = ["sha256"]\n')
+    adapter,c=capture(project,'c'); _,d=capture(project,'d')
+    result=adapter.compare(c,d)
+    assert result['equal'], result['differences']
+    assert _manifest(c)['comparison_policy']['ignore_tsv_columns']=={'source_manifest.tsv':['sha256']}
+    # Changing what is ignored is a change of policy, not a silent one.
+    assert 'Comparison policy differs' in adapter.compare(a,c)['differences']
+
+
+@pytest.mark.parametrize('value',['"sha256"','{ "x.tsv" = [] }','{ "x.tsv" = "sha256" }','{ "x.tsv" = [1] }'])
+def test_ignore_tsv_columns_must_map_file_names_to_column_lists(project,value):
+    (project/'config/reports.toml').write_text(CONFIG+f'\n[snapshot]\nignore_tsv_columns = {value}\n')
+    with pytest.raises(ValueError,match='ignore_tsv_columns'):
         SnapshotAdapter(project)

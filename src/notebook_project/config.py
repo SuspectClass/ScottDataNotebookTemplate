@@ -33,6 +33,20 @@ def location_path(value: str) -> Path:
     return path
 
 
+def expand_inputs(directory: Path, patterns: list[str]) -> list[Path]:
+    """The input files a report declares: exact names, or glob patterns (``*``, ``?``, ``**``).
+
+    Every entry must match at least one file; directories are not inputs. Sorted, no duplicates.
+    """
+    files: set[Path] = set()
+    for pattern in patterns:
+        matches = [path for path in directory.glob(pattern) if path.is_file()]
+        if not matches:
+            raise FileNotFoundError(f"Required input is missing: {pattern} under {directory}")
+        files.update(matches)
+    return sorted(files)
+
+
 @dataclass(frozen=True)
 class Report:
     id: str

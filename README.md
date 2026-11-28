@@ -323,6 +323,13 @@ The default mode is implicit. Adding a notebook and one report entry automatical
 includes it in snapshots; there is no second suite/member list. Interactive notebooks
 read the same defaults, with optional literal overrides in their parameter cell.
 
+A report's `inputs` may be exact file names or glob patterns (`novi/**/*.csv`); each entry
+must match at least one file, and every matched file is hashed. The `[snapshot]` table also
+takes `directory` (where captures live), `timeout` (seconds per cell, default 120) and
+`[snapshot.ignore_tsv_columns]`, which names TSV columns to leave out of the comparison for
+a given file. The last one is part of the recorded comparison policy, so changing it shows
+up as a policy difference. `config/reports.toml` has an example of each.
+
 Comparison always generates JSON and HTML; `--open` opens the HTML. Added content
 shows the candidate preview, removed content the baseline preview, and changed
 content both sides, with explicit labels and green/red/amber status badges. Text,
