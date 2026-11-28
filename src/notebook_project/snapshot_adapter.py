@@ -4,7 +4,6 @@ import tomllib
 
 from .config import load_reports, effective_parameters, relative_path
 from .report_export import export_report
-from .runner import source_files
 from .snapshot_base import EXPORTS_DIR, SnapshotBase, check_report_ids, parse_snapshot_settings
 
 
@@ -47,12 +46,6 @@ class SnapshotAdapter(SnapshotBase):
     def notebooks_for_mode(self, label):
         r, _ = self.members[label]
         return ((self.root / r.source, f"{r.id}.ipynb"),)
-
-    def code_files(self):
-        files = source_files(self.root)
-        if self.root / self.config not in files:
-            files.append(self.root / self.config)
-        return files
 
     @property
     def source_inputs(self):

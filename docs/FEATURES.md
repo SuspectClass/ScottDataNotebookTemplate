@@ -180,7 +180,7 @@ failing clearly when a required artifact is missing.
 
 Runs every registered report and mode in the real project (with a scratch directory
 for the generated notebook and exports), keeps the kernel spec, report config and
-lockfile in the capture and records hashes of the code and inputs, verifies the result,
+lockfile in the capture and records the Git state and the input hashes, verifies the result,
 compares two captures, writes an offline HTML review, and lets you explicitly accept
 a reviewed capture as the new baseline. Normal use:
 
@@ -216,8 +216,7 @@ Notes for adopters:
   normally does not edit it. A project with its own configuration format replaces it:
   write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
   its own config (use `parse_snapshot_settings` for the `[snapshot]` table), and supplies
-  the members listed in the `SnapshotBase` docstring (notably `code_files()`, which should
-  be an allowlist or `git ls-files`; it is hashed for provenance, not copied). Override
+  the members listed in the `SnapshotBase` docstring. Override
   `kernel_module` and `kernel_environment` if your kernel entry point differs; a capture keeps
   the kernel spec it ran with. Report ids must not clash with the capture's fixed names
   (`project`, `jupyter`, `manifest.json` ...; `check_report_ids`). `snapshot_cli.py` imports

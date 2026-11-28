@@ -206,6 +206,10 @@ class BaselineRunner(ABC):
     def execution_options(self, mirror: Path) -> dict:
         return {}
 
+    def input_hashes(self) -> dict[str, str]:
+        """Template patch: input hashes recorded in the manifest (default: hashed now)."""
+        return {str(path.relative_to(self.base_dir)): self.sha256(path) for path in self.source_inputs}
+
     def begin_capture(self, snapshot: Path) -> None:
         """Template patch: called once with the empty capture directory before any run."""
 
@@ -500,7 +504,7 @@ class BaselineRunner(ABC):
                     if (self.code_dir / "poetry.lock").is_file() else None,
                 },
                 "kernel_name": kernel_name,
-                "inputs": {str(path.relative_to(self.base_dir)): self.sha256(path) for path in self.source_inputs},
+                "inputs": self.input_hashes(),
                 "runs": records,
                 **self.capture_metadata(),
             }

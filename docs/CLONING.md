@@ -56,7 +56,7 @@ publication happens automatically.
 
 
 Snapshot-manager captures keep only the report config and `poetry.lock` (under
-`project/`, with the kernel spec in `jupyter/`) and record hashes of the code and inputs, rather than the single-report
+`project/`, with the kernel spec in `jupyter/`) and record the Git state and the input hashes, rather than the single-report
 runner's full `snapshot/source/` copy above. Get the code from the recorded Git
 revision, and the inputs by their recorded names and hashes; `snapshot verify`
 reports whether the input files on disk still match. Report defaults and modes belong
