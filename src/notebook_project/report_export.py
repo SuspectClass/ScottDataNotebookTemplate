@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import nbformat
 from nbconvert import MarkdownExporter
+from . import deferred_markdown
 from .config import Report, relative_path, safe_name
 from .data_methods_export import finish_docx, write_data_and_methods_guide
 from .report_display import MIME
@@ -20,7 +21,7 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     if any(cell.execution_count is None for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()):
         raise ValueError("Cannot export an unexecuted notebook")
     templates = templates_from_notebook(notebook)
-    if not set(report.required_templates).issubset(templates):
+    if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
         raise ValueError("Required template sources are missing")
     pandoc = shutil.which("pandoc")
     if not pandoc:
@@ -32,8 +33,15 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     filtered.cells = []
     guide: dict[str, str] = {}
     seen: set[tuple[str, str]] = set()
+    deferred = deferred_markdown.resolve(notebook)  # slot name -> text, validated
     for cell in notebook.cells:
         tags = cell.metadata.get("tags", [])
+        slot = deferred_markdown.slot_name(cell)
+        if slot is not None:  # replaced, in place, by text produced later in the run
+            seen.add(("markdown", slot))
+            if deferred[slot]:
+                filtered.cells.append(nbformat.v4.new_markdown_cell(deferred[slot]))
+            continue
         if (set(tags) & {"report_internal", "parameters", "injected-parameters"}
                 or any(t.startswith(("markdown-template:", "data-guide:")) for t in tags)):
             continue
@@ -42,7 +50,7 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
         elif cell.cell_type == "code":
             for output in cell.outputs:
                 payload = output.get("data", {}).get(MIME)
-                if not payload:
+                if not payload or payload["kind"] == deferred_markdown.KIND:  # used by its slot above
                     continue
                 if payload["kind"] == "guide":
                     name = payload["name"]

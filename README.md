@@ -212,6 +212,15 @@ rendered output with the same name. Supported placeholders are simple names with
 Python format specifiers, such as `{count:,}` or `{rate:.1f}`; literal braces use
 `{{` and `}}`. Attribute/index traversal and expression evaluation are unsupported.
 
+Text that sits early in the report but depends on later calculations (a summary at the
+top) uses a deferred slot: tag a Markdown cell `deferred-markdown:<name>` where the text
+belongs (it may also carry `markdown-template:<name>` and serve as the template), and
+after the numbers exist call `deferred_markdown(render_markdown_template(...), name)`.
+At export the slot cell is replaced, in place, by that text; the text is stored in the
+notebook outputs, so no live variables are needed. A missing value, a duplicate, or a
+value with no slot fails the export, and an empty string omits the block. The example
+report's summary does this; list the name in `required_templates` to require it.
+
 The versioned `application/vnd.notebook-report.v1+json` output contract identifies
 Markdown, tables, and figures. It is saved alongside ordinary notebook display
 representations. Only these identified code outputs enter the report. Plain report
