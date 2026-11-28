@@ -64,6 +64,7 @@ the baselines feature" means the feature with that ID (or name).
 | `setup` | Project setup | One-command setup of a cloned project | [11](#11-project-setup) |
 | `agent-instructions` | Agent instructions | Reproducibility conventions for coding agents | [12](#12-agent-instructions-and-design-docs) |
 | `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
+| `project-readme` | Project README | How to run and maintain a project from the template | [14](#14-project-readme) |
 
 The synthetic voting example (`src/notebook_project/analysis.py`,
 `notebooks/example_report.py`, `examples/data/`) is a demonstration, not a feature to
@@ -163,7 +164,7 @@ a later cell (a summary near the top that needs later numbers), and
 | Tests | `tests/test_report_templates.py`, `tests/test_deferred_markdown.py` |
 | Depends on | 4 Display contract (for deferred slots) |
 
-Conventions for the cells are in [AGENTS.md](../AGENTS.md) (Report and export
+Conventions for the cells are in [AGENTS.project.md](../AGENTS.project.md) (Report and export
 boundary).
 
 ## 7. Report exporter
@@ -208,7 +209,7 @@ review" section of the README.
 | Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
 | Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
-| Agent rules | "Baselines and validation" section of `AGENTS.md` |
+| Agent rules | "Baselines and validation" section of `AGENTS.project.md` |
 | Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), `pkg/git_provenance.py` (shared with the runner) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
 
@@ -285,8 +286,27 @@ hygiene. Includes the copy-then-generalize import policy.
 
 | Role | Files |
 | --- | --- |
-| Copy, then edit | `AGENTS.md` (replace the marked project context), `docs/IMPORTING.md` |
-| Template-only | `docs/DESIGN.md` (keep your own version) |
+| Copy, then edit | `AGENTS.project.md` (becomes the project's `AGENTS.md`; fill in its project context), `docs/IMPORTING.md` |
+| Template-only | `AGENTS.md` (rules for maintaining the template), `docs/DESIGN.md` (keep your own version) |
+
+The template keeps its maintainer rules in `AGENTS.md` and the rules for every analysis
+project in `AGENTS.project.md`; setup moves the latter over `AGENTS.md` in a clone, so a
+clone starts with only the rules that apply to it. A project that already has an
+`AGENTS.md` keeps its own project rules and merges in the sections it wants from
+`AGENTS.project.md` (for example "Preserve reproducibility" or "Notebook authorship")
+instead of replacing the file.
+
+## 14. Project README
+
+How to run and maintain a project from the template: the commands, where data and outputs
+live, interactive and automated runs, the report authoring contract, checks and
+baselines. It documents the template's example; replace its overview with your own.
+
+| Role | Files |
+| --- | --- |
+| Copy, then edit | `README.project.md` (becomes the project's `README.md`; replace the overview) |
+| Template-only | `README.md` (what the template is and how to start from it) |
+| Depends on | the features it describes: keep the sections for the features your project took |
 
 ## 13. Table metadata
 

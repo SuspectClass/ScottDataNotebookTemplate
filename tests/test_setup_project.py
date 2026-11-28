@@ -13,7 +13,8 @@ def clone(tmp_path):
     (project / "scripts").mkdir(parents=True)
     (project / "docs").mkdir()
     shutil.copy(SCRIPT, project / "scripts/setup_project.py")
-    for name in ("pyproject.toml", "README.md", "AGENTS.md", "docs/FEATURES.md"):
+    for name in ("pyproject.toml", "README.md", "README.project.md", "AGENTS.md", "AGENTS.project.md",
+                 "docs/FEATURES.md"):
         shutil.copy(ROOT / name, project / name)
     env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", "PATH": "/usr/bin:/bin"}
@@ -48,3 +49,38 @@ def test_existing_record_is_not_overwritten(tmp_path):
     record.write_text("my own record\n")
     assert run_setup(project).returncode == 0
     assert record.read_text() == "my own record\n"
+
+
+def test_setup_adopts_the_project_readme_and_agents_instructions(tmp_path):
+    project, _ = clone(tmp_path)
+    assert run_setup(project).returncode == 0
+    readme = (project / "README.md").read_text()
+    agents = (project / "AGENTS.md").read_text()
+    # The clone's files are the project versions, with its name filled in.
+    assert readme.startswith("# My Analysis\n") and "## Execute and export" in readme
+    assert "Project: My Analysis." in agents and "## Notebook authorship" in agents
+    # Nothing about maintaining the template survives, and the sources are gone.
+    assert "What is template-only" not in readme and "Take a single feature" not in readme
+    assert "Keep the template small" not in agents and "AGENTS.project.md" not in agents
+    assert "<!--" not in agents and not (project / "README.project.md").exists() and not (project / "AGENTS.project.md").exists()
+
+
+def test_rerunning_an_interrupted_setup_keeps_the_adopted_files(tmp_path):
+    project, _ = clone(tmp_path)
+    assert run_setup(project).returncode == 0
+    adopted = (project / "README.md").read_text(), (project / "AGENTS.md").read_text()
+    (project / ".project-setup.json").unlink()  # as if setup stopped before recording completion
+    assert run_setup(project).returncode == 0
+    assert ((project / "README.md").read_text(), (project / "AGENTS.md").read_text()) == adopted
+
+
+def test_the_template_files_are_split_and_the_project_files_carry_no_template_rules():
+    template_agents = (ROOT / "AGENTS.md").read_text()
+    project_agents = (ROOT / "AGENTS.project.md").read_text()
+    assert "AGENTS.project.md" in template_agents and "Keep the template small" in template_agents
+    for text in ("Keep the template small", "In the template repository", "TEMPLATE MAINTAINERS", "PROJECT CONTEXT",
+                 "rerun twice from preserved synthetic inputs", "copying, then generalizing"):
+        assert text not in project_agents
+    assert "Project: (project name)." in project_agents
+    project_readme = (ROOT / "README.project.md").read_text()
+    assert "Start a new project" not in project_readme and "<!--" not in project_readme
