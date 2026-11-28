@@ -4,7 +4,7 @@ import tomllib
 
 from .config import load_reports, effective_parameters, relative_path
 from .report_export import export_report
-from .snapshot_base import EXPORTS_DIR, SnapshotBase, check_report_ids, parse_snapshot_settings
+from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -32,40 +32,8 @@ class SnapshotAdapter(SnapshotBase):
                 self.members[f"{r.id}/{m}"] = (r, params)
 
     @property
-    def notebook_source(self):
-        return self.notebook_sources[0][0]
-
-    @property
-    def notebook_name(self):
-        return self.notebook_sources[0][1]
-
-    @property
-    def notebook_sources(self):
-        return tuple((self.root / r.source, f"{r.id}.ipynb") for r in self.reports)
-
-    def notebooks_for_mode(self, label):
-        r, _ = self.members[label]
-        return ((self.root / r.source, f"{r.id}.ipynb"),)
-
-    @property
     def source_inputs(self):
         return sorted({self.root / r.input_root / name for r in self.reports for name in r.inputs})
-
-    @property
-    def run_modes(self):
-        return {label: {"parameters": params} for label, (_, params) in self.members.items()}
-
-    @property
-    def required_exports(self):
-        return tuple(dict.fromkeys(n for r in self.reports for n in r.required_artifacts))
-
-    def required_exports_for_mode(self, label):
-        return tuple(self.members[label][0].required_artifacts)
-
-    @property
-    def self_test_report(self):
-        label = next(iter(self.members))
-        return Path(label) / EXPORTS_DIR / f"{self.members[label][0].slug}.md"
 
     def notebook_parameters(self, label, notebook_path, mirror):
         r, params = self.members[label]
@@ -74,18 +42,7 @@ class SnapshotAdapter(SnapshotBase):
                 "OUTPUT_ROOT": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id}
 
-    def exports_directory(self, mirror):
-        return mirror / EXPORTS_DIR
-
     def export_report(self, executed, mirror):
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
         export_report(executed, self.exports_directory(mirror), report)
 
-    def linked_report_images(self, run):
-        return {str(p.relative_to(run)) for p in (run / EXPORTS_DIR).rglob("*.png")}
-
-    def ignore_png_copy(self, relative, linked_images):
-        return False
-
-    def verification_summary(self, parameters):
-        return {"parameters": parameters}
