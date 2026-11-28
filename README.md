@@ -21,6 +21,26 @@ To take or update a single feature (for example the repeatable baseline tool) in
 existing project, see [the feature list](docs/FEATURES.md). It names each feature's
 source files, tests and dependencies, and how a project records what it has copied.
 
+## What you can do
+
+Run `poetry run poe` to list every task with a one-line description. The baseline tool
+is a task too: `poetry run poe snapshot help` lists its commands.
+
+| I want to... | Run |
+| --- | --- |
+| Run the example report | `poetry run poe execute` |
+| Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
+| Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
+| Make my first baseline | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
+| See whether a change altered any results | `poetry run poe snapshot repeat --open` |
+| Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
+| Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
+| Take or update a feature in another project | [the feature list](docs/FEATURES.md) |
+| Adapt this template to a new analysis | [the adaptation checklist](docs/CLONING.md) |
+
+`snapshot` is also an installed command, so `poetry run poe snapshot ...` is identical to
+`poetry run poe snapshot ...`; this document uses the `poe` form.
+
 ## Start a new project
 
 Install Python 3 (3.11 or newer; the default `python3` is used), Poetry **2.x**, Git,
@@ -245,12 +265,12 @@ adopted by this project.
 All snapshot commands live under one executable:
 
 ```bash
-poetry run snapshot help
-poetry run snapshot help compare
-poetry run snapshot capture          # All reports and modes; update latest
-poetry run snapshot verify           # Verify latest
-poetry run snapshot accept           # Explicitly accept latest after reviewing it
-poetry run snapshot repeat --open    # Capture again, compare accepted → latest
+poetry run poe snapshot help
+poetry run poe snapshot help compare
+poetry run poe snapshot capture          # All reports and modes; update latest
+poetry run poe snapshot verify           # Verify latest
+poetry run poe snapshot accept           # Explicitly accept latest after reviewing it
+poetry run poe snapshot repeat --open    # Capture again, compare accepted → latest
 ```
 
 `latest` and `accepted` are visible links inside `.snapshots/`. `latest` means the
@@ -260,12 +280,12 @@ one. Omit PATH for a timestamped destination. Failed captures retain diagnosis f
 and do not move either pointer.
 
 ```bash
-poetry run snapshot compare                 # accepted → latest, JSON and HTML
-poetry run snapshot compare OLD NEW --open  # Two existing snapshots
-poetry run snapshot capture --report synthetic-voting
-poetry run snapshot capture --report synthetic-voting --mode default
-poetry run snapshot cleanup                 # Preview only
-poetry run snapshot cleanup --apply --keep 5
+poetry run poe snapshot compare                 # accepted → latest, JSON and HTML
+poetry run poe snapshot compare OLD NEW --open  # Two existing snapshots
+poetry run poe snapshot capture --report synthetic-voting
+poetry run poe snapshot capture --report synthetic-voting --mode default
+poetry run poe snapshot cleanup                 # Preview only
+poetry run poe snapshot cleanup --apply --keep 5
 ```
 
 To prune automatically, set `enabled = true` (and optionally `keep_newest = N`,
@@ -287,7 +307,7 @@ content both sides, with explicit labels and green/red/amber status badges. Text
 PNG and DOCX previews work offline. Provenance differences are reported separately.
 Exit codes are 0 for equal outputs/success, 1 for differences, and 2 for errors.
 
-`poetry run snapshot help [command]` is the full command reference: per-command
+`poetry run poe snapshot help [command]` is the full command reference: per-command
 behavior, exit codes, kernel selection and the operation lock. `compare --output PATH`
 writes the review elsewhere and `repeat --baseline PATH` compares against another
 snapshot. Each `accept` is appended to `.snapshots/acceptance.jsonl`. Comparison

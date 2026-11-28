@@ -61,4 +61,4 @@ runner's full `snapshot/source/` copy above. Get the code from the recorded Git
 revision, and the inputs by their recorded names and hashes; `snapshot verify`
 reports whether the input files on disk still match. Report defaults and modes belong
 only in `config/reports.toml`; new reports do
-not require a second registration with the snapshot manager. See `poetry run snapshot help`.
+not require a second registration with the snapshot manager. See `poetry run poe snapshot help`.

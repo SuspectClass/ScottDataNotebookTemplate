@@ -51,7 +51,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 
 - Read the README, relevant plans, `pyproject.toml`, report configuration, and any more specific agent instructions. Inspect Git status before editing; leave unrelated changes intact.
 - Establish whether the task changes analytical behavior, presentation, or infrastructure. For refactors, preserve accepted results and wording. For intentional analytical changes, state which definitions or results are expected to change and verify them.
-- Use existing helpers and documented tasks. Keep the dependency stack small; do not switch dependency managers, add a formatter, or broaden lint/type rules incidentally.
+- Use existing helpers and documented tasks: `poetry run poe` lists every task, and `poetry run poe snapshot help` the baseline commands. Keep the dependency stack small; do not switch dependency managers, add a formatter, or broaden lint/type rules incidentally.
 
 ## Preserve reproducibility
 
@@ -86,7 +86,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 
 ## Baselines and validation
 
-- Use `poetry run snapshot` for capture, verification, comparison, acceptance, repeat and cleanup. `latest` and `accepted` are visible links in `.snapshots/`. Register each report and its modes once in `config/reports.toml`; do not maintain snapshot membership or notebook parameter defaults separately. Keep the copied `baseline_runner.py` recognizable and explain each patch; put project configuration in `snapshot_adapter.py`. Cleanup is dry-run unless `--apply` or the project config enables automatic cleanup. Run `poetry run snapshot help` for details.
+- Use `poetry run poe snapshot` for capture, verification, comparison, acceptance, repeat and cleanup. `latest` and `accepted` are visible links in `.snapshots/`. Register each report and its modes once in `config/reports.toml`; do not maintain snapshot membership or notebook parameter defaults separately. Keep the copied `baseline_runner.py` recognizable and explain each patch; put project configuration in `snapshot_adapter.py`. Cleanup is dry-run unless `--apply` or the project config enables automatic cleanup. Run `poetry run poe snapshot help` for details.
 - Baseline captures are immutable. Repeat runs create new candidates; they never overwrite or automatically accept a baseline. Acceptance is a separate explicit operation on a reviewed capture, within the user's authorized task scope.
 - For refactors of an established report, identify its accepted baseline before editing and compare afterward. If none exists, report that limitation and use the synthetic workflow and targeted checks; do not manufacture evidence of unchanged outputs.
 - Compare declared report content, tables, figures, and required artifacts. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.

@@ -62,7 +62,7 @@ PATH you named, and the output lists what was removed and why the rest was kept.
 It is off unless enabled.
 
 Previews by default; --apply deletes eligible captures after planning and
-validation. Keeps the newest --keep captures plus the `latest` and `accepted`
+validation. Keeps the newest --keep-newest captures plus the `latest` and `accepted`
 targets; failed workspaces are retained.""",
 }
 EPILOG = """\
@@ -110,6 +110,7 @@ def parser_and_commands():
         if name in {"capture", "repeat", "cleanup"}:
             sub.add_argument("--keep-newest", "--keep", type=int, dest="keep_newest", metavar="N",
                              help="Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)")
+        if name == "cleanup":
             group = sub.add_mutually_exclusive_group()
             group.add_argument("--apply", action="store_true")
             group.add_argument("--dry-run", action="store_true", help="Default: preview only")
