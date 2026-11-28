@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import subprocess
 import zipfile
 import inspect
 
@@ -63,7 +64,6 @@ def project(tmp_path, monkeypatch):
             archive.writestr('docProps/core.xml','<date>now</date>')
     monkeypatch.setattr('notebook_project.baseline_runner.pm.execute_notebook', execute)
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export)
-    monkeypatch.setattr(SnapshotAdapter, 'git_identity', lambda self: {})
     return tmp_path
 
 
@@ -97,7 +97,7 @@ def test_registry_and_defaults(project):
     assert sorted(p.relative_to(run/'project').as_posix() for p in (run/'project').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
     assert json.loads((run/'manifest.json').read_text())['inputs']=={'inputs/data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
     manifest=json.loads((run/'manifest.json').read_text())
-    assert 'notebooks/example.py' in manifest['code_hashes'] and 'poetry.lock' in manifest['code_hashes']
+    assert 'code_hashes' not in manifest and set(manifest['saved_files'])=={'config/reports.toml','poetry.lock'}
     # A historical snapshot keeps its contract after the active registry changes.
     (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 40','VALUE = 99'))
     assert adapter.verify(run)['verified']
@@ -783,3 +783,110 @@ def test_apply_and_dry_run_belong_only_to_cleanup(project,command):
         with pytest.raises(SystemExit) as exc:
             main(['--project-root',str(project),command,flag])
         assert exc.value.code==2
+
+
+def _git(project, *args):
+    subprocess.run(['git','-c','user.name=t','-c','user.email=t@example.com',*args],cwd=project,check=True,capture_output=True)
+
+
+def _repo(project):
+    (project/'.gitignore').write_text('.snapshots/\n*.ipynb\nexecutions.jsonl\n')
+    _git(project,'init','-q'); _git(project,'add','-A'); _git(project,'commit','-q','-m','start')
+
+
+def _manifest(run):
+    return json.loads((run/'manifest.json').read_text())
+
+
+def test_git_provenance_records_commit_cleanliness_and_names_only(project,capsys):
+    _repo(project)
+    capsys.readouterr()
+    _,clean=capture(project,'clean')
+    assert 'WARNING' not in capsys.readouterr().err
+    git=_manifest(clean)['git']
+    assert git['clean'] is True and git['changed_files']==[] and len(git['commit'])==40
+    # No scan of the working tree: scratch files only appear as names, never as hashes.
+    (project/'plans').mkdir(); (project/'plans/notes.md').write_text('private notes')
+    (project/'notebooks/example.py').write_text('# %% tags=["parameters"]\nVALUE = None\n# edited\n')
+    _,dirty=capture(project,'dirty')
+    err=capsys.readouterr().err
+    assert 'unclean working tree' in err and 'plans/notes.md' in err and 'notebooks/example.py' in err
+    git=_manifest(dirty)['git']
+    assert git['clean'] is False and git['changed_files']==['notebooks/example.py','plans/notes.md']
+    assert set(git)=={'commit','clean','changed_files'}
+
+
+def test_capture_without_git_says_so_and_still_works(project,capsys):
+    _,run=capture(project)
+    assert 'no Git revision recorded (not a Git repository)' in capsys.readouterr().err
+    git=_manifest(run)['git']
+    assert git['commit'] is None and git['note']=='not a Git repository'
+
+
+def test_a_repository_with_no_commits_is_recorded_as_unavailable(project):
+    _git(project,'init','-q')
+    _,run=capture(project)
+    assert _manifest(run)['git']['note']=='the repository has no commits yet'
+
+
+def test_git_not_installed_is_recorded_as_unavailable(project,monkeypatch):
+    (project/'.git').mkdir()  # looks like a repository; running git will not work
+    real=subprocess.run
+    def run(command,*args,**kwargs):
+        if command[0]=='git':
+            raise FileNotFoundError('git')
+        return real(command,*args,**kwargs)
+    monkeypatch.setattr(subprocess,'run',run)
+    _,run_dir=capture(project)
+    assert _manifest(run_dir)['git']['note']=='git is not installed'
+
+
+def test_a_failing_git_stops_the_capture_with_its_message_unless_skipped(project,capsys):
+    (project/'.git').mkdir()  # a directory that is not a valid repository: git itself fails
+    with pytest.raises(RuntimeError,match=r'git rev-parse.*failed.*--no-git'):
+        capture(project)
+    assert not (project/'.snapshots/first').exists()
+    prefix=['--project-root',str(project)]
+    assert main(prefix+['capture','--no-git','.snapshots/skipped'])==0
+    assert 'WARNING: no Git revision recorded (skipped (--no-git))' in capsys.readouterr().err
+    git=json.loads((project/'.snapshots/skipped/manifest.json').read_text())['git']
+    assert git['note']=='skipped (--no-git)' and git['commit'] is None
+    assert json.loads((project/'.snapshots/skipped/manifest.json').read_text())['inputs']  # still recorded
+
+
+def test_git_failing_at_the_end_of_the_run_warns_without_failing(project,capsys,monkeypatch):
+    _repo(project)
+    original=SnapshotAdapter.git_state
+    calls=[]
+    def flaky(self):
+        calls.append(1)
+        if len(calls)>1:
+            raise RuntimeError('git status failed: boom')
+        return original(self)
+    monkeypatch.setattr(SnapshotAdapter,'git_state',flaky)
+    capsys.readouterr()
+    _,run=capture(project)
+    err=capsys.readouterr().err
+    assert 'could not re-read Git state' in err and '(Git revision)' not in err
+    assert _manifest(run)['git']['clean'] is True
+
+
+def test_provenance_describes_the_start_and_a_change_during_the_run_is_flagged(project,capsys,monkeypatch):
+    start_hash=SnapshotAdapter.sha256(None,project/'inputs/data.csv')
+    export=SnapshotAdapter.export_report
+    def export_and_change(self,executed,mirror):
+        export(self,executed,mirror)
+        (project/'inputs/data.csv').write_text('id\n9999\n')  # edited while the run is in progress
+    monkeypatch.setattr(SnapshotAdapter,'export_report',export_and_change)
+    capsys.readouterr()
+    adapter,run=capture(project)  # not aborted
+    data=_manifest(run)
+    assert data['inputs']=={'inputs/data.csv':start_hash}
+    assert data['changed_during_run']==['inputs/data.csv']
+    assert 'files changed while the capture ran: inputs/data.csv' in capsys.readouterr().err
+    assert adapter.verify(run)['inputs_current']['changed']==['inputs/data.csv']
+
+
+def test_nothing_changed_during_the_run_records_an_empty_list(project):
+    _,run=capture(project)
+    assert _manifest(run)['changed_during_run']==[]

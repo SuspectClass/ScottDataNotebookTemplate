@@ -29,7 +29,11 @@ PATH is a new destination; by default a timestamped directory under .snapshots/.
 Destinations must not exist and must be outside every input root. `latest` moves
 only after a complete, verified capture; a failed capture keeps its workspace for
 diagnosis and moves nothing. --report runs one report (all its modes), --mode one
-of its modes. With neither, every report and mode in config/reports.toml runs.""",
+of its modes. With neither, every report and mode in config/reports.toml runs.
+The manifest records the Git commit the capture started from, whether the tree was
+clean, and the names of any changed files (a warning is printed if it was not). With
+no Git, or --no-git, that is recorded as unavailable; if Git is present but fails,
+the capture stops with Git's message, and --no-git skips it.""",
     "verify": """\
 Checks the saved config and lockfile, notebook and artifact hashes, expected
 report/mode coverage, parameters, notebook errors and required artifacts. PATH
@@ -95,6 +99,8 @@ def parser_and_commands():
         if name in {"capture", "repeat"}:
             sub.add_argument("--report", help="Only this report (all its modes)")
             sub.add_argument("--mode", help="Only this mode; requires --report")
+            sub.add_argument("--no-git", action="store_true",
+                             help="Do not record Git provenance (for a broken Git); input hashes are still recorded")
         if name == "repeat":
             sub.add_argument("--baseline", type=Path, help="Compare against this snapshot instead of accepted")
         if name == "compare":
@@ -133,6 +139,7 @@ def main(argv=None):
     try:
         root = args.project_root.resolve()
         adapter = SnapshotAdapter(root, args.config, getattr(args, "report", None), getattr(args, "mode", None))
+        adapter.skip_git = getattr(args, "no_git", False)
         storage = adapter.baseline_root
         def resolve(path, alias):
             selected = storage / str(path) if path is not None and str(path) in {"latest", "accepted"} else root / path if path is not None else storage / alias

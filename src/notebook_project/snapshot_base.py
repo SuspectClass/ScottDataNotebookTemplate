@@ -113,7 +113,6 @@ class SnapshotBase(BaselineRunner):
       ``cleanup_enabled``, ``cleanup_keep`` (see ``parse_snapshot_settings``);
     * a constructor ``(root, config, report=None, mode=None)``, which
       ``saved_adapter`` uses to rebuild the adapter from a capture's saved config;
-    * ``code_files()``: the source files to hash, including the config file;
     * the abstract members of BaselineRunner that describe its reports, notebooks,
       exports and execution (``source_inputs``, ``run_modes``, ``make_mirror`` ...).
       ``make_mirror`` only prepares scratch space; notebooks run in the real project.
@@ -122,6 +121,8 @@ class SnapshotBase(BaselineRunner):
     and lockfile (``project/``). Override ``kernel_module`` and ``kernel_environment`` to
     change how the kernel is launched.
     """
+
+    skip_git: bool = False  # set by --no-git: record that Git provenance was skipped
 
     selected_report: str | None
     selected_mode: str | None
@@ -133,9 +134,6 @@ class SnapshotBase(BaselineRunner):
 
     def __init__(self, root: Path, config: str, report: str | None = None, mode: str | None = None) -> None:
         raise NotImplementedError("A snapshot adapter defines its own constructor with this signature")
-
-    def code_files(self) -> list[Path]:
-        raise NotImplementedError("A snapshot adapter must list the source files to hash")
 
     @property
     def code_dir(self):
@@ -165,13 +163,54 @@ class SnapshotBase(BaselineRunner):
     def default_kernel_name(self):
         return "snapshot-project"
 
-    def git_identity(self):
-        if subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-            return {"commit": None, "working_tree_status": "Git revision unavailable"}
+    def git_state(self):
+        """The Git revision the run starts from, whether the tree is clean, and what differs.
+
+        "Clean" means nothing differs from HEAD: no modified, staged or untracked
+        (non-ignored) files. Only names are recorded, never file contents or hashes.
+
+        Git being unavailable is a state we can describe, so it is recorded with a
+        reason and the run continues: --no-git, git not installed, no repository, or a
+        repository with no commits yet. A repository whose Git commands fail is a
+        broken environment, and raises with Git's own message (use --no-git to skip).
+        """
+        def unavailable(reason):
+            return {"commit": None, "clean": None, "changed_files": [], "note": reason}
+
+        def git(*args, ok=(0,)):
+            result = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
+            if result.returncode not in ok:
+                raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()} "
+                                   "(use --no-git to skip Git provenance)")
+            return result
+
+        if self.skip_git:
+            return unavailable("skipped (--no-git)")
+        if not any((directory / ".git").exists() for directory in (self.root, *self.root.parents)):
+            return unavailable("not a Git repository")
         try:
-            return super().git_identity()
-        except subprocess.CalledProcessError:
-            return {"commit": None, "working_tree_status": "Git revision unavailable"}
+            head = git("rev-parse", "--verify", "--quiet", "HEAD", ok=(0, 1))  # 1: no such commit
+        except FileNotFoundError:
+            return unavailable("git is not installed")
+        if head.returncode:
+            return unavailable("the repository has no commits yet")
+        # -z: NUL-separated names, safe for spaces and newlines in file names.
+        modified = git("diff", "--name-only", "--no-renames", "-z", "HEAD").stdout  # staged or not
+        untracked = git("ls-files", "--others", "--exclude-standard", "-z").stdout  # not ignored
+        changed = sorted({name for name in (modified + untracked).split("\0") if name})
+        return {"commit": head.stdout.strip(), "clean": not changed, "changed_files": changed}
+
+    def input_signature(self):
+        """Size and modification time of each input: a cheap way to notice a change
+        during the run without hashing large files a second time."""
+        stats = {path: path.stat() for path in self.source_inputs}
+        return {str(path.relative_to(self.base_dir)): (stat.st_size, stat.st_mtime_ns) for path, stat in stats.items()}
+
+    def git_identity(self):
+        return self._started["git"]
+
+    def input_hashes(self):
+        return self._started["inputs"]
 
     def preview_sorts_rows(self, suffix):
         # Previews follow the comparison: only unordered TSV ignores row order.
@@ -198,6 +237,21 @@ class SnapshotBase(BaselineRunner):
         return self.root
 
     def begin_capture(self, snapshot):
+        # Provenance describes the state the run STARTED from. A change during the run
+        # is recorded and reported (capture_metadata), not prevented.
+        self._input_signature = self.input_signature()
+        self._started = {
+            "git": self.git_state(),
+            "inputs": {str(p.relative_to(self.base_dir)): self.sha256(p) for p in self.source_inputs},
+        }
+        git = self._started["git"]
+        if git["clean"] is None:
+            print(f"WARNING: no Git revision recorded ({git['note']}); this capture cannot be tied to a revision.",
+                  file=sys.stderr)
+        elif not git["clean"]:
+            listed = ", ".join(git["changed_files"][:10]) + (" ..." if len(git["changed_files"]) > 10 else "")
+            print(f"WARNING: capturing from an unclean working tree ({len(git['changed_files'])} changed file(s): "
+                  f"{listed}). Results may not be reproducible from commit {git['commit'][:12]} alone.", file=sys.stderr)
         self._jupyter_path = snapshot / JUPYTER_DIR
         spec = self._jupyter_path / "kernels" / self.default_kernel_name
         spec.mkdir(parents=True)
@@ -223,11 +277,25 @@ class SnapshotBase(BaselineRunner):
         return [self.config, *([LOCKFILE] if (root / LOCKFILE).is_file() else [])]
 
     def capture_metadata(self):
+        started = self._started
+        signature = self.input_signature()
+        changed = sorted(name for name in {*self._input_signature, *signature}
+                         if self._input_signature.get(name) != signature.get(name))
+        try:
+            ended_commit = self.git_state()["commit"]
+        except RuntimeError as error:  # Git worked at the start but not now: say so, do not fail
+            print(f"WARNING: could not re-read Git state at the end of the capture: {error}", file=sys.stderr)
+            ended_commit = started["git"]["commit"]
+        if started["git"]["commit"] != ended_commit:
+            changed.append("(Git revision)")
+        if changed:
+            print(f"WARNING: files changed while the capture ran: {', '.join(changed)}. "
+                  "The manifest records the state at the start.", file=sys.stderr)
         return {"snapshot_format": FORMAT_PROJECT_DIR, "config": self.config,
                 "comparison_policy": self.comparison_policy,
                 "selection": {"report": self.selected_report, "mode": self.selected_mode},
                 "saved_files": {name: self.sha256(self.root / name) for name in self.saved_file_names(self.root)},
-                "code_hashes": {p.relative_to(self.root).as_posix(): self.sha256(p) for p in self.code_files()}}
+                "changed_during_run": changed}
 
     def saved_adapter(self, saved_root, data):
         """The adapter rebuilt from the configuration a capture was made with."""
@@ -259,12 +327,12 @@ class SnapshotBase(BaselineRunner):
                 actual = {p.relative_to(folder_root).as_posix(): self.sha256(p) for p in folder_root.rglob("*") if p.is_file()}
                 if actual != expected:
                     raise ValueError(f"Preserved {folder} inventory/hashes changed")
-            code_hashes = data["preserved"]["source"]
+            lock_hash = data["preserved"]["source"].get(LOCKFILE)
         else:
             actual = {p.relative_to(root).as_posix(): self.sha256(p) for p in root.rglob("*") if p.is_file()}
             if actual != data["saved_files"]:
                 raise ValueError("Saved config/lockfile changed")
-            code_hashes = data["code_hashes"]
+            lock_hash = data["saved_files"].get(LOCKFILE)
         saved = self.saved_adapter(root, data)
         if data.get("comparison_policy", saved.comparison_policy) != saved.comparison_policy:
             raise ValueError("Recorded comparison policy differs from saved configuration")
@@ -278,7 +346,7 @@ class SnapshotBase(BaselineRunner):
                 raise ValueError(f"Snapshot artifacts/notebooks changed: {label}")
         if data["snapshot_format"] == FORMAT_PRESERVED and data["inputs"] != data["preserved"]["inputs"]:
             raise ValueError("Recorded inputs differ from preserved input inventory")
-        if data["software"]["poetry_lock_sha256"] != code_hashes.get(LOCKFILE):
+        if data["software"]["poetry_lock_sha256"] != lock_hash:
             raise ValueError("Lockfile metadata differs from recorded source")
         result = BaselineRunner.verify(saved, destination)
         # Inputs are not stored in the capture; report whether the files it was run on
