@@ -775,3 +775,11 @@ def test_report_ids_cannot_clash_with_the_capture_layout(project,name):
     (project/'config/reports.toml').write_text(CONFIG.replace('id = "example"',f'id = "{name}"',1))
     with pytest.raises(ValueError,match='reserved'):
         SnapshotAdapter(project)
+
+
+@pytest.mark.parametrize('command',['capture','repeat'])
+def test_apply_and_dry_run_belong_only_to_cleanup(project,command):
+    for flag in ('--apply','--dry-run'):
+        with pytest.raises(SystemExit) as exc:
+            main(['--project-root',str(project),command,flag])
+        assert exc.value.code==2

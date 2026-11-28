@@ -32,22 +32,23 @@ requires = ["poetry-core>=2,<3"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poe.tasks]
-lint = "ruff check ."
-lint-fix = "ruff check --fix ."
-typecheck = "mypy src/notebook_project notebooks/example_report.py"
-check-static = ["lint", "typecheck"]
-test = "pytest"
-smoke = "notebook-project smoke"
-check = ["check-static", "test", "hygiene", "smoke"]
-check-full = ["check", {cmd = "snapshot repeat"}]
-hygiene = "notebook-project hygiene"
-execute = "notebook-project execute"
-export = "notebook-project export"
-materialize = "notebook-project materialize"
-sync = "jupytext --sync notebooks/example_report.py"
-notebook = "jupyter lab notebooks/example_report.ipynb"
-integration = "pytest -o addopts= -m integration tests/test_notebook.py"
-enable-hooks = "pre-commit install"
+lint = { cmd = "ruff check .", help = "Ruff lint checks" }
+lint-fix = { cmd = "ruff check --fix .", help = "Ruff lint checks, applying automatic fixes" }
+typecheck = { cmd = "mypy src/notebook_project notebooks/example_report.py", help = "MyPy type check" }
+check-static = { sequence = ["lint", "typecheck"], help = "Lint and type check (the pre-commit hook runs this)" }
+test = { cmd = "pytest", help = "Run the unit tests" }
+smoke = { cmd = "notebook-project smoke", help = "Run the synthetic report end to end in a fresh kernel" }
+check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
+check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
+hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
+execute = { cmd = "notebook-project execute", help = "Run the example report (options: --input-root, --output-root, --parameters)" }
+export = { cmd = "notebook-project export", help = "Export an executed notebook (--notebook, --destination)" }
+materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copy from the tracked source" }
+sync = { cmd = "jupytext --sync notebooks/example_report.py", help = "Sync the notebook's .py source and .ipynb working copy (Jupytext)" }
+notebook = { cmd = "jupyter lab notebooks/example_report.ipynb", help = "Open the example notebook in JupyterLab" }
+integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
+enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
+snapshot = { cmd = "snapshot", help = "Baseline tool: capture, repeat, compare, accept, verify, cleanup (poe snapshot help)" }
 
 [tool.ruff.lint]
 select = ["F"]

@@ -42,8 +42,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("execute", "materialize", "export", "smoke", "hygiene"):
-        sub = commands.add_parser(command)
+    summaries = {
+        "execute": "Run the example report in a fresh kernel and write its outputs",
+        "materialize": "Create the local .ipynb working copy from the tracked source (never overwrites)",
+        "export": "Build the report files from an executed notebook",
+        "smoke": "Run the synthetic report end to end and check its outputs",
+        "hygiene": "Check that generated or private files are not tracked by Git",
+    }
+    for command, summary in summaries.items():
+        sub = commands.add_parser(command, help=summary, description=summary)
         if command in {"execute", "materialize", "export"}:
             sub.add_argument("--config", default="config/reports.toml")
             sub.add_argument("--report", default="synthetic-voting")

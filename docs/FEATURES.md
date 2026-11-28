@@ -185,14 +185,14 @@ compares two captures, writes an offline HTML review, and lets you explicitly ac
 a reviewed capture as the new baseline. Normal use:
 
 ```bash
-poetry run snapshot capture          # first baseline
-poetry run snapshot accept
+poetry run poe snapshot capture          # first baseline
+poetry run poe snapshot accept
 # edit, then:
-poetry run snapshot repeat --open    # capture, compare with accepted, open review
-poetry run snapshot accept           # when you are happy
+poetry run poe snapshot repeat --open    # capture, compare with accepted, open review
+poetry run poe snapshot accept           # when you are happy
 ```
 
-Commands and behavior: `poetry run snapshot help` and the "Snapshots and baseline
+Commands and behavior: `poetry run poe snapshot help` and the "Snapshots and baseline
 review" section of the README.
 
 | Role | Files |
@@ -226,7 +226,7 @@ Notes for adopters:
   fields, ignored table columns, a review warning), override the matching hook in a
   subclass instead of editing the copied core.
 - An existing project that already has an older baseline runner: bring every
-  file above, then run `poetry run snapshot capture` and `accept` to start a new
+  file above, then run `poetry run poe snapshot capture` and `accept` to start a new
   baseline. Old capture layouts are not migrated.
 - Verify the update with `poetry run poe check` (includes the snapshot tests on a
   synthetic project), then a real `snapshot capture` and `snapshot repeat` on your
