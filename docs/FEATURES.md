@@ -151,14 +151,15 @@ payloads through the display contract, and closes figures.
 ## 6. Markdown templates and data guide
 
 Tagged Markdown cells (`markdown-template:<name>`) filled with computed values using
-restricted placeholders, and `data-guide:<number>-<name>` cells that become a
-companion Data and Methods Guide.
+restricted placeholders, `deferred-markdown:<name>` slot cells whose text is produced by
+a later cell (a summary near the top that needs later numbers), and
+`data-guide:<number>-<name>` cells that become a companion Data and Methods Guide.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_templates.py` |
-| Tests | `tests/test_report_templates.py` |
-| Depends on | none |
+| Copy as is | `pkg/report_templates.py`, `pkg/deferred_markdown.py` (slots; the `deferred_markdown()` call itself is in `pkg/report_display.py`) |
+| Tests | `tests/test_report_templates.py`, `tests/test_deferred_markdown.py` |
+| Depends on | 4 Display contract (for deferred slots) |
 
 Conventions for the cells are in [AGENTS.md](../AGENTS.md) (Report and export
 boundary).
@@ -173,7 +174,7 @@ failing clearly when a required artifact is missing.
 | --- | --- |
 | Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style) |
 | Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py` |
-| Depends on | 1, 4, 6 |
+| Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`) |
 | Python packages | `nbconvert` |
 | External tool | Pandoc, for DOCX |
 
@@ -371,7 +372,8 @@ git_provenance.py    (no package imports)
 run_manifest.py      (no package imports)
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
-report_export.py   -> config, data_methods_export, report_display, report_templates
+report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
+deferred_markdown.py -> report_display
 runner.py          -> config, git_provenance, report_export, run_manifest
 cli.py             -> config, report_export, runner
 snapshot_base.py    -> baseline_runner, git_provenance

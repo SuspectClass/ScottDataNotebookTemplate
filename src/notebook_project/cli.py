@@ -35,8 +35,11 @@ def _smoke(root: Path, run: Path) -> Path:
     if [(row["Participants"], row["Roster members"]) for row in rows] != [("45", "60"), ("40", "60")]:
         raise AssertionError("Synthetic totals differ from independent fixture expectations")
     markdown = (run / "synthetic-voting.md").read_text()
-    if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown:
+    if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown or "{focus_" in markdown:
         raise AssertionError("Internal output or unresolved template leaked into report")
+    # The summary is calculated late but must sit before the first section that follows the introduction.
+    if not 0 <= markdown.find("**Summary.**") < markdown.find("The frozen roster contains"):
+        raise AssertionError("The deferred summary must appear in its slot, before the overview")
     guide = (run / "synthetic-voting-data-and-methods.md").read_text()
     if "## Input tables and validation" in markdown or "## Precinct calculations and Table 2" in markdown:
         raise AssertionError("Guide details leaked into main report")

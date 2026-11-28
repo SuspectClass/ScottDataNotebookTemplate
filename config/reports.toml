@@ -6,7 +6,7 @@ title = "Synthetic voting participation"
 input_root = "examples/data"
 inputs = ["voters.csv", "participation.csv"]
 guide_sections = ["01-introduction", "02-inputs", "03-elections", "04-precincts", "05-reproduction"]
-required_templates = ["overview", "precincts", "conclusion"]
+required_templates = ["summary", "overview", "precincts", "conclusion"]
 required_tables = ["election_summary", "precinct_summary"]
 required_artifacts = ["synthetic-voting-data-and-methods.md", "synthetic-voting-data-and-methods.docx", "synthetic-voting.md", "synthetic-voting.docx", "media/election_participation.png", "media/precinct_participation.png", "tables/election_summary.tsv", "tables/precinct_summary.tsv"]
 

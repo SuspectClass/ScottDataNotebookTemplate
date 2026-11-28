@@ -26,6 +26,11 @@
 # participated, never which candidate or party they supported.
 # Detailed calculations and table fields appear in the companion Data and Methods Guide.
 
+# %% [markdown] tags=["markdown-template:summary", "deferred-markdown:summary"]
+# **Summary.** {focus_participants:,} of the {roster_size:,} roster members participated
+# in the {FOCUS_ELECTION} election (**{focus_rate:.1f}%**). The sections below compare
+# participation across elections and across precincts.
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal setup
 # Save and sync interactive edits before switching representations. Automated runs
@@ -48,7 +53,7 @@ import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, effective_parameters
 from notebook_project.figures import FigureManager, configure_style
-from notebook_project.report_display import markdown, ReportDisplay, emit
+from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
 from notebook_project.table_metadata import Column, Table
 from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
 
@@ -86,7 +91,7 @@ print("INTERNAL_DIAGNOSTIC: validation complete; excluded from reports")
 # %% [markdown] tags=["data-guide:02-inputs", "report_internal"]
 # ## Input tables and validation
 #
-# Both CSV snapshots are preserved under snapshot/inputs in the run directory.
+# Both CSV snapshots are read in place from the input directory; the run manifest records their hashes.
 # `voters.csv` has one row per voter; `participation.csv` has one row per voter/election.
 #
 # | Input field | Meaning and preparation |
@@ -226,6 +231,11 @@ precinct_fields = precinct_table.guide_markdown()
 
 # %%
 markdown(render_markdown_template("conclusion", globals(), notebook_path=notebook_path), "conclusion")
+
+# %%
+# The summary sits near the top of the report but needs numbers calculated above, so it
+# is filled in here, once they exist (see the deferred-markdown tag on its cell).
+deferred_markdown(render_markdown_template("summary", globals(), notebook_path=notebook_path), "summary")
 
 # %% [markdown]
 # ## Sources and methods

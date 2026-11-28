@@ -16,6 +16,16 @@ def markdown(text: str, name: str) -> None:
     emit({"kind": "markdown", "name": safe_name(name), "text": text}, **{"text/markdown": text})
 
 
+def deferred_markdown(text: str, name: str) -> None:
+    """Fill the ``deferred-markdown:<name>`` slot cell with ``text`` at export.
+
+    Call it once, after the calculations the text depends on. The text also previews in
+    the notebook. An empty string omits the slot's block from the report.
+    """
+    representations = {"text/markdown": text} if text else {}
+    emit({"kind": "deferred", "name": safe_name(name), "text": text}, **representations)
+
+
 def _is_styler(value) -> bool:
     return hasattr(value, "to_string") and hasattr(value, "data") and hasattr(value, "caption")
 
