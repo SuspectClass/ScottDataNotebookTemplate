@@ -44,6 +44,7 @@ OUTPUT_ROOT = "exports/synthetic-voting"
 TEMPLATE_NOTEBOOK_PATH = "notebooks/example_report.ipynb"
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "synthetic-voting"
+AUTOMATED_RUN = False  # True when executed by `poe execute` or a snapshot, False in an interactive session
 ELECTIONS = None
 FOCUS_ELECTION = None
 

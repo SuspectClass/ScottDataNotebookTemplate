@@ -127,6 +127,7 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     assert sorted(p.name for p in destination.iterdir()) == ["manifest.json", "media", "synthetic-voting.md", "tables"]
     assert fake_run.state["calls"][0]["cwd"] == str(runner.Path(__file__).resolve().parents[1])
     assert fake_run.state["calls"][0]["parameters"]["OUTPUT_ROOT"] != str(destination)  # scratch, not the real directory
+    assert fake_run.state["calls"][0]["parameters"]["AUTOMATED_RUN"] is True
 
 
 def test_a_rerun_replaces_its_own_files_and_leaves_other_files_alone(fake_run):

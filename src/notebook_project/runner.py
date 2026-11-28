@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import asdict
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -15,14 +14,15 @@ import uuid
 import jupytext
 import nbformat
 import papermill
-from .config import RESERVED, expand_inputs, load_report, load_reports, relative_path
+from .config import RESERVED, expand_inputs, load_report, load_reports, output_directory, relative_path
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .report_export import export_report
-from .run_manifest import COMPLETE, FAILED, MANIFEST_FILE, MIXED, read_manifest, write_manifest
+from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MIXED, file_digest, publish_files, read_manifest,
+                           unlisted_files, write_manifest)
 
 
 def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return file_digest(path)
 
 
 def write_json(path: Path, value: object) -> None:
@@ -66,7 +66,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     root = project_root.resolve()
     report = load_report(root, config, report_id)
     inputs = (root / (input_root or report.input_root)).resolve()
-    destination = (root / (output_root or report.output_root)).resolve() / report.id
+    destination = output_directory(root, report, output_root)
     if timeout <= 0:
         raise ValueError("Cell timeout must be positive")
     overrides = parameters or {}
@@ -100,32 +100,19 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         })
         injected = {**effective, "PROJECT_ROOT": str(root), "INPUT_ROOT": str(inputs),
                     "OUTPUT_ROOT": str(produced_dir), "TEMPLATE_NOTEBOOK_PATH": str(materialized),
-                    "REPORT_CONFIG": str(config_path), "REPORT_ID": report.id}
+                    "REPORT_CONFIG": str(config_path), "REPORT_ID": report.id, "AUTOMATED_RUN": True}
         try:
             with environment(JUPYTER_PATH=str(scratch / "jupyter")):
                 papermill.execute_notebook(str(materialized), str(executed),
                                           parameters=injected, kernel_name=kernel_name, cwd=str(root),
                                           execution_timeout=timeout, start_timeout=60, progress_bar=sys.stderr.isatty())
             export_report(executed, produced_dir, report)
-            produced = {path.relative_to(produced_dir).as_posix(): digest(path)
-                        for path in sorted(produced_dir.rglob("*")) if path.is_file()}
         except Exception as error:
             _record_failure(destination, previous, run_id, error, executed)
             print(f"Run failed; details in {destination / FAILED_DIR}", file=sys.stderr)
             raise
-        # Publish: replace this report's earlier files, leave anything we did not create.
-        destination.mkdir(parents=True, exist_ok=True)
-        for name in (previous or {}).get("artifacts", {}):
-            if name not in produced:
-                (destination / name).unlink(missing_ok=True)
-        shutil.rmtree(destination / FAILED_DIR, ignore_errors=True)
-        for name in produced:
-            target = destination / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(produced_dir / name, target)
-    _remove_empty_directories(destination)
-    extras = sorted(path.relative_to(destination).as_posix() for path in destination.rglob("*")
-                    if path.is_file() and path.name != MANIFEST_FILE and path.relative_to(destination).as_posix() not in produced)
+        produced = publish_files(produced_dir, destination, previous)
+    extras = unlisted_files(destination, produced)
     manifest = {
         "schema_version": 3, "kind": "run", "run_id": run_id, "created_at": datetime.now(timezone.utc).isoformat(),
         "status": MIXED if extras else COMPLETE, "report_id": report.id,
@@ -143,9 +130,6 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     return destination
 
 
-FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
-
-
 def _record_failure(destination: Path, previous: dict | None, run_id: str, error: Exception, executed: Path) -> None:
     """Keep what is needed to diagnose a failed run without touching the earlier files."""
     destination.mkdir(parents=True, exist_ok=True)
@@ -160,12 +144,6 @@ def _record_failure(destination: Path, previous: dict | None, run_id: str, error
     write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED, "failure": failure})
 
 
-def _remove_empty_directories(root: Path) -> None:
-    for directory in sorted((p for p in root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
-        if not any(directory.iterdir()):
-            directory.rmdir()
-
-
 def clean_exports(project_root: Path, *, config: str = "config/reports.toml", report_id: str | None = None) -> list[Path]:
     """Delete the output directories of every configured report (or just ``report_id``).
 
@@ -178,7 +156,7 @@ def clean_exports(project_root: Path, *, config: str = "config/reports.toml", re
         raise ValueError(f"Unknown report: {report_id}")
     removed = []
     for report in reports:
-        directory = (root / report.output_root).resolve() / report.id
+        directory = output_directory(root, report)
         if (report_id in (None, report.id)) and directory.is_dir():
             shutil.rmtree(directory)
             removed.append(directory)

@@ -14,12 +14,24 @@ from .report_templates import templates_from_notebook
 
 
 def export_report(executed: Path, destination: Path, report: Report) -> None:
+    """Export a fully executed notebook file; refuses errors and unexecuted cells."""
     notebook = nbformat.read(executed, as_version=4)
     nbformat.validate(notebook)
     if any(output.output_type == "error" for cell in notebook.cells if cell.cell_type == "code" for output in cell.outputs):
         raise ValueError("Cannot export a notebook containing execution errors")
     if any(cell.execution_count is None for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()):
         raise ValueError("Cannot export an unexecuted notebook")
+    export_notebook(notebook, destination, report)
+
+
+def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
+                    partial: bool = False) -> list[str]:
+    """Write the report files for ``notebook`` (cells with their outputs) into an empty directory.
+
+    Everything the report declares must be present, or the export fails. With
+    ``partial=True`` the missing required pieces are returned (and skipped) instead, so
+    work in progress can be previewed; an empty list means the export was complete.
+    """
     templates = templates_from_notebook(notebook)
     if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
         raise ValueError("Required template sources are missing")
@@ -84,10 +96,16 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     expected = ({("markdown", name) for name in report.required_templates}
                 | {("figure", name) for name in report.figures}
                 | {("table", name) for name in report.required_tables})
+    missing: list[str] = []
     if not expected.issubset(seen):
-        raise ValueError(f"Missing required rendered content: {sorted(expected - seen)}")
-    if set(guide) != set(report.guide_sections):
-        raise ValueError(f"Missing required guide sections: {sorted(set(report.guide_sections) - set(guide))}")
+        if not partial:
+            raise ValueError(f"Missing required rendered content: {sorted(expected - seen)}")
+        missing.append(f"rendered content {sorted(expected - seen)}")
+    guide_complete = set(guide) == set(report.guide_sections)
+    if not guide_complete:
+        if not partial:
+            raise ValueError(f"Missing required guide sections: {sorted(set(report.guide_sections) - set(guide))}")
+        missing.append(f"guide sections {sorted(set(report.guide_sections) - set(guide))}")
     markdown, _ = MarkdownExporter().from_notebook_node(filtered)
     markdown_path = destination / f"{report.slug}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
@@ -97,7 +115,7 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
                     "--output", str(markdown_path.with_suffix(".docx"))], check=True, cwd=destination)
     finish_docx(markdown_path.with_suffix(".docx"),
                 figure_descriptions={f"{name}.png": alt for name, alt in report.figures.items()})
-    if report.guide_sections:
+    if report.guide_sections and guide_complete:
         text = "\n\n".join(guide[name] for name in sorted(guide, key=lambda n: int(n.split("-", 1)[0]))) + "\n"
         title, _, _ = text.partition("\n")
         if not title.startswith("# "):
@@ -106,4 +124,7 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     for artifact in report.required_artifacts:
         path = destination / relative_path(artifact)
         if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"Missing or empty required artifact: {artifact}")
+            if not partial:
+                raise ValueError(f"Missing or empty required artifact: {artifact}")
+            missing.append(f"artifact {artifact}")
+    return missing

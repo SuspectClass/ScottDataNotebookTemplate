@@ -53,7 +53,8 @@ class SnapshotAdapter(SnapshotBase):
         return {**params, "PROJECT_ROOT": str(self.root),
                 "INPUT_ROOT": str(self.input_directory(r).resolve()),
                 "OUTPUT_ROOT": str(self.exports_directory(mirror)),
-                "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id}
+                "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id,
+                "AUTOMATED_RUN": True}
 
     def export_report(self, executed, mirror):
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
