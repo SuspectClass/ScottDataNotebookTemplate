@@ -25,7 +25,7 @@ SUMMARIES = {
 }
 DETAILS = {
     "capture": """\
-PATH is a new destination; by default a timestamped directory under .snapshots/.
+PATH is a new destination; by default a timestamped directory under the snapshot directory (.snapshots/).
 Destinations must not exist and must be outside every input root. `latest` moves
 only after a complete, verified capture; a failed capture keeps its workspace for
 diagnosis and moves nothing. --report runs one report (all its modes), --mode one
@@ -47,14 +47,14 @@ it at the top, when baseline and candidate used different inputs.""",
 With no paths, compares `accepted` → `latest`; with two, compares those captures
 (one path is an error). Always writes JSON and an offline HTML review, and prints
 the HTML path; --output chooses where. If the candidate is also the accepted
-capture, the review goes under .snapshots/reviews/ so accepted evidence is not
+capture, the review goes under the snapshot directory's reviews/ so accepted evidence is not
 changed. Packages (DOCX, PPTX, XLSX, any ZIP) compare member by member, ignoring
 only the timestamps in docProps/core.xml; those show as CLOSE ENOUGH, not changes.
 Runtime/input/source provenance differences are reported separately from outputs.""",
     "accept": """\
 Moves `accepted` to PATH (default `latest`) after verifying it; never executes
-anything. PATH must be inside .snapshots/. Each acceptance is appended to
-.snapshots/acceptance.jsonl (time, capture, manifest hash).""",
+anything. PATH must be inside the snapshot directory. Each acceptance is appended to
+acceptance.jsonl there (time, capture, manifest hash).""",
     "repeat": """\
 Captures again (same --report/--mode selection as capture), updates `latest`, and
 compares with `accepted`, or with --baseline. Verifies the accepted evidence before
@@ -72,14 +72,15 @@ validation. Keeps the newest --keep-newest captures plus the `latest` and `accep
 targets; failed workspaces are retained.""",
 }
 EPILOG = """\
-`latest` and `accepted` are visible links under .snapshots/; the literal names also
+`latest` and `accepted` are visible links in the snapshot directory (.snapshots/ unless
+[snapshot] directory in config/reports.toml says otherwise); the literal names also
 work as path arguments. Other paths are relative to the project root.
 The kernel is --kernel-name, else $SNAPSHOT_KERNEL, else the project's snapshot
 kernel. Reports and modes are registered once in config/reports.toml; comparison
 policy (png = pixels|bytes, tsv = ordered|unordered|bytes) is its [snapshot] table.
 Exit codes: 0 equal outputs/success, 1 changed outputs, membership or policy,
 2 invalid evidence or input, or execution failure.
-Operations hold .snapshots/.operation-lock; if a process died, inspect before
+Operations hold .operation-lock in the snapshot directory; if a process died, inspect before
 removing it by hand. Snapshots are immutable by convention: back them up."""
 
 

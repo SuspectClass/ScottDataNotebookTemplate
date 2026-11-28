@@ -27,6 +27,9 @@ FOCUS_ELECTION = "2024-11-05"
 [snapshot]
 png = "pixels"
 tsv = "ordered"
+# Where captures are kept, relative to the project root (it may leave the repository,
+# for example "../snapshots"). Default: ".snapshots".
+# directory = "../snapshots"
 
 # Automatic cleanup: after each successful capture or repeat, keep the newest
 # keep_newest captures plus accepted, latest and anything named on the command line.
