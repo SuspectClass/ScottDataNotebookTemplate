@@ -11,10 +11,10 @@ from notebook_project.snapshot_base import (
     RESERVED_CAPTURE_NAMES, check_report_ids, describe_input_changes, parse_snapshot_settings, relative_name)
 
 
-def test_snapshot_base_imports_only_the_copied_runner():
+def test_snapshot_base_imports_only_the_copied_runner_and_git_provenance():
     tree = ast.parse(Path(snapshot_base.__file__).read_text())
     package_imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level}
-    assert package_imports == {"baseline_runner"}
+    assert package_imports == {"baseline_runner", "git_provenance"}
 
 
 def test_settings_default_to_ordered_pixels_and_no_cleanup():

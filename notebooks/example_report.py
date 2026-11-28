@@ -35,7 +35,7 @@
 # %% tags=["parameters", "report_internal"]
 PROJECT_ROOT = ".."
 INPUT_ROOT = None
-OUTPUT_ROOT = "exports/interactive"
+OUTPUT_ROOT = "exports/synthetic-voting"
 TEMPLATE_NOTEBOOK_PATH = "notebooks/example_report.ipynb"
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "synthetic-voting"

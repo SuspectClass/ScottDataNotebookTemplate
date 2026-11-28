@@ -62,6 +62,7 @@ class Report:
     required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
     modes: dict[str, dict] = field(default_factory=dict)
+    output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
 
 
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
@@ -81,6 +82,7 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         seen_slugs.add(report.slug)
         relative_path(report.source)
         location_path(report.input_root)
+        location_path(report.output_root)
         for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
             if len(group) != len(set(group)):
                 raise ValueError("Duplicate required identifier or artifact")

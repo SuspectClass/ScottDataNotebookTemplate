@@ -65,8 +65,10 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 
 1. Resolve an explicit project root and configuration. Never infer paths from an
    arbitrary working directory or a home directory.
-2. Create a unique run directory and materialize a new notebook from source; never
-   overwrite an interactive working copy.
+2. Materialize a new notebook from source in scratch space; never overwrite an
+   interactive working copy. Report files are written in place to
+   `<output_root>/<report id>/`, whose manifest says whether the directory is `complete`,
+   `mixed` or `failed`.
 3. Execute with Papermill in a fresh kernel from the project environment, with an
    explicit working directory and a finite cell timeout. Inject the input root,
    output root, and materialized notebook path. The `parameters` cell holds only
@@ -74,8 +76,9 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 4. Export only from a completed, validated run: every cell executed in order, no
    errors. Never export from live kernel state or from a notebook a kernel is still
    writing, because its on-disk outputs can be stale or partial.
-5. Validate required artifacts and write the completion manifest only on success.
-   A failure returns nonzero and cannot leave an earlier run's files looking current.
+5. Validate required artifacts and mark the manifest `complete` only on success. A
+   failure returns nonzero and marks the manifest `failed`, so an earlier run's files
+   never look current.
 
 ## Report export contract
 

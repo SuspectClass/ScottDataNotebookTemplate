@@ -82,7 +82,7 @@ Importing a tool is **copy, then generalize**. Never reimplement it from a descr
 - The notebook owns analysis and narrative order. Package helpers own generic document production; configuration or a thin adapter owns report filenames and special cases.
 - Build reports only from a completed, validated run: every cell executed in order, no errors. An export from incomplete state must fail clearly or be explicitly marked partial, and stale output must never look complete. Do not treat an in-kernel final cell reading its own partially saved notebook as proof of a complete export.
 - Keep Markdown as an inspectable intermediate and generate DOCX from that Markdown. Use relative media links, semantic filenames, and explicit required-artifact checks. Fail clearly for missing Pandoc or incomplete output.
-- Write each automated run to an isolated directory. Preserve failure artifacts for diagnosis; stale files from an earlier run must never satisfy the current run's success checks. Never overwrite raw inputs.
+- Write each report's outputs to its own output directory (`<output_root>/<report id>/`) with a manifest whose status (`complete`, `mixed`, `failed`) says whether the directory is one run's output. Preserve failure artifacts for diagnosis; stale files from an earlier run must never satisfy the current run's success checks or make a directory look complete. Never overwrite raw inputs.
 
 ## Baselines and validation
 

@@ -7,6 +7,7 @@ import shutil
 import matplotlib.pyplot as plt
 from .config import safe_name
 from .report_display import emit
+from .run_manifest import mark_mixed
 
 
 def configure_style() -> None:
@@ -40,6 +41,9 @@ class FigureManager:
     def _save(self, fig, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
+        # A figure written outside a full run means the directory is no longer one run's output.
+        if self.export_dir is not None:
+            mark_mixed(self.export_dir, f"figure written by the figure manager: {path.name}")
 
     def render(self, fig, name: str) -> None:
         safe_name(name)
