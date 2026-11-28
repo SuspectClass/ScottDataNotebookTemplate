@@ -209,8 +209,12 @@ interpretation in the notebook; reusable transforms live in the installed packag
 unique Markdown template, whose source is excluded. Render it with
 `render_markdown_template(name, globals(), notebook_path=...)` and identify the
 rendered output with the same name. Supported placeholders are simple names with
-Python format specifiers, such as `{count:,}` or `{rate:.1f}`; literal braces use
-`{{` and `}}`. Attribute/index traversal and expression evaluation are unsupported.
+Python format specifiers, such as `{count:,}` or `{rate:.1f}`, and may be followed by attribute
+and index lookups: `{person.team.size}`, `{states[0]}`, `{stats[mean]:.1f}` (an index key is
+written without quotes). The first name must be one of the supplied values, attributes
+starting with an underscore are rejected, and a failed lookup names the template. Literal
+braces use `{{` and `}}`. Nothing is called or evaluated: `{x.method()}` and `{1+1}` are
+rejected.
 
 Text that sits early in the report but depends on later calculations (a summary at the
 top) uses a deferred slot: tag a Markdown cell `deferred-markdown:<name>` where the text
