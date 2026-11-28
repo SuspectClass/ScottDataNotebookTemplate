@@ -21,6 +21,18 @@ def relative_path(value: str) -> Path:
     return path
 
 
+def location_path(value: str) -> Path:
+    """A directory setting, relative to the project root, that may leave the project.
+
+    Data, outputs and snapshots can live beside the repository (``../data``), so ``..``
+    is allowed; absolute paths are not, because they would tie the config to one machine.
+    """
+    path = Path(value)
+    if not value or path.is_absolute() or "\\" in value:
+        raise ValueError(f"Expected a relative directory path (it may start with ..): {value!r}")
+    return path
+
+
 @dataclass(frozen=True)
 class Report:
     id: str
@@ -54,7 +66,7 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         seen_ids.add(report.id)
         seen_slugs.add(report.slug)
         relative_path(report.source)
-        relative_path(report.input_root)
+        location_path(report.input_root)
         for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
             if len(group) != len(set(group)):
                 raise ValueError("Duplicate required identifier or artifact")

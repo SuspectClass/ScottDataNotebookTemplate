@@ -1,10 +1,11 @@
 """Adapter that binds the shared snapshot behavior to this project's report registry."""
 from pathlib import Path
+import os
 import tomllib
 
 from .config import load_reports, effective_parameters, relative_path
 from .report_export import export_report
-from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings
+from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -15,6 +16,7 @@ class SnapshotAdapter(SnapshotBase):
         with (self.root / self.config).open("rb") as stream:
             settings = tomllib.load(stream).get("snapshot", {})
         self.comparison_policy, self.cleanup_enabled, self.cleanup_keep = parse_snapshot_settings(settings)
+        self.snapshot_dir = snapshot_directory(settings)
         reports = load_reports(self.root, self.config)
         check_report_ids(r.id for r in reports)
         if report is not None:
@@ -31,14 +33,24 @@ class SnapshotAdapter(SnapshotBase):
                 params = effective_parameters(r, m)
                 self.members[f"{r.id}/{m}"] = (r, params)
 
+    def input_directory(self, report):
+        # Normalized, not resolved: "../data" stays a sibling of the project.
+        return Path(os.path.normpath(self.root / report.input_root))
+
+    @property
+    def base_dir(self):
+        """Input names are recorded relative to the nearest directory containing the
+        project and every input root (the project's parent for ../data)."""
+        return Path(os.path.commonpath([self.root, *(self.input_directory(r) for r in self.reports)]))
+
     @property
     def source_inputs(self):
-        return sorted({self.root / r.input_root / name for r in self.reports for name in r.inputs})
+        return sorted({self.input_directory(r) / name for r in self.reports for name in r.inputs})
 
     def notebook_parameters(self, label, notebook_path, mirror):
         r, params = self.members[label]
         return {**params, "PROJECT_ROOT": str(self.root),
-                "INPUT_ROOT": str((self.root / r.input_root).resolve()),
+                "INPUT_ROOT": str(self.input_directory(r).resolve()),
                 "OUTPUT_ROOT": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id}
 

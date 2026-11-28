@@ -69,3 +69,20 @@ def test_inputs_are_read_in_place_and_a_change_during_execution_fails(root, inpu
     (failed,) = (tmp_path / "out").iterdir()
     assert not (failed / "snapshot" / "inputs").exists()
     assert (failed / "failure.json").is_file()
+
+
+def test_input_root_may_leave_the_project_but_not_be_absolute(root, tmp_path):
+    from notebook_project.config import location_path
+    assert location_path("../data").as_posix() == "../data"
+    for bad in ("", "/data", "a\\b"):
+        with pytest.raises(ValueError):
+            location_path(bad)
+    config = (root / "config/reports.toml").read_text()
+    original = 'input_root = "examples/data"'
+    assert original in config
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/reports.toml").write_text(config.replace(original, 'input_root = "../data"'))
+    assert load_report(tmp_path).input_root == "../data"
+    (tmp_path / "config/reports.toml").write_text(config.replace(original, 'input_root = "/data"'))
+    with pytest.raises(ValueError, match="relative directory"):
+        load_report(tmp_path)

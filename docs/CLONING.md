@@ -30,6 +30,9 @@ The optional package/notebook renaming that an experienced maintainer might choo
 is a separate refactor, not a setup requirement. Cloud publication and remote Git
 configuration are separate actions as well.
 
+Clone into `<name>/code` if you keep data, snapshots and exports beside the repository
+(see the README, "Where data, outputs and snapshots live").
+
 ## Reconstruct a preserved run
 
 A run's `snapshot/source/` contains executable package/notebook/config sources,

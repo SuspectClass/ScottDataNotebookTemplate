@@ -199,7 +199,7 @@ review" section of the README.
 | --- | --- |
 | Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
 | Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
-| Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting) |
+| Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting and `directory`, where captures are kept) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
 | Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |

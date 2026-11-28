@@ -872,3 +872,53 @@ def test_provenance_describes_the_start_of_the_run_and_is_not_rechecked(project,
     assert SnapshotAdapter.sha256(None,run/'project/config/reports.toml')==start_config
     assert 'WARNING: files changed' not in capsys.readouterr().err
     assert adapter.verify(run)['inputs_current']['changed']==['inputs/data.csv']
+
+
+def _relocate(project):
+    """The owner's layout: <top>/code (the repository), <top>/data, <top>/snapshots."""
+    top=project
+    code=top/'code'; code.mkdir()
+    for name in ('config','notebooks','poetry.lock'):
+        shutil.move(str(top/name),str(code/name))
+    shutil.move(str(top/'inputs'),str(top/'data'))
+    (code/'config/reports.toml').write_text(
+        CONFIG.replace('input_root = "inputs"','input_root = "../data"')+'\n[snapshot]\ndirectory = "../snapshots"\n')
+    return top,code
+
+
+def test_inputs_and_snapshots_can_live_outside_the_repository(project):
+    top,code=_relocate(project)
+    adapter=SnapshotAdapter(code)
+    assert adapter.baseline_root==top/'snapshots'
+    adapter.capture(top/'snapshots'/'first',adapter.default_kernel_name)
+    run=top/'snapshots/first'
+    # Input names are relative to the common parent, so they read data/... and hold no machine paths.
+    assert _manifest(run)['inputs']=={'data/data.csv':SnapshotAdapter.sha256(None,top/'data/data.csv')}
+    assert adapter.verify(run)['inputs_current']=={'matches':True,'changed':[],'missing':[]}
+    assert not (code/'.snapshots').exists()
+    runs=[json.loads(line) for line in (top/'executions.jsonl').read_text().splitlines()]
+    assert all(r['parameters']['INPUT_ROOT']==str(top/'data') and r['cwd']==str(code) for r in runs)
+
+
+def test_snapshot_commands_use_the_configured_directory(project,capsys):
+    top,code=_relocate(project)
+    prefix=['--project-root',str(code)]
+    assert main(prefix+['capture'])==0
+    (capture_dir,)=[p for p in (top/'snapshots').iterdir() if p.is_dir() and not p.is_symlink()]
+    assert (top/'snapshots/latest').resolve()==capture_dir.resolve()
+    assert main(prefix+['accept'])==0 and (top/'snapshots/accepted').is_symlink()
+    capsys.readouterr()
+    assert main(prefix+['verify'])==0 and main(prefix+['cleanup'])==0
+    assert not (code/'.snapshots').exists()
+
+
+def test_a_self_contained_project_keeps_the_default_snapshot_directory(project):
+    adapter=SnapshotAdapter(project)
+    assert adapter.baseline_root==project/'.snapshots' and adapter.base_dir==project
+
+
+@pytest.mark.parametrize('value',['/abs/snapshots','',  'a\\b'])
+def test_snapshot_directory_must_be_a_relative_path(project,value):
+    (project/'config/reports.toml').write_text(CONFIG+f'\n[snapshot]\ndirectory = "{value}"\n'.replace('\\','\\\\'))
+    with pytest.raises(ValueError,match='directory'):
+        SnapshotAdapter(project)

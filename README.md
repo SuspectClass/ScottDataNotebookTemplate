@@ -41,6 +41,28 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 `snapshot` is also an installed command, so `poetry run poe snapshot ...` is identical to
 `poetry run poe snapshot ...`; this document uses the `poe` form.
 
+## Where data, outputs and snapshots live
+
+A self-contained clone keeps everything inside the repository, with inputs under
+`examples/data` and captures in `.snapshots/` (gitignored). For real data we recommend
+keeping the repository beside the things it must not contain:
+
+```text
+my-analysis/            <- any name
+  code/                 <- this repository (clone into it)
+  data/                 <- inputs (never in Git)
+  snapshots/            <- baseline captures
+  exports/              <- report outputs
+  plans/                <- working notes
+```
+
+Point the config at them with paths relative to the repository root, which may start with
+`..`: `input_root = "../data"` on each report, and `directory = "../snapshots"` in the
+`[snapshot]` table of `config/reports.toml`. Absolute paths are not accepted, so the config
+works on any machine with the same layout. Input names in a capture's manifest are recorded
+relative to the nearest directory holding both the repository and its input roots
+(`data/...` here).
+
 ## Start a new project
 
 Install Python 3 (3.11 or newer; the default `python3` is used), Poetry **2.x**, Git,
