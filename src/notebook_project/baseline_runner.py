@@ -217,10 +217,6 @@ class BaselineRunner(ABC):
     def project_dir(self, mirror: Path) -> Path:
         """Template patch: directory the notebook executes in (the real project)."""
 
-    def save_config(self, mirror: Path, snapshot: Path) -> None:
-        """Template patch (was preserve_snapshot): after one member's run, save what the
-        snapshot needs to be read back later (its configuration and lockfile)."""
-
     def capture_metadata(self) -> dict:
         return {}
 
@@ -477,7 +473,6 @@ class BaselineRunner(ABC):
                     executed_notebooks.append(notebook_relative.as_posix())
                 shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
-                self.save_config(mirror, snapshot)
                 records[label] = {
                     "executed_notebooks": executed_notebooks,
                     "exports_directory": "exports",

@@ -33,7 +33,9 @@ of its modes. With neither, every report and mode in config/reports.toml runs.
 The manifest records the Git commit the capture started from, whether the tree was
 clean, and the names of any changed files (a warning is printed if it was not). With
 no Git, or --no-git, that is recorded as unavailable; if Git is present but fails,
-the capture stops with Git's message, and --no-git skips it.""",
+the capture stops with Git's message, and --no-git skips it. Files are not
+re-checked afterwards: the manifest describes the state at the start, and does not
+prove that nothing changed while the notebooks ran.""",
     "verify": """\
 Checks the saved config and lockfile, notebook and artifact hashes, expected
 report/mode coverage, parameters, notebook errors and required artifacts. PATH

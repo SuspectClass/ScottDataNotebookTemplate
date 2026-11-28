@@ -200,12 +200,6 @@ class SnapshotBase(BaselineRunner):
         changed = sorted({name for name in (modified + untracked).split("\0") if name})
         return {"commit": head.stdout.strip(), "clean": not changed, "changed_files": changed}
 
-    def input_signature(self):
-        """Size and modification time of each input: a cheap way to notice a change
-        during the run without hashing large files a second time."""
-        stats = {path: path.stat() for path in self.source_inputs}
-        return {str(path.relative_to(self.base_dir)): (stat.st_size, stat.st_mtime_ns) for path, stat in stats.items()}
-
     def git_identity(self):
         return self._started["git"]
 
@@ -237,9 +231,7 @@ class SnapshotBase(BaselineRunner):
         return self.root
 
     def begin_capture(self, snapshot):
-        # Provenance describes the state the run STARTED from. A change during the run
-        # is recorded and reported (capture_metadata), not prevented.
-        self._input_signature = self.input_signature()
+        # Provenance describes the state the run STARTED from (see capture_metadata).
         self._started = {
             "git": self.git_state(),
             "inputs": {str(p.relative_to(self.base_dir)): self.sha256(p) for p in self.source_inputs},
@@ -252,6 +244,14 @@ class SnapshotBase(BaselineRunner):
             listed = ", ".join(git["changed_files"][:10]) + (" ..." if len(git["changed_files"]) > 10 else "")
             print(f"WARNING: capturing from an unclean working tree ({len(git['changed_files'])} changed file(s): "
                   f"{listed}). Results may not be reproducible from commit {git['commit'][:12]} alone.", file=sys.stderr)
+        # Kept once, from the state the run starts with: the report config (compare and
+        # verify rebuild the saved registry from it) and the lockfile (to rebuild the environment).
+        self._saved_files = {}
+        for name in self.saved_file_names(self.root):
+            saved = snapshot / PROJECT_DIR / name
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.root / name, saved)
+            self._saved_files[name] = self.sha256(saved)
         self._jupyter_path = snapshot / JUPYTER_DIR
         spec = self._jupyter_path / "kernels" / self.default_kernel_name
         spec.mkdir(parents=True)
@@ -264,38 +264,17 @@ class SnapshotBase(BaselineRunner):
     def execution_environment(self, mirror):
         return {"JUPYTER_PATH": str(self._jupyter_path)}
 
-    def save_config(self, mirror, snapshot):
-        # Kept once, shared by all members: the report config (compare/verify rebuild the
-        # saved registry from it) and the lockfile (to rebuild the environment).
-        for name in self.saved_file_names(self.root):
-            saved = snapshot / PROJECT_DIR / name
-            if not saved.exists():
-                saved.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(self.root / name, saved)
-
     def saved_file_names(self, root):
         return [self.config, *([LOCKFILE] if (root / LOCKFILE).is_file() else [])]
 
     def capture_metadata(self):
-        started = self._started
-        signature = self.input_signature()
-        changed = sorted(name for name in {*self._input_signature, *signature}
-                         if self._input_signature.get(name) != signature.get(name))
-        try:
-            ended_commit = self.git_state()["commit"]
-        except RuntimeError as error:  # Git worked at the start but not now: say so, do not fail
-            print(f"WARNING: could not re-read Git state at the end of the capture: {error}", file=sys.stderr)
-            ended_commit = started["git"]["commit"]
-        if started["git"]["commit"] != ended_commit:
-            changed.append("(Git revision)")
-        if changed:
-            print(f"WARNING: files changed while the capture ran: {', '.join(changed)}. "
-                  "The manifest records the state at the start.", file=sys.stderr)
+        # The git, inputs and project/ entries describe the state the capture STARTED
+        # from. Nothing re-checks them afterwards, so they do not prove that no file
+        # changed while the notebooks ran.
         return {"snapshot_format": FORMAT_PROJECT_DIR, "config": self.config,
                 "comparison_policy": self.comparison_policy,
                 "selection": {"report": self.selected_report, "mode": self.selected_mode},
-                "saved_files": {name: self.sha256(self.root / name) for name in self.saved_file_names(self.root)},
-                "changed_during_run": changed}
+                "saved_files": self._saved_files}
 
     def saved_adapter(self, saved_root, data):
         """The adapter rebuilt from the configuration a capture was made with."""

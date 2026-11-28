@@ -854,39 +854,21 @@ def test_a_failing_git_stops_the_capture_with_its_message_unless_skipped(project
     assert json.loads((project/'.snapshots/skipped/manifest.json').read_text())['inputs']  # still recorded
 
 
-def test_git_failing_at_the_end_of_the_run_warns_without_failing(project,capsys,monkeypatch):
-    _repo(project)
-    original=SnapshotAdapter.git_state
-    calls=[]
-    def flaky(self):
-        calls.append(1)
-        if len(calls)>1:
-            raise RuntimeError('git status failed: boom')
-        return original(self)
-    monkeypatch.setattr(SnapshotAdapter,'git_state',flaky)
-    capsys.readouterr()
-    _,run=capture(project)
-    err=capsys.readouterr().err
-    assert 'could not re-read Git state' in err and '(Git revision)' not in err
-    assert _manifest(run)['git']['clean'] is True
-
-
-def test_provenance_describes_the_start_and_a_change_during_the_run_is_flagged(project,capsys,monkeypatch):
+def test_provenance_describes_the_start_of_the_run_and_is_not_rechecked(project,capsys,monkeypatch):
     start_hash=SnapshotAdapter.sha256(None,project/'inputs/data.csv')
+    start_config=SnapshotAdapter.sha256(None,project/'config/reports.toml')
     export=SnapshotAdapter.export_report
     def export_and_change(self,executed,mirror):
         export(self,executed,mirror)
         (project/'inputs/data.csv').write_text('id\n9999\n')  # edited while the run is in progress
+        (project/'config/reports.toml').write_text((project/'config/reports.toml').read_text()+'\n# edited\n')
     monkeypatch.setattr(SnapshotAdapter,'export_report',export_and_change)
     capsys.readouterr()
-    adapter,run=capture(project)  # not aborted
+    adapter,run=capture(project)  # not aborted, and nothing claims the files stayed the same
     data=_manifest(run)
-    assert data['inputs']=={'inputs/data.csv':start_hash}
-    assert data['changed_during_run']==['inputs/data.csv']
-    assert 'files changed while the capture ran: inputs/data.csv' in capsys.readouterr().err
+    assert data['inputs']=={'inputs/data.csv':start_hash} and 'changed_during_run' not in data
+    # The saved copy and its recorded hash are the config the capture started with.
+    assert data['saved_files']['config/reports.toml']==start_config
+    assert SnapshotAdapter.sha256(None,run/'project/config/reports.toml')==start_config
+    assert 'WARNING: files changed' not in capsys.readouterr().err
     assert adapter.verify(run)['inputs_current']['changed']==['inputs/data.csv']
-
-
-def test_nothing_changed_during_the_run_records_an_empty_list(project):
-    _,run=capture(project)
-    assert _manifest(run)['changed_during_run']==[]
