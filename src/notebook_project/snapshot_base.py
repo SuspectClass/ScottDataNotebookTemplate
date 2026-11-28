@@ -113,8 +113,12 @@ class SnapshotBase(BaselineRunner):
       ``cleanup_enabled``, ``cleanup_keep`` (see ``parse_snapshot_settings``);
     * a constructor ``(root, config, report=None, mode=None)``, which
       ``saved_adapter`` uses to rebuild the adapter from a capture's saved config;
-    * the abstract members of BaselineRunner that describe its reports, notebooks,
-      exports and execution (``source_inputs``, ``run_modes``, ``make_mirror`` ...).
+    * ``self.reports`` and ``self.members`` (see "Defaults driven by the project's
+      reports"), which give the notebook, mode and required-export members;
+    * ``source_inputs``, ``notebook_parameters`` and ``export_report``, which depend on how
+      the project names its inputs and parameters and produces its report files.
+      ``exports_directory``, ``linked_report_images``, ``ignore_png_copy`` and
+      ``verification_summary`` have defaults you can override.
       ``make_mirror`` only prepares scratch space; notebooks run in the real project.
 
     A capture keeps the kernel spec it ran with (``jupyter/``) and the project's config
@@ -122,6 +126,8 @@ class SnapshotBase(BaselineRunner):
     change how the kernel is launched.
     """
 
+    reports: list
+    members: dict
     skip_git: bool = False  # set by --no-git: record that Git provenance was skipped
 
     selected_report: str | None
@@ -162,6 +168,72 @@ class SnapshotBase(BaselineRunner):
     @property
     def default_kernel_name(self):
         return "snapshot-project"
+
+    # --- Defaults driven by the project's reports -----------------------------------------
+    # A project fills ``self.reports`` (objects with ``id``, ``source``, ``slug`` and
+    # ``required_artifacts``) and ``self.members`` (label -> (report, parameters, ...), one
+    # per report and mode); the members below then follow. Override the small hooks to
+    # change notebook names, a mode's parameters, or a mode's environment variables.
+
+    def notebook_name_for(self, report):
+        """Name of the generated .ipynb for a report (a scratch file, not your working copy)."""
+        return f"{report.id}.ipynb"
+
+    def mode_parameters(self, label):
+        return self.members[label][1]
+
+    def mode_environment(self, label):
+        return {}
+
+    @property
+    def notebook_sources(self):
+        return tuple((self.root / r.source, self.notebook_name_for(r)) for r in self.reports)
+
+    @property
+    def notebook_source(self):
+        return self.notebook_sources[0][0]
+
+    @property
+    def notebook_name(self):
+        return self.notebook_sources[0][1]
+
+    def notebooks_for_mode(self, label):
+        report = self.members[label][0]
+        return ((self.root / report.source, self.notebook_name_for(report)),)
+
+    @property
+    def run_modes(self):
+        modes = {}
+        for label in self.members:
+            modes[label] = {"parameters": self.mode_parameters(label)}
+            if environment := self.mode_environment(label):
+                modes[label]["environment"] = environment
+        return modes
+
+    @property
+    def required_exports(self):
+        return tuple(dict.fromkeys(name for report in self.reports for name in report.required_artifacts))
+
+    def required_exports_for_mode(self, label):
+        return tuple(self.members[label][0].required_artifacts)
+
+    @property
+    def self_test_report(self):
+        label = next(iter(self.members))
+        return Path(label) / EXPORTS_DIR / f"{self.members[label][0].slug}.md"
+
+    def exports_directory(self, mirror):
+        return mirror / EXPORTS_DIR
+
+    def linked_report_images(self, run):
+        """PNGs that belong to the report: by default every PNG in the exports."""
+        return {str(p.relative_to(run)) for p in (run / EXPORTS_DIR).rglob("*.png")}
+
+    def ignore_png_copy(self, relative, linked_images):
+        return False
+
+    def verification_summary(self, parameters):
+        return {"parameters": parameters}
 
     def git_state(self):
         """The Git revision the run starts from, whether the tree is clean, and what differs.
