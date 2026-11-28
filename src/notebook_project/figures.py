@@ -31,7 +31,8 @@ class FigureManager:
         if not dpi > 0:
             raise ValueError(f"dpi must be positive: {dpi!r}")
         self.number_figures = number_figures
-        self.number = 0
+        self.number = 0  # the highest figure number handed out
+        self.numbers: dict[str, int] = {}
         self.alt_text = alt_text
         self.names: set[str] = set()
         self.dpi = dpi
@@ -47,8 +48,8 @@ class FigureManager:
 
     def render(self, fig, name: str) -> None:
         safe_name(name)
-        if name in self.names or not self.alt_text.get(name, "").strip():
-            raise ValueError(f"Duplicate figure or missing alt text: {name}")
+        if not self.alt_text.get(name, "").strip():
+            raise ValueError(f"Missing alt text for figure {name!r}")
         # Adapted from deportation.report_figures / flock.plots FigureManager.
         if self.number_figures:
             title_artist = fig._suptitle or next(
@@ -59,8 +60,11 @@ class FigureManager:
             if self.unnumbered_dir is not None:
                 title_artist.set_text(title)
                 self._save(fig, self.unnumbered_dir / f"{name}.png")
-            self.number += 1
-            title_artist.set_text(f"Figure {self.number}. {title}")
+            # Rendering a name again (rerunning its cell) replaces it and keeps its number.
+            if name not in self.numbers:
+                self.number += 1
+                self.numbers[name] = self.number
+            title_artist.set_text(f"Figure {self.numbers[name]}. {title}")
         self.names.add(name)
         if self.export_dir is not None:
             self._save(fig, self.export_dir / f"{name}.png")
@@ -79,8 +83,6 @@ class FigureManager:
     def save_unnumbered(self, fig, name: str) -> Path:
         """Save a reusable figure asset outside the report flow (requires ``export_dir``)."""
         path = self._unnumbered_path(name, "save_unnumbered")
-        if name in self.names:
-            raise ValueError(f"Duplicate figure name: {name}")
         self._save(fig, path)
         self.names.add(name)
         plt.close(fig)
