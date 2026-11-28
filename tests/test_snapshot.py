@@ -1,5 +1,6 @@
 """Copied-runner integration boundaries and snapshot CLI, without kernels."""
 import json
+import os
 import shutil
 import zipfile
 import inspect
@@ -39,6 +40,9 @@ def project(tmp_path, monkeypatch):
     (tmp_path / 'notebooks/example.py').write_text('# %% tags=["parameters"]\nVALUE = None\n')
     (tmp_path / 'poetry.lock').write_text('fixture lock')
     def execute(source, destination, *, parameters, **kwargs):
+        with (tmp_path / 'executions.jsonl').open('a') as log:  # what the capture ran with
+            log.write(json.dumps({'cwd': kwargs.get('cwd'), 'source': str(source), 'parameters': parameters,
+                                  'jupyter_path': os.environ.get('JUPYTER_PATH')}) + '\n')
         notebook = nbformat.read(source, as_version=4)
         notebook.metadata.papermill = {'parameters': parameters}
         for cell in notebook.cells:
@@ -89,8 +93,8 @@ def test_registry_and_defaults(project):
     assert effective_parameters(report,'earlier')=={'VALUE':41}
     adapter,run=capture(project)
     assert set(adapter.verify(run)['modes'])=={'example/default','example/earlier'}
-    assert not (run/'preserved').exists()  # only config and lockfile are saved; inputs and code are hashes
-    assert sorted(p.relative_to(run/'saved').as_posix() for p in (run/'saved').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
+    assert not (run/'preserved').exists()  # only config and lockfile are kept; inputs and code are hashes
+    assert sorted(p.relative_to(run/'project').as_posix() for p in (run/'project').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
     assert json.loads((run/'manifest.json').read_text())['inputs']=={'inputs/data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
     manifest=json.loads((run/'manifest.json').read_text())
     assert 'notebooks/example.py' in manifest['code_hashes'] and 'poetry.lock' in manifest['code_hashes']
@@ -123,7 +127,7 @@ def test_selection_and_invalid_configuration(project):
 def test_verification_rejects_corruption(project,fault):
     adapter,run=capture(project)
     if fault=='source':
-        (run/'saved/config/reports.toml').write_text('changed')
+        (run/'project/config/reports.toml').write_text('changed')
     elif fault=='artifact':
         (run/'example/default/exports/example.md').write_text('changed')
     elif fault=='missing':
@@ -686,17 +690,30 @@ def test_verify_reports_whether_inputs_are_unchanged_without_failing(project):
     assert adapter.verify(run)['inputs_current']['missing']==['inputs/data.csv']
 
 
-def test_input_changed_during_capture_is_rejected(project,monkeypatch):
-    adapter=SnapshotAdapter(project)
-    original=adapter.make_mirror
-    def mirror_then_change(root):
-        result=original(root)
-        (project/'inputs/data.csv').write_text('id\n999\n')  # changes after the inputs were hashed
-        return result
-    monkeypatch.setattr(adapter,'make_mirror',mirror_then_change)
-    with pytest.raises(RuntimeError,match='Input changed'):
-        adapter.capture(project/'.snapshots'/'x',adapter.default_kernel_name)
-    assert not (project/'.snapshots/x/manifest.json').exists()
+def test_capture_runs_in_the_real_project_and_copies_no_code(project):
+    adapter,run=capture(project)
+    runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
+    assert runs and all(r['cwd']==str(project) and r['parameters']['PROJECT_ROOT']==str(project) for r in runs)
+    # The materialized notebook is scratch, not written into the project.
+    assert not list(project.glob('*.ipynb')) and not (project/'notebooks/example.ipynb').exists()
+    assert not (run/'preserved').exists() and not any(p.name=='example.py' for p in run.rglob('*'))
+    assert adapter.verify(run)['verified']
+
+
+def test_kernel_spec_is_kept_in_the_capture_and_used_for_the_run(project):
+    adapter,run=capture(project)
+    spec=json.loads((run/'jupyter/kernels/snapshot-project/kernel.json').read_text())
+    assert spec['argv'][1:3]==['-m','notebook_project.kernel'] and spec['env']['MPLBACKEND']=='Agg'
+    assert set(spec['env'])=={'MPLBACKEND','PYTHONDONTWRITEBYTECODE'}  # no temp-directory paths
+    runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
+    assert all(r['jupyter_path'].endswith('/jupyter') for r in runs)
+    assert adapter.verify(run)['verified']  # the kernel directory is accepted as capture content
+
+
+def test_config_and_lockfile_are_saved_from_the_project(project):
+    _,run=capture(project)
+    assert (run/'project/config/reports.toml').read_text()==(project/'config/reports.toml').read_text()
+    assert (run/'project/poetry.lock').read_text()=='fixture lock'
 
 
 def test_verify_warns_loudly_when_inputs_differ(project, capsys):
@@ -741,3 +758,20 @@ def test_verify_rejects_manifest_names_that_escape_the_capture(project):
     (run/'manifest.json').write_text(json.dumps(data))
     with pytest.raises(ValueError,match='safe relative path'):
         adapter.verify(run)
+
+
+def test_captures_in_earlier_layouts_still_verify(project):
+    adapter,run=capture(project)
+    data=json.loads((run/'manifest.json').read_text())
+    # copied-runner-2 kept config and lockfile in saved/ (and had no jupyter/ directory).
+    (run/'project').rename(run/'saved'); shutil.rmtree(run/'jupyter')
+    data['snapshot_format']='copied-runner-2'
+    (run/'manifest.json').write_text(json.dumps(data))
+    assert adapter.verify(run)['verified']
+
+
+@pytest.mark.parametrize('name',['project','jupyter'])  # the file names cannot be report ids anyway
+def test_report_ids_cannot_clash_with_the_capture_layout(project,name):
+    (project/'config/reports.toml').write_text(CONFIG.replace('id = "example"',f'id = "{name}"',1))
+    with pytest.raises(ValueError,match='reserved'):
+        SnapshotAdapter(project)
