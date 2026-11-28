@@ -18,6 +18,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 - Keep report ID, parameters, figure descriptions, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
 - Do not add a runtime dependency on sibling repositories or on the template.
+- Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
 
 ## Features from the template
 
@@ -50,10 +51,10 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 - Track Jupytext percent-format `.py` notebook sources; treat `.ipynb` working copies as generated local files. Preserve cell boundaries, meaningful tags, and necessary metadata.
 - Materialize automated runs directly from tracked source. For interactive edits, save and synchronize before switching representations. Never overwrite unsaved owner edits or resolve concurrent changes solely by choosing the newest timestamp.
-- Put each numbered report question's Markdown heading before its analysis cells. Keep its calculations, interpretation, tables, and figures together. Put shared setup/calculations in clearly labeled internal sections.
+- Structure the notebook as literate programming. Use a heading to introduce each report topic (numbered for report questions), and keep its prose, calculations, charts, tables, and display cells together under that heading. Place Data and Methods Guide cells beside the calculations and outputs they explain, even when those cells are assembled into a separate document. Place source descriptions immediately before the cells that load those inputs. Define shared input schemas once in the guide appendix, and refer to those definitions from the relevant sections. Put setup and calculations used by multiple sections in clearly labeled shared cells.
 - Keep report-specific cohort choices, denominators, labels, exclusions, and interpretation visible in the notebook or explicit configuration. Extract reusable transformations and rendering into typed package helpers with documented input/output columns and grain.
 - Validate required columns, types, identifiers, missingness, date coverage, uniqueness, join cardinality, and empty inputs as relevant. Distinguish absent data, zero observations, and unavailable analyses. Preserve leading-zero identifiers and make timezone boundaries deliberate.
-- Preserve user-authored report prose unless the requested task includes wording changes. Do not mechanically replace locality names in conclusions whose supporting evidence is specific to the original study.
+- Do not edit wording the owner has written without their approval. For report prose, do not rephrase it or add hedging, qualifications, or new framing unless asked; when asked to put variables or placeholders into supplied wording, preserve the wording exactly and make only those substitutions. Do not mechanically replace locality names in conclusions whose supporting evidence is specific to the original study.
 
 ## Report and export boundary
 
