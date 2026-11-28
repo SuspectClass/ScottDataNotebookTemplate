@@ -1,2 +1,5 @@
 formats = "ipynb,py:percent"
 cell_metadata_filter = "tags"
+# The kernel's display name differs between machines and JupyterLab rewrites it on every
+# save, which would change the tracked .py. Keep it out of the .py header.
+notebook_metadata_filter = "-kernelspec"

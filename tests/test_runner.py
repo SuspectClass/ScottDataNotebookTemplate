@@ -15,6 +15,7 @@ def test_materialize_preserves_tags_and_refuses_overwrite(root, tmp_path):
     tags = [tag for cell in notebook.cells for tag in cell.metadata.get("tags", [])]
     assert "parameters" in tags and "markdown-template:overview" in tags
     assert all(not c.get("outputs") for c in notebook.cells)
+    assert notebook.metadata.kernelspec.name == "python3"  # named here, since the tracked .py does not carry it
     with pytest.raises(FileExistsError):
         materialize(root / "notebooks/example_report.py", destination)
 
@@ -209,3 +210,11 @@ def test_clean_exports_removes_only_the_report_directories(root, tmp_path):
     assert clean_exports(tmp_path) == []
     with pytest.raises(ValueError, match="Unknown report"):
         clean_exports(tmp_path, report_id="nope")
+
+
+def test_the_tracked_notebook_source_does_not_record_the_kernel(root):
+    """JupyterLab rewrites the kernel's display name on every save; it must stay out of the .py."""
+    import tomllib
+    assert tomllib.loads((root / "jupytext.toml").read_text())["notebook_metadata_filter"] == "-kernelspec"
+    header = (root / "notebooks/example_report.py").read_text().split("# ---\n")[1]
+    assert "kernelspec" not in header.replace("notebook_metadata_filter: -kernelspec", "")

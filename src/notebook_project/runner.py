@@ -29,11 +29,17 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+# The kernel is not stored in the tracked .py (see jupytext.toml), so a fresh notebook names it
+# here and JupyterLab opens it without asking which kernel to use.
+KERNELSPEC = {"name": "python3", "display_name": "Python 3 (project environment)", "language": "python"}
+
+
 def materialize(source: Path, destination: Path) -> None:
     if destination.exists():
         raise FileExistsError(f"Refusing to replace notebook: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     notebook = jupytext.read(source)
+    notebook.metadata.setdefault("kernelspec", dict(KERNELSPEC))
     nbformat.validate(notebook)
     nbformat.write(notebook, destination)
 
