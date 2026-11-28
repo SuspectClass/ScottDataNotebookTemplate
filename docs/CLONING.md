@@ -22,9 +22,8 @@ fails before completion, fix the error and rerun.
 
 Describe the new question and input definitions in README.md and update the marked
 project context in AGENTS.md. Adapt the notebook, analysis helpers, report config,
-and expected results together. Keep an offline synthetic smoke case for CI, and
-replace the validation record with evidence from your project. Private inputs stay
-outside Git. Library origins remain documented for future maintenance.
+and expected results together. Keep an offline synthetic smoke case for CI. Private
+inputs stay outside Git.
 
 The optional package/notebook renaming that an experienced maintainer might choose
 is a separate refactor, not a setup requirement. Cloud publication and remote Git
