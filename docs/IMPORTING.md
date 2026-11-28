@@ -36,7 +36,7 @@ original.
    the same input and compare their outputs. Report the result, including any
    intended differences, in the PR description. Do not commit it.
 6. **Document.** Describe the tool where its reader will look (see the
-   documentation placement rules in `AGENTS.md`): usage in `--help`, a short
+   documentation placement rules in `AGENTS.md`, or `AGENTS.project.md` in the template): usage in `--help`, a short
    README summary, and a comment on each non-obvious change to copied code. Do
    not commit a history of the import, a diff against the source, or source
    hashes.

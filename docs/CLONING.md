@@ -7,7 +7,9 @@ Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The 
 locked dependencies, enables this clone's hooks, and materializes the example.
 It also writes `docs/VENDORED_FEATURES.md`, recording the template commit each
 template feature came from, so a later "update the baselines feature" request has a
-starting point; see [FEATURES.md](FEATURES.md).
+starting point; see [FEATURES.md](FEATURES.md). Setup also turns `README.project.md` and
+`AGENTS.project.md` into the clone's `README.md` and `AGENTS.md`, so the clone starts
+with only the project's instructions, not the template's maintainer rules.
 It requires network access during dependency installation. After setup, use
 `poetry run poe execute` or `poetry run poe notebook`.
 
@@ -20,8 +22,9 @@ fails before completion, fix the error and rerun.
 
 ## When replacing the example
 
-Describe the new question and input definitions in README.md and update the marked
-project context in AGENTS.md. Adapt the notebook, analysis helpers, report config,
+Describe the new question and input definitions in the overview of README.md and the
+project context of AGENTS.md (setup made them from `README.project.md` and
+`AGENTS.project.md`, so they hold only project rules). Adapt the notebook, analysis helpers, report config,
 and expected results together. Keep an offline synthetic smoke case for CI. Private
 inputs stay outside Git.
 

@@ -42,6 +42,25 @@ def write_vendored_features(root):
     )
 
 
+def adopt_project_files(root, name):
+    """A clone's README.md and AGENTS.md come from the template's *.project.md files.
+
+    The template's own README.md and AGENTS.md describe maintaining the template and are
+    replaced. A rerun after an interrupted setup finds the .project.md files already moved
+    and leaves the adopted files alone.
+    """
+    readme = root / 'README.project.md'
+    if readme.is_file():
+        text = readme.read_text()
+        (root / 'README.md').write_text('# ' + name + '\n' + text.split('\n', 1)[1])
+        readme.unlink()
+    agents = root / 'AGENTS.project.md'
+    if agents.is_file():
+        text = agents.read_text()
+        (root / 'AGENTS.md').write_text(re.sub(r'(?m)^Project: .*$', f'Project: {name}.', text, count=1))
+        agents.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--name', help='Project name; prompted when omitted')
@@ -71,15 +90,7 @@ def main():
     # Keep the generic helper package, CLI, example notebook, and report ID stable.
     # These are reusable infrastructure, not a list of names users must replace.
     pyproject.write_text(updated)
-    readme = root / 'README.md'
-    text = readme.read_text()
-    readme.write_text('# ' + name.replace('\n', ' ') + '\n' + text.split('\n', 1)[1])
-    agents = root / 'AGENTS.md'
-    text = agents.read_text()
-    marker = '<!-- PROJECT CONTEXT: update this section when adapting the repository. -->'
-    if marker in text:
-        text = re.sub(r'(?m)^Project: .*\n', '', text)
-        agents.write_text(text.replace(marker, marker + f'\nProject: {name.replace(chr(10), " ")}.', 1))
+    adopt_project_files(root, name.replace('\n', ' '))
     if not args.no_install:
         commands = [
             ['poetry', 'config', 'virtualenvs.in-project', 'true', '--local'],
