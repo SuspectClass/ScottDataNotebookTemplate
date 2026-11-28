@@ -41,8 +41,9 @@ smoke = { cmd = "notebook-project smoke", help = "Run the synthetic report end t
 check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
 check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
 hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
-execute = { cmd = "notebook-project execute", help = "Run the example report (options: --input-root, --output-root, --parameters)" }
+execute = { cmd = "notebook-project execute", help = "Run the example report into exports/<report>/ (options: --input-root, --output-root, --parameters)" }
 export = { cmd = "notebook-project export", help = "Export an executed notebook (--notebook, --destination)" }
+clean-exports = { cmd = "notebook-project clean-exports", help = "Delete the report output directories (all, or one with --report)" }
 materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copy from the tracked source" }
 sync = { cmd = "jupytext --sync notebooks/example_report.py", help = "Sync the notebook's .py source and .ipynb working copy (Jupytext)" }
 notebook = { cmd = "jupyter lab notebooks/example_report.ipynb", help = "Open the example notebook in JupyterLab" }

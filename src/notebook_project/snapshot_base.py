@@ -11,12 +11,12 @@ from pathlib import Path
 import json
 import os
 import shutil
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
 from .baseline_runner import BaselineRunner, _normalized_member
+from .git_provenance import git_state as read_git_state, warn_if_unclean
 
 
 # --- Names inside a capture ---------------------------------------------------------
@@ -284,41 +284,7 @@ class SnapshotBase(BaselineRunner):
         return {"parameters": parameters}
 
     def git_state(self):
-        """The Git revision the run starts from, whether the tree is clean, and what differs.
-
-        "Clean" means nothing differs from HEAD: no modified, staged or untracked
-        (non-ignored) files. Only names are recorded, never file contents or hashes.
-
-        Git being unavailable is a state we can describe, so it is recorded with a
-        reason and the run continues: --no-git, git not installed, no repository, or a
-        repository with no commits yet. A repository whose Git commands fail is a
-        broken environment, and raises with Git's own message (use --no-git to skip).
-        """
-        def unavailable(reason):
-            return {"commit": None, "clean": None, "changed_files": [], "note": reason}
-
-        def git(*args, ok=(0,)):
-            result = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
-            if result.returncode not in ok:
-                raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()} "
-                                   "(use --no-git to skip Git provenance)")
-            return result
-
-        if self.skip_git:
-            return unavailable("skipped (--no-git)")
-        if not any((directory / ".git").exists() for directory in (self.root, *self.root.parents)):
-            return unavailable("not a Git repository")
-        try:
-            head = git("rev-parse", "--verify", "--quiet", "HEAD", ok=(0, 1))  # 1: no such commit
-        except FileNotFoundError:
-            return unavailable("git is not installed")
-        if head.returncode:
-            return unavailable("the repository has no commits yet")
-        # -z: NUL-separated names, safe for spaces and newlines in file names.
-        modified = git("diff", "--name-only", "--no-renames", "-z", "HEAD").stdout  # staged or not
-        untracked = git("ls-files", "--others", "--exclude-standard", "-z").stdout  # not ignored
-        changed = sorted({name for name in (modified + untracked).split("\0") if name})
-        return {"commit": head.stdout.strip(), "clean": not changed, "changed_files": changed}
+        return read_git_state(self.root, skip=self.skip_git)
 
     def git_identity(self):
         return self._started["git"]
@@ -366,14 +332,7 @@ class SnapshotBase(BaselineRunner):
             "git": self.git_state(),
             "inputs": {str(p.relative_to(self.base_dir)): self.sha256(p) for p in self.source_inputs},
         }
-        git = self._started["git"]
-        if git["clean"] is None:
-            print(f"WARNING: no Git revision recorded ({git['note']}); this capture cannot be tied to a revision.",
-                  file=sys.stderr)
-        elif not git["clean"]:
-            listed = ", ".join(git["changed_files"][:10]) + (" ..." if len(git["changed_files"]) > 10 else "")
-            print(f"WARNING: capturing from an unclean working tree ({len(git['changed_files'])} changed file(s): "
-                  f"{listed}). Results may not be reproducible from commit {git['commit'][:12]} alone.", file=sys.stderr)
+        warn_if_unclean(self._started["git"], "capture")
         # Kept once, from the state the run starts with: the report config (compare and
         # verify rebuild the saved registry from it) and the lockfile (to rebuild the environment).
         self._saved_files = {}

@@ -35,18 +35,16 @@ Clone into `<name>/code` if you keep data, snapshots and exports beside the repo
 
 ## Reconstruct a preserved run
 
-A run's `snapshot/source/` contains executable package/notebook/config sources,
-README, AGENTS, `pyproject.toml`, and `poetry.lock`. The manifest records the names and
-hashes of the inputs; retrieve the original files. Reconstruct to a new directory; never run in or overwrite
-the capture itself. Install Python/tool versions from its manifest, install the
-lockfile into a fresh Poetry environment, and invoke `execute` using the preserved
-input root and effective parameters from the manifest. Point output elsewhere.
-The source snapshot is sufficient for report execution but intentionally omits Git
-history, private environment variables, and development tests/docs beyond the core
-README/AGENTS. Preserve the full Git revision too for development checks and history.
+A run's `manifest.json` records the Git commit it started from (and whether the tree was
+clean), the names and hashes of the inputs, the effective parameters, and the tool
+versions. Check out that commit, retrieve the original input files, install the Python
+and tool versions from the manifest and the lockfile into a fresh Poetry environment, and
+invoke `execute` with the manifest's input root and parameters. Write the output elsewhere
+(`--output-root`) so the original directory is not overwritten. A run from an unclean tree
+cannot necessarily be reproduced from its commit alone; the manifest lists the changed files.
 
-Compare analytical artifacts and provenance separately. Input/source/lock hashes
-must match the preserved manifest; a different interpreter install path or new run
+Compare analytical artifacts and provenance separately. Input and lock hashes
+must match the manifest; a different interpreter install path or new run
 ID is expected. Exact PNG equality can be affected by fonts/platform/library changes;
 do not weaken equality just to obtain a pass. Recreate the original environment or
 record and review the difference. A copied snapshot alone does not recreate an OS.
@@ -60,7 +58,7 @@ publication happens automatically.
 
 Snapshot-manager captures keep only the report config and `poetry.lock` (under
 `project/`, with the kernel spec in `jupyter/`) and record the Git state and the input hashes, rather than the single-report
-runner's full `snapshot/source/` copy above. Get the code from the recorded Git
+runner's manifest above. Get the code from the recorded Git
 revision, and the inputs by their recorded names and hashes; `snapshot verify`
 reports whether the input files on disk still match. Report defaults and modes belong
 only in `config/reports.toml`; new reports do

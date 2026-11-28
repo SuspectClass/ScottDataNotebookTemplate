@@ -9,7 +9,7 @@ records and does not model vote choice.
 - **Notebook:** [example report](notebooks/example_report.py), tracked as Jupytext Python source.
 - **Inputs and definitions:** [synthetic snapshot documentation](examples/data/README.md).
 - **Report configuration:** [reports.toml](config/reports.toml), including parameters and expected artifacts.
-- **Outputs:** Markdown, DOCX, charts, and tables in each isolated run's `report/` directory.
+- **Outputs:** Markdown, DOCX, charts, and tables in `exports/<report>/` (see `output_root` in the report configuration).
 <!-- END PROJECT OVERVIEW -->
 
 The instructions below describe how to run and maintain this project. This
@@ -146,21 +146,33 @@ analysis assumptions.
 
 ```bash
 poetry run poe execute
-poetry run poe execute --input-root examples/data --output-root exports/example
+poetry run poe execute --input-root examples/data --output-root exports
 poetry run poe execute --parameters '{"FOCUS_ELECTION":"2024-11-05"}'
+poetry run poe clean-exports          # delete the report output directories
 ```
 
-Each execution creates a new uniquely named directory beneath `.runs/` (or the
-chosen output root), containing:
+A run writes to `<output_root>/<report id>/` (default `exports/synthetic-voting/`), overwriting
+that report's earlier files in place. The directory holds the report and Data and Methods
+Guide Markdown/DOCX, semantic PNGs and TSV tables, plus `manifest.json`: the effective
+parameters, the Git state the run started from, input hashes, package and tool versions,
+and a hash of every file written. Inputs are read in place and nothing is copied. The
+generated and executed notebooks, kernel spec and exporter scratch live in a temporary
+directory that is deleted afterwards.
 
-- `materialized.ipynb`, then `executed.ipynb` with current outputs;
-- `report/` with report and Data and Methods Guide Markdown/DOCX, semantic PNGs, and TSV tables;
-- `manifest.json` with completion status, effective parameters, source/input hashes,
-  package/tool versions, and artifact hashes;
-- `snapshot/source/` preserving exact source bytes. Inputs are read in place;
-  the manifest records their hashes, and a run fails if one changes during execution.
+The manifest's `status` says how far to trust the directory:
 
-Fresh kernels use the Poetry interpreter through a run-local kernel specification.
+- `complete`: it holds exactly the files that run wrote;
+- `mixed`: it also holds something else, such as a file you added, or a figure written
+  by a notebook cell using `FigureManager(export_dir=...)`. Run `clean-exports` and execute
+  again to get a `complete` directory;
+- `failed`: the last run failed. The files are from the run before it, and
+  `failed-run/executed.ipynb` keeps the executed notebook for diagnosis.
+
+A run prints a warning when the working tree differs from HEAD (listing the changed
+files) or has no Git revision; `--no-git` skips Git provenance for a broken Git. The
+manifest describes the state the run started from and does not re-check it afterwards.
+
+Fresh kernels use the Poetry interpreter through a temporary kernel specification.
 No global kernel installation is required. Automated kernels force the headless
 Agg plotting backend and reject external socket connections/DNS while allowing
 Jupyter's loopback sockets. This is an accidental-network-use guard, not a sandbox
@@ -173,8 +185,7 @@ poetry run poe export --notebook notebooks/example_report.ipynb --destination ex
 ```
 
 The destination must be new or empty, preventing stale artifacts from satisfying a
-new run. Export occurs after execution and saving; a final notebook cell is not
-the authoritative exporter. Do not export a partially executed notebook.
+new export. Do not export a partially executed notebook.
 
 All relative CLI paths resolve from the invocation directory, which is the explicit
 project root by default. From elsewhere, use the CLI's global root option:

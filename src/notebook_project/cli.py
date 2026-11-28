@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from .config import load_report
 from .report_export import export_report
-from .runner import execute, materialize
+from .runner import clean_exports, execute, materialize
 
 
 def hygiene(root: Path) -> None:
@@ -18,23 +19,32 @@ def hygiene(root: Path) -> None:
 
 
 def smoke(root: Path) -> Path:
-    run = execute(root)
+    # Outputs go to a throwaway directory so a check does not touch your real exports.
+    with tempfile.TemporaryDirectory(prefix="notebook-smoke-") as scratch:
+        return _smoke(root, execute(root, output_root=Path(scratch)))
+
+
+def _smoke(root: Path, run: Path) -> Path:
     import csv
-    with (run / "report" / "tables" / "election_summary.tsv").open() as stream:
+    manifest = json.loads((run / "manifest.json").read_text())
+    if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
+            str(path.relative_to(run)) for path in run.rglob("*") if path.is_file() and path.name != "manifest.json"):
+        raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
+    with (run / "tables" / "election_summary.tsv").open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     if [(row["Participants"], row["Roster members"]) for row in rows] != [("45", "60"), ("40", "60")]:
         raise AssertionError("Synthetic totals differ from independent fixture expectations")
-    markdown = (run / "report" / "synthetic-voting.md").read_text()
+    markdown = (run / "synthetic-voting.md").read_text()
     if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown:
         raise AssertionError("Internal output or unresolved template leaked into report")
-    guide = (run / "report" / "synthetic-voting-data-and-methods.md").read_text()
+    guide = (run / "synthetic-voting-data-and-methods.md").read_text()
     if "## Input tables and validation" in markdown or "## Precinct calculations and Table 2" in markdown:
         raise AssertionError("Guide details leaked into main report")
     generated = ("Table `election_summary`:", "Artifact: `tables/precinct_summary.tsv`.", "* **`Participation (%)`**", "Unit: percent (0-100), one decimal.")
     if any(text not in guide for text in generated) or "The roster has 60 rows" not in guide or "numerators sum to 40" not in guide or "{roster_size" in guide:
         raise AssertionError("Guide calculations missing or unresolved")
-    if (run / "snapshot" / "inputs").exists():
-        raise AssertionError("Inputs must be read in place, not copied into the run")
+    if (run / "snapshot").exists():
+        raise AssertionError("Inputs and source are not copied into the run")
     return run
 
 
@@ -43,7 +53,8 @@ def main() -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
     summaries = {
-        "execute": "Run the example report in a fresh kernel and write its outputs",
+        "execute": "Run the example report in a fresh kernel and write its outputs to <output_root>/<report>/",
+        "clean-exports": "Delete the output directories of the configured reports (all, or one with --report)",
         "materialize": "Create the local .ipynb working copy from the tracked source (never overwrites)",
         "export": "Build the report files from an executed notebook",
         "smoke": "Run the synthetic report end to end and check its outputs",
@@ -51,12 +62,16 @@ def main() -> int:
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
-        if command in {"execute", "materialize", "export"}:
+        if command in {"execute", "materialize", "export", "clean-exports"}:
             sub.add_argument("--config", default="config/reports.toml")
+        if command in {"execute", "materialize", "export"}:
             sub.add_argument("--report", default="synthetic-voting")
+        if command == "clean-exports":
+            sub.add_argument("--report", help="Only this report (default: every configured report)")
         if command == "execute":
             sub.add_argument("--input-root", type=Path)
-            sub.add_argument("--output-root", type=Path)
+            sub.add_argument("--output-root", type=Path, help="Where report directories go (default: the report's output_root, exports)")
+            sub.add_argument("--no-git", action="store_true", help="Do not record Git provenance (for a broken Git)")
             sub.add_argument("--parameters", default="{}", help="JSON object of declared non-secret report parameters")
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
@@ -80,7 +95,11 @@ def main() -> int:
             export_report(root / args.notebook, root / args.destination, report)
         elif args.command == "execute":
             print(execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
-                          output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout))
+                          output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
+                          skip_git=args.no_git))
+        elif args.command == "clean-exports":
+            removed = clean_exports(root, config=args.config, report_id=args.report)
+            print("\n".join(f"Removed {path}" for path in removed) or "Nothing to remove.")
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2

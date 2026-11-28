@@ -92,19 +92,20 @@ needed, including for snapshots.
 
 ## 2. Notebook runner
 
-Materializes a tracked Jupytext source, executes it with Papermill in a run-local
-kernel, exports reports from the executed notebook, and
-writes a manifest of parameters, hashes and tool versions.
+Materializes a tracked Jupytext source, executes it with Papermill in a temporary
+kernel spec, exports the reports from the executed notebook into
+`<output_root>/<report id>/`, and writes a manifest there (parameters, Git state, input
+hashes, tool versions, and a `complete`/`mixed`/`failed` status).
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
+| Copy as is | `pkg/runner.py`, `pkg/cli.py`, `pkg/run_manifest.py`, `pkg/git_provenance.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
-Commands: `poetry run poe execute | materialize | export | smoke | hygiene`
+Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene`
 (the `notebook-project` script).
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
@@ -144,7 +145,7 @@ payloads through the display contract, and closes figures.
 | --- | --- |
 | Copy as is | `pkg/figures.py` |
 | Tests | `tests/test_figures.py` |
-| Depends on | 1, 4 |
+| Depends on | 1, 4, `pkg/run_manifest.py` (marks an output directory `mixed` when a figure is written outside a full run) |
 | Python packages | `matplotlib` |
 
 ## 6. Markdown templates and data guide
@@ -205,7 +206,7 @@ review" section of the README.
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
 | Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
 | Agent rules | "Baselines and validation" section of `AGENTS.md` |
-| Depends on | 1 Registry, 2 Runner (`pkg/runner.py` supplies `source_files` and `write_json`), 3 Kernel, 7 Exporter (and through it 4 and 6) |
+| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), `pkg/git_provenance.py` (shared with the runner) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
 
 Notes for adopters:
@@ -366,20 +367,22 @@ report_templates.py  (no package imports)
 baseline_runner.py   (no package imports)
 data_methods_export.py (no package imports)
 table_metadata.py    (no package imports)
+git_provenance.py    (no package imports)
+run_manifest.py      (no package imports)
 report_display.py  -> config
-figures.py         -> config, report_display
+figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, report_display, report_templates
-runner.py          -> config, report_export
+runner.py          -> config, git_provenance, report_export, run_manifest
 cli.py             -> config, report_export, runner
-snapshot_base.py    -> baseline_runner
-snapshot_adapter.py-> config, report_export, runner, snapshot_base
+snapshot_base.py    -> baseline_runner, git_provenance
+snapshot_adapter.py-> config, report_export, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```
 
 `kernel.py` is not imported; the runner and the snapshot adapter launch it as the
 kernel module. A feature needs every module in its row of the graph, so adopting
 snapshots alone means also bringing `config.py`, `report_export.py` (and so
-`data_methods_export.py`, `report_display.py` and `report_templates.py`), `runner.py` and `kernel.py`.
+`data_methods_export.py`, `report_display.py` and `report_templates.py`), `git_provenance.py` and `kernel.py`.
 
 ## Keeping this file accurate
 
