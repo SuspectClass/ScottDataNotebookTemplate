@@ -1,8 +1,43 @@
-"""Strict tagged Markdown templates; values are formatted, never evaluated."""
+"""Tagged Markdown templates; values are formatted, never evaluated.
+
+A placeholder is a name from the supplied values, optionally followed by attribute and
+index lookups, and a format specification: ``{count:,}``, ``{person.name}``,
+``{states[0]}``, ``{stats[mean]:.1f}`` (Python's ``str.format`` field syntax; an index
+key is written without quotes). Every root name must be in the supplied values, and
+attributes starting with an underscore are rejected. Nothing is called or evaluated.
+"""
 from pathlib import Path
+import re
 from string import Formatter
 from typing import Mapping
 import nbformat
+
+_ROOT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_LOOKUPS = re.compile(r"(\.[A-Za-z][A-Za-z0-9_]*|\[[^\]]*\])*")  # .attribute (no leading underscore) or [index]
+
+
+def _check_placeholders(template: str, values: Mapping[str, object], label: str) -> None:
+    try:
+        fields = list(Formatter().parse(template))
+    except ValueError as error:  # unbalanced braces and similar
+        raise ValueError(f"{label}: malformed placeholder ({error})") from error
+    for _, field, spec, _ in fields:
+        if field is None:
+            continue
+        root = _ROOT.match(field)
+        if root is None or root.group() not in values or not _LOOKUPS.fullmatch(field[root.end():]):
+            raise ValueError(f"{label}: missing or unsupported placeholder {field!r}")
+        if spec:  # replacement fields can nest inside a format specification
+            _check_placeholders(spec, values, label)
+
+
+def render(template: str, values: Mapping[str, object], label: str) -> str:
+    """Format ``template`` with ``values``, checking every placeholder first."""
+    _check_placeholders(template, values, label)
+    try:
+        return Formatter().vformat(template, (), values)
+    except (KeyError, AttributeError, IndexError, TypeError, ValueError) as error:
+        raise ValueError(f"{label}: could not render ({type(error).__name__}: {error})") from error
 
 
 def templates_from_notebook(notebook) -> dict[str, str]:
@@ -21,11 +56,7 @@ def render_markdown_template(name: str, values: Mapping[str, object], *, noteboo
     templates = templates_from_notebook(nbformat.read(notebook_path, as_version=4))
     if name not in templates:
         raise ValueError(f"Missing Markdown template: {name}")
-    template = templates[name]
-    for _, field, _, _ in Formatter().parse(template):
-        if field is not None and (not field.isidentifier() or field not in values):
-            raise ValueError(f"Template {name}: missing or unsupported placeholder {field!r}")
-    return template.format_map(values)
+    return render(templates[name], values, f"Template {name}")
 
 
 def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], *,
@@ -49,10 +80,7 @@ def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], 
         if order in orders:
             raise ValueError("Duplicate guide section order")
         orders.add(order)
-        for _, field, _, _ in Formatter().parse(cell.source):
-            if field is not None and (not field.isidentifier() or field not in values):
-                raise ValueError(f"Guide {tags[0]}: missing or unsupported placeholder {field!r}")
-        sections.append((order, tags[0].split(":", 1)[1], cell.source.format_map(values)))
+        sections.append((order, tags[0].split(":", 1)[1], render(cell.source, values, f"Guide {tags[0]}")))
     if not sections:
         raise ValueError(f"No guide sections tagged {tag_prefix!r}")
     return [(name, text) for _, name, text in sorted(sections)]
