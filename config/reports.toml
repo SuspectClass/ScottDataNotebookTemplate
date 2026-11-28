@@ -30,6 +30,12 @@ tsv = "ordered"
 # Where captures are kept, relative to the project root (it may leave the repository,
 # for example "../snapshots"). Default: ".snapshots".
 # directory = "../snapshots"
+# Seconds allowed per notebook cell during a capture. Raise it only for a notebook with
+# genuinely slow cells.
+# timeout = 120
+# Columns that legitimately differ between runs, left out of the comparison:
+# [snapshot.ignore_tsv_columns]
+# "source_manifest.tsv" = ["bytes", "sha256"]
 
 # Automatic cleanup: after each successful capture or repeat, keep the newest
 # keep_newest captures plus accepted, latest and anything named on the command line.

@@ -3,9 +3,9 @@ from pathlib import Path
 import os
 import tomllib
 
-from .config import load_reports, effective_parameters, relative_path
+from .config import expand_inputs, load_reports, effective_parameters, relative_path
 from .report_export import export_report
-from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory
+from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory, snapshot_timeout
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -17,6 +17,7 @@ class SnapshotAdapter(SnapshotBase):
             settings = tomllib.load(stream).get("snapshot", {})
         self.comparison_policy, self.cleanup_enabled, self.cleanup_keep = parse_snapshot_settings(settings)
         self.snapshot_dir = snapshot_directory(settings)
+        self.timeout = snapshot_timeout(settings)
         reports = load_reports(self.root, self.config)
         check_report_ids(r.id for r in reports)
         if report is not None:
@@ -45,7 +46,7 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def source_inputs(self):
-        return sorted({self.input_directory(r) / name for r in self.reports for name in r.inputs})
+        return sorted({path for r in self.reports for path in expand_inputs(self.input_directory(r), r.inputs)})
 
     def notebook_parameters(self, label, notebook_path, mirror):
         r, params = self.members[label]

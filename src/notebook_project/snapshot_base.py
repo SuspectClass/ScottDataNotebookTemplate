@@ -61,6 +61,7 @@ KERNEL_ENVIRONMENT = {
 }
 
 POLICY_ERROR = "Snapshot policy requires png=pixels|bytes and tsv=ordered|unordered|bytes"
+IGNORE_ERROR = "[snapshot.ignore_tsv_columns] maps a file name to a non-empty list of column names"
 CLEANUP_ERROR = "[snapshot.cleanup] accepts enabled = true|false and keep_newest = <non-negative integer>"
 
 
@@ -92,16 +93,42 @@ def snapshot_directory(table):
     return value
 
 
+DEFAULT_TIMEOUT = 120  # seconds per notebook cell; [snapshot] timeout overrides
+START_TIMEOUT = 60     # seconds to wait for the kernel to start
+
+
+def snapshot_timeout(table):
+    value = table.get("timeout", DEFAULT_TIMEOUT)
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"[snapshot] timeout must be a positive number of seconds: {value!r}")
+    return value
+
+
+def ignored_tsv_columns_setting(table):
+    """``[snapshot.ignore_tsv_columns]``: file name -> columns left out of the comparison."""
+    value = table.get("ignore_tsv_columns", {})
+    if (not isinstance(value, dict) or not all(
+            isinstance(columns, list) and columns and all(isinstance(c, str) and c for c in columns)
+            for columns in value.values())):
+        raise ValueError(IGNORE_ERROR)
+    return {name: sorted(set(columns)) for name, columns in value.items()}
+
+
 def parse_snapshot_settings(table):
     """Split a project's [snapshot] table into (comparison policy, cleanup enabled, keep_newest).
 
     Retention is housekeeping, not comparison policy: it is not recorded in captures
-    and must not make two captures' policies differ. The ``directory`` setting is read
-    separately (``snapshot_directory``) and ignored here.
+    and must not make two captures' policies differ. ``directory`` and ``timeout`` are
+    read separately (``snapshot_directory``, ``snapshot_timeout``) and ignored here.
+    ``ignore_tsv_columns`` changes what is compared, so it is part of the recorded policy.
     """
     table = dict(table)
     snapshot_directory(table)
+    snapshot_timeout(table)
     table.pop("directory", None)
+    table.pop("timeout", None)
+    ignored = ignored_tsv_columns_setting(table)
+    table.pop("ignore_tsv_columns", None)
     retention = table.pop("cleanup", {})
     keep = retention.get("keep_newest", 5)
     if (set(retention) - {"enabled", "keep_newest"} or not isinstance(retention.get("enabled", False), bool)
@@ -111,6 +138,8 @@ def parse_snapshot_settings(table):
     if (set(policy) != {"png", "tsv"} or policy["png"] not in {"pixels", "bytes"}
             or policy["tsv"] not in {"ordered", "unordered", "bytes"}):
         raise ValueError(POLICY_ERROR)
+    if ignored:
+        policy["ignore_tsv_columns"] = ignored
     return policy, retention.get("enabled", False), keep
 
 
@@ -145,6 +174,7 @@ class SnapshotBase(BaselineRunner):
     reports: list
     members: dict
     snapshot_dir: str = DEFAULT_SNAPSHOT_DIR  # [snapshot] directory
+    timeout: int = DEFAULT_TIMEOUT            # [snapshot] timeout
     skip_git: bool = False  # set by --no-git: record that Git provenance was skipped
 
     selected_report: str | None
@@ -317,6 +347,16 @@ class SnapshotBase(BaselineRunner):
         root.mkdir(parents=True, exist_ok=True)
         return root
 
+    def execution_options(self, mirror):
+        # A progress bar helps when you are watching and is noise in a log or CI, so show
+        # it only when stderr is a terminal.
+        return {"execution_timeout": self.timeout, "start_timeout": START_TIMEOUT,
+                "progress_bar": sys.stderr.isatty()}
+
+    def ignored_tsv_columns(self, path):
+        """Columns left out when comparing this TSV ([snapshot.ignore_tsv_columns])."""
+        return set(self.comparison_policy.get("ignore_tsv_columns", {}).get(path.name, ()))
+
     def project_dir(self, mirror):
         return self.root
 
@@ -459,7 +499,12 @@ class SnapshotBase(BaselineRunner):
                 rows = list(csv.reader(stream, delimiter="\t"))
             if not rows or len(rows[0]) != len(set(rows[0])) or any(len(r) != len(rows[0]) for r in rows):
                 raise ValueError("Malformed TSV")
-            return (rows[0], sorted(rows[1:])) if self.comparison_policy["tsv"] == "unordered" else rows
+            header, body = rows[0], rows[1:]
+            skip = self.ignored_tsv_columns(path)
+            if skip:  # columns that legitimately differ between runs (see ignored_tsv_columns)
+                keep = [index for index, name in enumerate(header) if name not in skip]
+                header, body = [header[i] for i in keep], [[row[i] for i in keep] for row in body]
+            return (header, sorted(body)) if self.comparison_policy["tsv"] == "unordered" else [header, *body]
         return super()._artifact_value(path)
 
     def compare(self, baseline, candidate):

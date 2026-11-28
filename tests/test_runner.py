@@ -86,3 +86,16 @@ def test_input_root_may_leave_the_project_but_not_be_absolute(root, tmp_path):
     (tmp_path / "config/reports.toml").write_text(config.replace(original, 'input_root = "/data"'))
     with pytest.raises(ValueError, match="relative directory"):
         load_report(tmp_path)
+
+
+def test_expand_inputs_handles_names_patterns_and_missing_files(tmp_path):
+    from notebook_project.config import expand_inputs
+    (tmp_path / "a").mkdir()
+    (tmp_path / "top.csv").write_text("1")
+    (tmp_path / "a/one.csv").write_text("1")
+    (tmp_path / "a/two.csv").write_text("2")
+    (tmp_path / "a/skip.txt").write_text("3")
+    assert [p.name for p in expand_inputs(tmp_path, ["top.csv", "a/*.csv", "**/*.csv"])] == ["one.csv", "two.csv", "top.csv"]
+    for missing in ("nope.csv", "a/*.json", "a"):  # a directory is not an input
+        with pytest.raises(FileNotFoundError, match="Required input is missing"):
+            expand_inputs(tmp_path, [missing])
