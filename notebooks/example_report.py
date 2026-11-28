@@ -3,15 +3,12 @@
 #   jupytext:
 #     cell_metadata_filter: tags
 #     formats: ipynb,py:percent
+#     notebook_metadata_filter: -kernelspec
 #     text_representation:
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
-#   kernelspec:
-#     display_name: Python 3 (project environment)
-#     language: python
-#     name: python3
 # ---
 
 # %% [markdown]
@@ -44,6 +41,7 @@ OUTPUT_ROOT = "exports/synthetic-voting"
 TEMPLATE_NOTEBOOK_PATH = "notebooks/example_report.ipynb"
 REPORT_CONFIG = "config/reports.toml"
 REPORT_ID = "synthetic-voting"
+AUTOMATED_RUN = False  # True when executed by `poe execute` or a snapshot, False in an interactive session
 ELECTIONS = None
 FOCUS_ELECTION = None
 
@@ -53,6 +51,7 @@ import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, effective_parameters
 from notebook_project.figures import FigureManager, configure_style
+from notebook_project.interactive_report import InteractiveReport
 from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
 from notebook_project.table_metadata import Column, Table
 from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
@@ -67,6 +66,11 @@ input_root = project_root / (INPUT_ROOT or report.input_root)
 configure_style()
 figman = FigureManager(report.figures)
 report_display = ReportDisplay()
+
+# %% tags=["report_internal"]
+# In an interactive session, record what each cell displays so the last cell can export the
+# report. Automated runs (poe execute, snapshots) export on their own and skip this.
+session = None if AUTOMATED_RUN else InteractiveReport(notebook_path)
 
 # %% [markdown] tags=["report_internal"]
 # ### Validate the snapshot
@@ -256,12 +260,21 @@ deferred_markdown(render_markdown_template("summary", globals(), notebook_path=n
 # guide provides the table/field details. TSVs use the report's display labels and
 # rounded rates, rather than full-precision calculation frames. Rates use percent
 # units (0–100); differences use percentage points. No random draws or current-date
-# defaults are used. The run manifest records effective parameters, tool versions,
-# source/input/lockfile hashes and artifact inventory. Its snapshot preserves source
-# and inputs. See the project README for locked-environment execution instructions.
+# defaults are used. The run manifest records the effective parameters, the Git state
+# the run started from, input and lockfile hashes, tool versions and the files written.
+# Inputs are read in place. See the project README for locked-environment execution
+# instructions.
 # Reproducibility does not establish the correctness of assumptions or interpretation.
 
 # %%
-# Render after all calculations; export both documents from the saved executed notebook.
+# Render after all calculations; both documents are exported from the finished run.
 for section_name, section_text in render_tagged_markdown_cells("data-guide", globals(), notebook_path=notebook_path):
     emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
+
+# %% tags=["report_internal"]
+# Interactive sessions: build the report from what has run so far and preview it here. It
+# refuses if a cell failed, has not run or was edited after it ran; pass allow_partial=True
+# to preview work in progress. The manifest says the export came from a session ("mixed");
+# `poe execute` gives a complete run.
+if session is not None:
+    session.export(report, project_root=project_root)

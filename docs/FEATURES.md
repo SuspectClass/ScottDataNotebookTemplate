@@ -172,10 +172,10 @@ failing clearly when a required artifact is missing.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style) |
-| Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py` |
+| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
+| Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
 | Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`) |
-| Python packages | `nbconvert` |
+| Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
 | External tool | Pandoc, for DOCX |
 
 ## 8. Repeatable baselines (`snapshot`)
@@ -373,6 +373,7 @@ run_manifest.py      (no package imports)
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
+interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
 runner.py          -> config, git_provenance, report_export, run_manifest
 cli.py             -> config, report_export, runner

@@ -901,6 +901,7 @@ def test_inputs_and_snapshots_can_live_outside_the_repository(project):
     assert not (code/'.snapshots').exists()
     runs=[json.loads(line) for line in (top/'executions.jsonl').read_text().splitlines()]
     assert all(r['parameters']['INPUT_ROOT']==str(top/'data') and r['cwd']==str(code) for r in runs)
+    assert all(r['parameters']['AUTOMATED_RUN'] is True for r in runs)
 
 
 def test_snapshot_commands_use_the_configured_directory(project,capsys):

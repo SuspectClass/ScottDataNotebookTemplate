@@ -178,6 +178,23 @@ Agg plotting backend and reject external socket connections/DNS while allowing
 Jupyter's loopback sockets. This is an accidental-network-use guard, not a sandbox
 for untrusted code. A kernel launch requires local loopback permission.
 
+**Working interactively.** The example notebook starts an `InteractiveReport` session in its
+setup cell (unless `AUTOMATED_RUN` is true, which `poe execute` and snapshots set) and ends
+with `session.export(report, project_root=project_root)`. Run the cells as usual; the last
+cell writes the report to `exports/<report>/` and previews the Markdown, images included,
+right in the notebook. It refuses when a cell failed, a cell has not run in this session, or
+a cell's saved source differs from what ran (it was edited and saved afterwards). These
+checks compare against the notebook file on disk, so they only see saved edits: unsaved
+text in the browser is invisible to the kernel, and Markdown cells and the cell order are
+read from the file. Every export therefore prints when the notebook was last saved, warns
+if that is earlier than your last cell run, and records it in the manifest. Save
+(Cmd/Ctrl-S) before exporting. Pass `allow_partial=True` to
+preview work in progress, which lists what the report still lacks. The manifest it writes is
+always `mixed`, because a session is not a fresh run from the top: use `poe execute` for a
+complete run. Create the session in the first cells, since cells above it ran before
+recording began. Cells are matched by the id JupyterLab reports, or by source text, and
+identical source without ids is rejected.
+
 To export a fully executed interactive notebook separately:
 
 ```bash

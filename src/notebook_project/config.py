@@ -5,7 +5,8 @@ import re
 import tomllib
 
 
-RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID"}
+RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID",
+            "AUTOMATED_RUN"}  # AUTOMATED_RUN is injected as True by execute and snapshot runs
 
 
 def safe_name(value: str) -> str:
@@ -117,6 +118,14 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
     if not matches:
         raise ValueError(f"Unknown report: {report_id}")
     return matches[0]
+
+
+def output_directory(project_root: Path, report: Report, output_root: Path | str | None = None) -> Path:
+    """Where a report's files and manifest live: ``<output_root>/<report id>/``.
+
+    ``output_root`` defaults to the report's own setting and is relative to the project root.
+    """
+    return (project_root.resolve() / (output_root or report.output_root)).resolve() / report.id
 
 
 def load_reports(project_root: Path, config: str = "config/reports.toml") -> list[Report]:
