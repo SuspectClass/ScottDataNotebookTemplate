@@ -105,7 +105,7 @@ hashes, tool versions, and a `complete`/`mixed`/`failed` status).
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene`
+Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene | versions`
 (the `notebook-project` script).
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
@@ -138,8 +138,10 @@ named previews publish a numbered table when given a name.
 
 ## 5. Figure manager
 
-Numbers figures, requires a unique semantic name and alt text for each, renders PNG
-payloads through the display contract, and closes figures.
+Numbers figures, requires a semantic name and alt text for each, renders PNG payloads
+through the display contract, and closes figures. Rendering a name again (rerunning its
+cell) replaces it and keeps its number; two outputs with the same name in one report are
+rejected at export.
 
 | Role | Files |
 | --- | --- |

@@ -34,6 +34,25 @@ def test_export_fails_for_incomplete_notebook(executed, report, tmp_path, fault)
         export_report(executed, tmp_path / "bad", report)
 
 
+@pytest.mark.parametrize("papermill,accepted", [
+    ({"exception": False, "start_time": "t0", "end_time": "t1"}, True),   # a finished run
+    ({}, True),                                                          # not run by papermill at all
+    ({"exception": True, "start_time": "t0", "end_time": "t1"}, False),  # a cell failed
+    ({"exception": False, "start_time": "t0", "end_time": None}, False), # interrupted
+    ({"start_time": "t0"}, False),                                       # started, never ended
+    ({"end_time": ""}, False),
+])
+def test_a_papermill_run_that_did_not_finish_is_refused(executed, report, tmp_path, papermill, accepted):
+    nb = nbformat.read(executed, as_version=4)
+    nb.metadata["papermill"] = papermill
+    nbformat.write(nb, executed)
+    if accepted:
+        export_report(executed, tmp_path / "ok", report)
+    else:
+        with pytest.raises(ValueError, match="Papermill run did not finish successfully"):
+            export_report(executed, tmp_path / "bad", report)
+
+
 def test_missing_pandoc(monkeypatch, executed, report, tmp_path):
     monkeypatch.setattr("notebook_project.report_export.shutil.which", lambda _: None)
     with pytest.raises(RuntimeError, match="Pandoc"):

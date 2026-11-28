@@ -31,6 +31,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | Run the example report | `poetry run poe execute` |
 | Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
 | Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
+| Report tool versions for a bug report or validation record | `poetry run poe versions` |
 | Make my first baseline | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | See whether a change altered any results | `poetry run poe snapshot repeat --open` |
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |

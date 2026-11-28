@@ -12,10 +12,20 @@ def test_figure_identity_and_numbering(monkeypatch):
     manager.render(fig, "count")
     assert ax.get_title() == "Figure 1. Synthetic count"
     assert payloads[0]["name"] == "count"
-    with pytest.raises(ValueError):
-        manager.render(fig, "count")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Missing alt text"):
         manager.render(fig, "no_alt")
+
+
+def test_rerendering_a_figure_keeps_its_number_and_replaces_it(monkeypatch):
+    payloads = []
+    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: payloads.append(payload))
+    manager = FigureManager({"a": "first", "b": "second"})
+    for name in ("a", "b", "a", "a", "b"):  # a notebook run again, cell by cell, in any order
+        fig = _figure()
+        manager.render(fig, name)
+        number = {"a": 1, "b": 2}[name]
+        assert fig.axes[0].get_title() == f"Figure {number}. Synthetic count"
+    assert [p["name"] for p in payloads] == ["a", "b", "a", "a", "b"]  # the exporter rejects real duplicates
 
 
 def _figure(title="Synthetic count"):
@@ -52,8 +62,7 @@ def test_figure_export_dir_writes_numbered_and_unnumbered(monkeypatch, tmp_path)
     assert round(_png_dpi((tmp_path / "out" / "a.png").read_bytes())[0]) == 180
     path = manager.save_unnumbered(_figure(), "asset")
     assert path.is_file() and path.parent.name == "figures-unnumbered"
-    with pytest.raises(ValueError, match="Duplicate"):
-        manager.save_unnumbered(_figure(), "asset")
+    assert manager.save_unnumbered(_figure(), "asset") == path  # rerunning replaces it
     copy = manager.export_unnumbered("asset", tmp_path / "other" / "asset.png")
     assert copy.read_bytes() == path.read_bytes()
     with pytest.raises(FileNotFoundError):

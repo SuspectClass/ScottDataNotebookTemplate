@@ -218,3 +218,22 @@ def test_the_tracked_notebook_source_does_not_record_the_kernel(root):
     assert tomllib.loads((root / "jupytext.toml").read_text())["notebook_metadata_filter"] == "-kernelspec"
     header = (root / "notebooks/example_report.py").read_text().split("# ---\n")[1]
     assert "kernelspec" not in header.replace("notebook_metadata_filter: -kernelspec", "")
+
+
+def test_missing_inputs_are_all_named_with_what_the_directory_holds(tmp_path):
+    from notebook_project.config import expand_inputs
+    (tmp_path / "present.csv").write_text("1")
+    with pytest.raises(FileNotFoundError, match=r"Required inputs are missing: a\.csv, sub/\*\.csv under .*it holds present\.csv"):
+        expand_inputs(tmp_path, ["present.csv", "a.csv", "sub/*.csv"])
+    with pytest.raises(FileNotFoundError, match="Required input is missing: x.csv .*the directory does not exist"):
+        expand_inputs(tmp_path / "nowhere", ["x.csv"])
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError, match="it is empty"):
+        expand_inputs(empty, ["x.csv"])
+
+
+def test_versions_lists_python_packages_and_tools():
+    from notebook_project.cli import versions
+    found = versions()
+    assert found["python"].count(".") == 2 and found["papermill"] != "not installed" and "pandoc" in found

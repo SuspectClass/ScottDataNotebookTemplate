@@ -90,3 +90,14 @@ def test_styler_rejects_newlines_and_empty(emitted):
             table(frame.style, "bad")
     with pytest.raises(ValueError, match="no rows"):
         table(pd.DataFrame().style, "empty")
+
+
+def test_rerunning_a_table_cell_keeps_its_number(emitted):
+    import pandas as pd
+    display = ReportDisplay()
+    frame = pd.DataFrame({"a": [1]})
+    for name in ("first", "second", "first", "second", "third"):
+        display.display_table(frame, name.title(), name)
+    captions = [p["text"] for p in emitted if p["kind"] == "markdown"]
+    assert captions == ["**Table 1. First**", "**Table 2. Second**", "**Table 1. First**",
+                        "**Table 2. Second**", "**Table 3. Third**"]

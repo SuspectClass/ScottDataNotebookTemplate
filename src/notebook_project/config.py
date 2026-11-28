@@ -40,11 +40,20 @@ def expand_inputs(directory: Path, patterns: list[str]) -> list[Path]:
     Every entry must match at least one file; directories are not inputs. Sorted, no duplicates.
     """
     files: set[Path] = set()
+    missing = []
     for pattern in patterns:
         matches = [path for path in directory.glob(pattern) if path.is_file()]
         if not matches:
-            raise FileNotFoundError(f"Required input is missing: {pattern} under {directory}")
+            missing.append(pattern)
         files.update(matches)
+    if missing:
+        label = "Required input is missing" if len(missing) == 1 else "Required inputs are missing"
+        if not directory.is_dir():
+            found = "the directory does not exist"
+        else:
+            names = sorted(path.name for path in directory.iterdir())
+            found = ("it holds " + ", ".join(names[:12]) + (" ..." if len(names) > 12 else "")) if names else "it is empty"
+        raise FileNotFoundError(f"{label}: {', '.join(missing)} under {directory} ({found})")
     return sorted(files)
 
 

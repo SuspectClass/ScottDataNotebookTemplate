@@ -40,6 +40,7 @@ test = { cmd = "pytest", help = "Run the unit tests" }
 smoke = { cmd = "notebook-project smoke", help = "Run the synthetic report end to end in a fresh kernel" }
 check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
 check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
+versions = { cmd = "notebook-project versions", help = "Print the Python, package and tool versions a run depends on" }
 hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
 execute = { cmd = "notebook-project execute", help = "Run the example report into exports/<report>/ (options: --input-root, --output-root, --parameters)" }
 export = { cmd = "notebook-project export", help = "Export an executed notebook (--notebook, --destination)" }

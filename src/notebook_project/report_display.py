@@ -103,6 +103,7 @@ class ReportDisplay:
 
     def __init__(self):
         self._table_number = 0
+        self._table_numbers: dict[str, int] = {}  # a table keeps its number when its cell is rerun
 
     def display_table(self, frame, caption: str, name: str, contract=None) -> None:
         """Display a published table; a ``Table`` contract must match its columns exactly.
@@ -115,8 +116,10 @@ class ReportDisplay:
             raise ValueError(f"Table {name!r}: pass the caption to display_table, not the Styler")
         if contract is not None:
             contract.validate(data)
-        self._table_number += 1
-        markdown(f"**Table {self._table_number}. {caption}**", f"caption_{name}")
+        if name not in self._table_numbers:
+            self._table_number += 1
+            self._table_numbers[name] = self._table_number
+        markdown(f"**Table {self._table_numbers[name]}. {caption}**", f"caption_{name}")
         table(frame, name)
 
     def preview_table(self, frame, caption: str, *, columns=None, limit=20,
