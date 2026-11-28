@@ -18,6 +18,27 @@ def hygiene(root: Path) -> None:
         raise ValueError(f"Generated/private paths are tracked: {bad}")
 
 
+VERSIONED_PACKAGES = ("papermill", "jupytext", "nbformat", "nbconvert", "ipykernel", "ipython", "matplotlib", "pandas", "pillow")
+VERSIONED_TOOLS = (("pandoc", "--version"), ("poetry", "--version"), ("git", "--version"))
+
+
+def versions() -> dict[str, str]:
+    """The tool and package versions a run depends on, for bug reports and validation records."""
+    import importlib.metadata
+    found = {"python": sys.version.split()[0]}
+    for package in VERSIONED_PACKAGES:
+        try:
+            found[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            found[package] = "not installed"
+    for tool, flag in VERSIONED_TOOLS:
+        try:
+            found[tool] = subprocess.run([tool, flag], capture_output=True, text=True, check=True).stdout.splitlines()[0]
+        except (OSError, subprocess.CalledProcessError, IndexError):
+            found[tool] = "not available"
+    return found
+
+
 def smoke(root: Path) -> Path:
     # Outputs go to a throwaway directory so a check does not touch your real exports.
     with tempfile.TemporaryDirectory(prefix="notebook-smoke-") as scratch:
@@ -62,6 +83,7 @@ def main() -> int:
         "export": "Build the report files from an executed notebook",
         "smoke": "Run the synthetic report end to end and check its outputs",
         "hygiene": "Check that generated or private files are not tracked by Git",
+        "versions": "Print the Python, package and tool versions a run depends on",
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
@@ -87,6 +109,8 @@ def main() -> int:
     try:
         if args.command == "hygiene":
             hygiene(root)
+        elif args.command == "versions":
+            print("\n".join(f"{name}: {value}" for name, value in versions().items()))
         elif args.command == "smoke":
             print(smoke(root))
         elif args.command == "materialize":

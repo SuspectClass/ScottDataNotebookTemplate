@@ -17,11 +17,25 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     """Export a fully executed notebook file; refuses errors and unexecuted cells."""
     notebook = nbformat.read(executed, as_version=4)
     nbformat.validate(notebook)
+    validate_execution(notebook)
+    export_notebook(notebook, destination, report)
+
+
+def validate_execution(notebook: nbformat.NotebookNode) -> None:
+    """Refuse a notebook that failed, was never fully run, or whose Papermill run did not finish.
+
+    Adapted from FlockData ``validate_saved_execution`` (flock/report_export.py at 507d2c4).
+    """
     if any(output.output_type == "error" for cell in notebook.cells if cell.cell_type == "code" for output in cell.outputs):
         raise ValueError("Cannot export a notebook containing execution errors")
     if any(cell.execution_count is None for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()):
         raise ValueError("Cannot export an unexecuted notebook")
-    export_notebook(notebook, destination, report)
+    papermill = notebook.metadata.get("papermill", {})
+    # Papermill records the exception flag and the run's start and end; a run that was
+    # interrupted or failed leaves an exception or a start without an end.
+    if papermill.get("exception") or ("end_time" in papermill and not papermill["end_time"]) or (
+            papermill.get("start_time") and not papermill.get("end_time")):
+        raise ValueError("Cannot export a notebook whose Papermill run did not finish successfully")
 
 
 def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
