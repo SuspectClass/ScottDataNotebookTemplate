@@ -1,13 +1,11 @@
 """Adapter that binds the shared snapshot behavior to this project's report registry."""
 from pathlib import Path
-import shutil
-import sys
 import tomllib
 
 from .config import load_reports, effective_parameters, relative_path
 from .report_export import export_report
-from .runner import source_files, write_json
-from .snapshot_base import SnapshotBase, parse_snapshot_settings
+from .runner import source_files
+from .snapshot_base import EXPORTS_DIR, SnapshotBase, check_report_ids, parse_snapshot_settings
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -19,6 +17,7 @@ class SnapshotAdapter(SnapshotBase):
             settings = tomllib.load(stream).get("snapshot", {})
         self.comparison_policy, self.cleanup_enabled, self.cleanup_keep = parse_snapshot_settings(settings)
         reports = load_reports(self.root, self.config)
+        check_report_ids(r.id for r in reports)
         if report is not None:
             reports = [r for r in reports if r.id == report]
             if not reports:
@@ -73,49 +72,24 @@ class SnapshotAdapter(SnapshotBase):
     @property
     def self_test_report(self):
         label = next(iter(self.members))
-        return Path(label) / "exports" / f"{self.members[label][0].slug}.md"
-
-    def make_mirror(self, root):
-        mirror = root / "project"
-        source = mirror / "code"
-        source.mkdir(parents=True)
-        for path in self.code_files():
-            target = source / path.relative_to(self.root)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
-        self.record_stable_state()
-        kernel = mirror / "jupyter/kernels" / self.default_kernel_name
-        kernel.mkdir(parents=True)
-        write_json(kernel / "kernel.json", {
-            "argv": [sys.executable, "-m", "notebook_project.kernel", "-f", "{connection_file}"],
-            "display_name": "Snapshot project environment", "language": "python",
-            "env": {"MPLBACKEND": "Agg", "MPLCONFIGDIR": str(mirror / "matplotlib"),
-                    "IPYTHONDIR": str(mirror / "ipython"), "PYTHONDONTWRITEBYTECODE": "1"},
-        })
-        return mirror
-
-    def execution_environment(self, mirror):
-        return {"JUPYTER_PATH": str(mirror / "jupyter"), "JUPYTER_RUNTIME_DIR": str(mirror / "runtime")}
-
-    def execution_options(self, mirror):
-        return {"execution_timeout": 120, "start_timeout": 60, "progress_bar": False}
+        return Path(label) / EXPORTS_DIR / f"{self.members[label][0].slug}.md"
 
     def notebook_parameters(self, label, notebook_path, mirror):
         r, params = self.members[label]
-        return {**params, "PROJECT_ROOT": str(mirror / "code"),
+        return {**params, "PROJECT_ROOT": str(self.root),
                 "INPUT_ROOT": str((self.root / r.input_root).resolve()),
                 "OUTPUT_ROOT": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id}
 
     def exports_directory(self, mirror):
-        return mirror / "exports"
+        return mirror / EXPORTS_DIR
 
     def export_report(self, executed, mirror):
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
         export_report(executed, self.exports_directory(mirror), report)
 
     def linked_report_images(self, run):
-        return {str(p.relative_to(run)) for p in (run / "exports").rglob("*.png")}
+        return {str(p.relative_to(run)) for p in (run / EXPORTS_DIR).rglob("*.png")}
 
     def ignore_png_copy(self, relative, linked_images):
         return False

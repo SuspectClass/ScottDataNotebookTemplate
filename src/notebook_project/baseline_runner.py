@@ -146,10 +146,6 @@ class BaselineRunner(ABC):
 
     @property
     @abstractmethod
-    def copy_ignore(self): ...
-
-    @property
-    @abstractmethod
     def run_modes(self) -> dict: ...
 
     @property
@@ -210,9 +206,16 @@ class BaselineRunner(ABC):
     def execution_options(self, mirror: Path) -> dict:
         return {}
 
-    def check_stable_and_save_config(self, mirror: Path, snapshot: Path) -> None:
-        """Template patch (was preserve_snapshot): after one member's run, save the
-        configuration the snapshot needs and fail if source or inputs changed."""
+    def begin_capture(self, snapshot: Path) -> None:
+        """Template patch: called once with the empty capture directory before any run."""
+
+    @abstractmethod
+    def project_dir(self, mirror: Path) -> Path:
+        """Template patch: directory the notebook executes in (the real project)."""
+
+    def save_config(self, mirror: Path, snapshot: Path) -> None:
+        """Template patch (was preserve_snapshot): after one member's run, save what the
+        snapshot needs to be read back later (its configuration and lockfile)."""
 
     def capture_metadata(self) -> dict:
         return {}
@@ -403,6 +406,7 @@ class BaselineRunner(ABC):
             temp_root = Path(temp)
             snapshot = temp_root / "baseline"
             snapshot.mkdir()
+            self.begin_capture(snapshot)
             records = {}
             source_records = [
                 {
@@ -418,7 +422,7 @@ class BaselineRunner(ABC):
                 mirror = self.make_mirror(temp_root / f"{label}-workspace")
                 executed_notebooks = []
                 for notebook_source, notebook_name in self.notebooks_for_mode(label):
-                    notebook_path = mirror / "code" / notebook_name
+                    notebook_path = temp_root / f"{label}-materialized" / notebook_name
                     notebook_path.parent.mkdir(parents=True, exist_ok=True)
                     jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
                     executed = temp_root / f"{label}-executed" / notebook_name
@@ -433,7 +437,7 @@ class BaselineRunner(ABC):
                             str(executed),
                             kernel_name=kernel_name,
                             parameters=parameters,
-                            cwd=str(mirror / "code"),
+                            cwd=str(self.project_dir(mirror)),
                             log_output=True,
                             **self.execution_options(mirror),
                         )
@@ -469,7 +473,7 @@ class BaselineRunner(ABC):
                     executed_notebooks.append(notebook_relative.as_posix())
                 shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
-                self.check_stable_and_save_config(mirror, snapshot)
+                self.save_config(mirror, snapshot)
                 records[label] = {
                     "executed_notebooks": executed_notebooks,
                     "exports_directory": "exports",

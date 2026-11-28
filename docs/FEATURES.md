@@ -178,8 +178,9 @@ failing clearly when a required artifact is missing.
 
 ## 8. Repeatable baselines (`snapshot`)
 
-Captures every registered report and mode in a disposable workspace, saves the report
-config and lockfile and records hashes of the code and inputs, verifies the result,
+Runs every registered report and mode in the real project (with a scratch directory
+for the generated notebook and exports), keeps the kernel spec, report config and
+lockfile in the capture and records hashes of the code and inputs, verifies the result,
 compares two captures, writes an offline HTML review, and lets you explicitly accept
 a reviewed capture as the new baseline. Normal use:
 
@@ -216,7 +217,10 @@ Notes for adopters:
   write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
   its own config (use `parse_snapshot_settings` for the `[snapshot]` table), and supplies
   the members listed in the `SnapshotBase` docstring (notably `code_files()`, which should
-  be an allowlist or `git ls-files`, not every file). `snapshot_cli.py` imports
+  be an allowlist or `git ls-files`; it is hashed for provenance, not copied). Override
+  `kernel_module` and `kernel_environment` if your kernel entry point differs; a capture keeps
+  the kernel spec it ran with. Report ids must not clash with the capture's fixed names
+  (`project`, `jupyter`, `manifest.json` ...; `check_report_ids`). `snapshot_cli.py` imports
   `SnapshotAdapter` from `.snapshot_adapter`, so keep those names.
 - If your project needs a different setting (kernel name, extra ignored package
   fields, ignored table columns, a review warning), override the matching hook in a
