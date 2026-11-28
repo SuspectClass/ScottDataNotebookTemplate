@@ -63,11 +63,15 @@ def values(notebook) -> dict[str, str]:
     return found
 
 
-def resolve(notebook: nbformat.NotebookNode) -> dict[str, str]:
-    """The text for every slot, failing when a slot has no value or a value has no slot."""
+def resolve(notebook: nbformat.NotebookNode, *, partial: bool = False) -> dict[str, str]:
+    """The text for every slot, failing when a slot has no value or a value has no slot.
+
+    With ``partial=True`` a slot whose value has not been produced yet is left out of the
+    result instead of failing (work in progress); a value with no slot still fails.
+    """
     positions, texts = slots(notebook), values(notebook)
     missing = sorted(set(positions) - set(texts))
-    if missing:
+    if missing and not partial:
         raise ValueError(f"Missing final Markdown for {missing}: run the cell that calls deferred_markdown first")
     unplaced = sorted(set(texts) - set(positions))
     if unplaced:
