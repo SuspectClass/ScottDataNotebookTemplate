@@ -65,6 +65,7 @@ the baselines feature" means the feature with that ID (or name).
 | `agent-instructions` | Agent instructions | Reproducibility conventions for coding agents | [12](#12-agent-instructions-and-design-docs) |
 | `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
 | `project-readme` | Project README | How to run and maintain a project from the template | [14](#14-project-readme) |
+| `manifest` | Run manifest and output status | Record what produced an output folder and whether it is one run's output | [15](#15-run-manifest-and-output-status) |
 
 The synthetic voting example (`src/notebook_project/analysis.py`,
 `notebooks/example_report.py`, `examples/data/`) is a demonstration, not a feature to
@@ -100,10 +101,10 @@ hashes, tool versions, and a `complete`/`mixed`/`failed` status).
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py`, `pkg/run_manifest.py`, `pkg/git_provenance.py` |
+| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 15 Run manifest |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
 Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene | versions`
@@ -148,7 +149,7 @@ rejected at export.
 | --- | --- |
 | Copy as is | `pkg/figures.py` |
 | Tests | `tests/test_figures.py` |
-| Depends on | 1, 4, `pkg/run_manifest.py` (marks an output directory `mixed` when a figure is written outside a full run) |
+| Depends on | 1, 4, 15 Run manifest (a figure written outside a full run marks the output directory `mixed`) |
 | Python packages | `matplotlib` |
 
 ## 6. Markdown templates and data guide
@@ -177,7 +178,7 @@ failing clearly when a required artifact is missing.
 | --- | --- |
 | Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
 | Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
-| Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`) |
+| Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`), 15 Run manifest (for `pkg/interactive_report.py`) |
 | Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
 | External tool | Pandoc, for DOCX |
 
@@ -210,7 +211,7 @@ review" section of the README.
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
 | Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
 | Agent rules | "Baselines and validation" section of `AGENTS.project.md` |
-| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), `pkg/git_provenance.py` (shared with the runner) |
+| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest (`pkg/git_provenance.py`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
 
 Notes for adopters:
@@ -320,6 +321,25 @@ documentation, so the description stays next to the calculation that produces th
 | Tests | `tests/test_table_metadata.py` |
 | Depends on | none (standard library and `pandas`) |
 | Python packages | `pandas` |
+
+## 15. Run manifest and output status
+
+A report's output folder carries a `manifest.json` that says what produced it and whether it
+is one run's output: `complete`, `mixed` or `failed` (see "Execute and export" in
+`README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
+a folder `mixed`; `git_provenance.py` records the Git state.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py` |
+| Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
+| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Depends on | none (standard library) |
+
+With a project's own runner: write the run's files to a scratch directory, call
+`publish_files(produced_dir, destination, previous_manifest)`, build the manifest and call
+`write_manifest` last, and have any later writer into the folder call `mark_mixed`. Treat
+only `complete` as one run's output.
 
 ---
 

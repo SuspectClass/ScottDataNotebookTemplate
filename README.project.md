@@ -137,6 +137,10 @@ The manifest's `status` says how far to trust the directory:
 - `failed`: the last run failed. Any files are from the run before it, and
   `failed-run/executed.ipynb` keeps the executed notebook for diagnosis.
 
+`execute`'s manifest records absolute paths (project, input and scratch directories, the Python
+executable), so it describes the machine that made it; strip or relativize them before publishing
+a manifest as it stands.
+
 A run prints a warning when the working tree differs from HEAD (listing the changed
 files) or has no Git revision; `--no-git` skips Git provenance for a broken Git. The
 manifest describes the state the run started from and does not re-check it afterwards.
