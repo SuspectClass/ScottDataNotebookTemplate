@@ -38,6 +38,10 @@ depends on this repository at runtime ([DESIGN.md](DESIGN.md)).
 
 Rules for copied files:
 
+- Commit the copy by itself, and say where each file came from: the date, and for
+  every file a GitHub link to it at the template commit you copied
+  (`<repository URL>/blob/<commit>/<path>`). A **copy as is** file stays verbatim, so
+  the commit message is where this is recorded, not a comment in the file.
 - A **copy as is** file is kept recognizable. Do not edit it in your project. If it
   needs to change, make the change in the template first, or put the project-specific
   part in the project-owned file.
