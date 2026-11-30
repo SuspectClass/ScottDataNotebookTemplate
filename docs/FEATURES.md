@@ -42,11 +42,11 @@ Rules for copied files:
   file (a docstring or comment at the top) saying it was copied unchanged apart from
   that header, with the date and a GitHub link to the file at the template commit you
   copied (`<repository URL>/blob/<commit>/<path>`). The author sees it when opening
-  the file, and it is the only edit a **copy as is** file gets: the header shows up
-  as one known block in each later diff against the template.
-- A **copy as is** file is kept recognizable. Do not edit it in your project apart from
-  that header. If it needs to change, make the change in the template first, or put
-  the project-specific part in the project-owned file.
+  the file, and it shows up as one known block in each later diff against the template.
+- A **copy as is** file is kept recognizable: prefer configuration, a subclass or the
+  project-owned file to editing it. If you edit it for your project, add the change
+  under "Local changes" in `docs/VENDORED_FEATURES.md`; if the change is general,
+  contribute it back to the template (a should, not a must).
 - If a feature depends on another feature, bring that one too. Dependencies are
   listed per feature, and the module graph is at the end.
 
