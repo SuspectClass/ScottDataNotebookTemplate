@@ -315,8 +315,10 @@ class SnapshotBase(BaselineRunner):
     def execution_options(self, mirror):
         # A progress bar helps when you are watching and is noise in a log or CI, so show
         # it only when stderr is a terminal.
+        # The language is named because the tracked notebook source need not carry a kernelspec.
         return {"execution_timeout": self.timeout, "start_timeout": START_TIMEOUT,
-                "progress_bar": sys.stderr.isatty(), "log_output": self.log_output}
+                "progress_bar": sys.stderr.isatty(), "log_output": self.log_output,
+                "language": KERNEL_LANGUAGE}
 
     def ignored_tsv_columns(self, path):
         """Columns left out when comparing this TSV ([snapshot.ignore_tsv_columns])."""
