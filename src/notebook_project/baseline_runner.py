@@ -401,6 +401,12 @@ class BaselineRunner(ABC):
         """
         mode_config = self.run_modes[label]
         mirror = self.make_mirror(workspace / f"{label}-workspace")
+        exports = self.exports_directory(mirror)
+        # The exports must start empty: whatever describes the run (see finalize_exports) says the
+        # folder holds this run's output, which would be false over files that were already there.
+        # A fresh mirror is empty; an adapter whose mirror is a copy of a project may not be.
+        if stale := sorted(p.relative_to(exports).as_posix() for p in exports.rglob("*") if p.is_file()):
+            raise FileExistsError(f"The exports must be empty before a run, but hold: {', '.join(stale[:10])}")
         executed_notebooks: list[tuple[str, Path]] = []
         for notebook_source, notebook_name in self.notebooks_for_mode(label):
             notebook_path = workspace / f"{label}-materialized" / notebook_name
@@ -444,7 +450,17 @@ class BaselineRunner(ABC):
             if errors:
                 raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
             executed_notebooks.append((notebook_name, executed))
-        return ModeRun(self.exports_directory(mirror), executed_notebooks)
+        self.finalize_exports(label, exports)
+        return ModeRun(exports, executed_notebooks)
+
+    def finalize_exports(self, label: str, exports: Path) -> None:
+        """Called once a mode's report is exported and its notebooks are checked.
+
+        An adapter can add what describes the run (for example a manifest of what is in
+        `exports`) here, so every use of `run_mode` produces it. `run_mode` has already refused
+        to start unless `exports` was empty, so the folder holds exactly this run's output.
+        The default does nothing.
+        """
 
     def capture(self, destination: Path, kernel_name: str) -> None:
         destination = destination.expanduser().resolve()

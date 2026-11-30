@@ -103,6 +103,43 @@ def test_run_mode_runs_one_mode_in_a_workspace_and_returns_what_it_left(project,
     assert not (project/'.snapshots').exists()  # nothing was captured
 
 
+def test_a_run_whose_exports_did_not_start_empty_is_refused(project, tmp_path, monkeypatch):
+    adapter=SnapshotAdapter(project)
+    workspace=tmp_path/'scratch'
+    workspace.mkdir()
+    adapter.prepare_kernel(workspace/'jupyter')
+    real_mirror=SnapshotAdapter.make_mirror
+
+    def stale_mirror(self, root):  # an adapter whose mirror is a copy of a project that already has exports
+        mirror=real_mirror(self, root)
+        exports=self.exports_directory(mirror)
+        exports.mkdir(parents=True)
+        (exports/'stale.tsv').write_text('left there by something else')
+        return mirror
+
+    monkeypatch.setattr(SnapshotAdapter,'make_mirror',stale_mirror)
+    with pytest.raises(FileExistsError,match='must be empty before a run, but hold: stale.tsv'):
+        adapter.run_mode('example/default',adapter.default_kernel_name,workspace)
+    assert not list(workspace.glob('*-executed'))  # refused before any notebook ran
+
+
+def test_finalize_exports_runs_once_the_report_is_exported_and_its_files_stay_in_the_exports(project, tmp_path, monkeypatch):
+    seen=[]
+
+    def finalize(self, label, exports):
+        seen.append((label, sorted(p.name for p in exports.iterdir())))
+        (exports/'record.json').write_text('{}')  # what an adapter adds to describe the run
+
+    monkeypatch.setattr(SnapshotAdapter,'finalize_exports',finalize)
+    adapter=SnapshotAdapter(project)
+    workspace=tmp_path/'scratch'
+    workspace.mkdir()
+    adapter.prepare_kernel(workspace/'jupyter')
+    ran=adapter.run_mode('example/default',adapter.default_kernel_name,workspace)
+    assert seen==[('example/default',['example.docx','example.md','media','tables'])]
+    assert (ran.exports/'record.json').is_file()
+
+
 def test_the_notebooks_printed_output_is_shown_unless_a_run_turns_it_off(project, monkeypatch):
     adapter=SnapshotAdapter(project)
     assert adapter.execution_options(project)['log_output'] is True

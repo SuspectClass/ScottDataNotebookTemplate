@@ -213,7 +213,9 @@ review" section of the README.
 A capture runs each mode through `BaselineRunner.run_mode`, which runs one mode's notebooks in a
 scratch directory and exports the report; `prepare_kernel` writes the kernel spec it uses. A
 project can call both to run a single mode (set `adapter.log_output = False` to silence the
-notebook's own output) with the same code the snapshots use.
+notebook's own output) with the same code the snapshots use. `run_mode` refuses to start unless
+the mode's exports are empty, and then calls `finalize_exports(label, exports)`, a hook an adapter
+may override to add what describes the run (such as a manifest) so every run of a mode has it.
 
 | Role | Files |
 | --- | --- |
