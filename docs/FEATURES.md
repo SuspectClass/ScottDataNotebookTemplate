@@ -103,14 +103,15 @@ needed, including for snapshots.
 Materializes a tracked Jupytext source, executes it with Papermill in a temporary
 kernel spec, exports the reports from the executed notebook into
 `<output_root>/<report id>/`, and writes a manifest there (parameters, Git state, input
-hashes, tool versions, and a `complete`/`mixed`/`failed` status).
+hashes, tool versions, and a `complete`/`mixed`/`failed` status), and refuses to run when
+the installed packages differ from `poetry.lock`.
 
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 15 Run manifest |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 15 Run manifest (including `pkg/lockcheck.py`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
 Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene | versions`
@@ -333,13 +334,15 @@ documentation, so the description stays next to the calculation that produces th
 A report's output folder carries a `manifest.json` that says what produced it and whether it
 is one run's output: `complete`, `mixed` or `failed` (see "Execute and export" in
 `README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
-a folder `mixed`; `git_provenance.py` records the Git state.
+a folder `mixed`; `git_provenance.py` records the Git state; `lockcheck.py` compares the
+installed packages with `poetry.lock`.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py` |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | none (standard library) |
 
 With a project's own runner: write the run's files to a scratch directory, call
@@ -418,12 +421,13 @@ data_methods_export.py (no package imports)
 table_metadata.py    (no package imports)
 git_provenance.py    (no package imports)
 run_manifest.py      (no package imports)
+lockcheck.py         (no package imports)
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
 interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
-runner.py          -> config, git_provenance, report_export, run_manifest
+runner.py          -> config, git_provenance, lockcheck, report_export, run_manifest
 cli.py             -> config, report_export, runner
 snapshot_base.py    -> baseline_runner, git_provenance
 snapshot_adapter.py-> config, report_export, snapshot_base

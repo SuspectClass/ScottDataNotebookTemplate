@@ -123,8 +123,8 @@ poetry run poe clean-exports          # delete the report output directories
 A run writes to `<output_root>/<report id>/` (default `exports/synthetic-voting/`), overwriting
 that report's earlier files in place. The directory holds the report and Data and Methods
 Guide Markdown/DOCX, semantic PNGs and TSV tables, plus `manifest.json`: the effective
-parameters, the Git state the run started from, input hashes, package and tool versions,
-and a hash of every file written. Inputs are read in place and nothing is copied. The
+parameters, the Git state the run started from, input hashes, tool versions, whether the
+installed packages matched `poetry.lock`, and a hash of every file written. Inputs are read in place and nothing is copied. The
 generated and executed notebooks, kernel spec and exporter scratch live in a temporary
 directory that is deleted afterwards.
 
@@ -144,6 +144,12 @@ a manifest as it stands.
 A run prints a warning when the working tree differs from HEAD (listing the changed
 files) or has no Git revision; `--no-git` skips Git provenance for a broken Git. The
 manifest describes the state the run started from and does not re-check it afterwards.
+
+A run refuses to start when the installed package versions differ from `poetry.lock` (run
+`poetry sync`); `--no-lock-check` skips the check for a deliberate experiment and the manifest
+records `environment_matches_lock` as null. The check compares versions only. It ignores the
+project's own package, `pip`, `setuptools`, `wheel` and any names in
+`[tool.notebook-project] unlocked_packages` in `pyproject.toml`.
 
 Automated runs use the Poetry interpreter with a headless plotting backend and block outside
 network connections, so a report that fetches data fails by design.
