@@ -495,9 +495,6 @@ class SnapshotBase(BaselineRunner):
         saved = self.saved_adapter(self.saved_root(baseline, data), data)
         return BaselineRunner.html_report(saved, baseline, candidate, output, result=result)
 
-    def validate_cleanup(self, capture):
-        self.verify(capture)
-
     @contextmanager
     def operation(self):
         self.baseline_root.mkdir(parents=True, exist_ok=True)

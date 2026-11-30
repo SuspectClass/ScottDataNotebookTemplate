@@ -341,6 +341,9 @@ default 5) under `[snapshot.cleanup]` in `config/reports.toml`. After each succe
 the `accepted` and `latest` targets, the new capture, or a `--baseline` you named,
 and its output lists what it removed and why the rest was kept. It is off unless
 enabled; `--cleanup`/`--no-cleanup` and `--keep-newest N` override it for one run.
+"Newest" is by the modification time of each capture's `manifest.json`. Cleanup never reads
+a manifest, so an old or damaged capture cannot stop it; a directory without a `manifest.json`
+is not a capture, so it is listed under `without_manifest` and never deleted.
 
 Reports are registered once in `config/reports.toml`. Normal parameter defaults live
 in `[reports.parameters]`; optional `[reports.modes.NAME]` tables contain overrides.
