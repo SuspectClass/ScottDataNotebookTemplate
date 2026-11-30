@@ -38,13 +38,15 @@ depends on this repository at runtime ([DESIGN.md](DESIGN.md)).
 
 Rules for copied files:
 
-- Commit the copy by itself, and say where each file came from: the date, and for
-  every file a GitHub link to it at the template commit you copied
-  (`<repository URL>/blob/<commit>/<path>`). A **copy as is** file stays verbatim, so
-  the commit message is where this is recorded, not a comment in the file.
-- A **copy as is** file is kept recognizable. Do not edit it in your project. If it
-  needs to change, make the change in the template first, or put the project-specific
-  part in the project-owned file.
+- Commit the verbatim copy by itself. In the next commit, add a header to each copied
+  file (a docstring or comment at the top) saying it was copied unchanged apart from
+  that header, with the date and a GitHub link to the file at the template commit you
+  copied (`<repository URL>/blob/<commit>/<path>`). The author sees it when opening
+  the file, and it is the only edit a **copy as is** file gets: the header shows up
+  as one known block in each later diff against the template.
+- A **copy as is** file is kept recognizable. Do not edit it in your project apart from
+  that header. If it needs to change, make the change in the template first, or put
+  the project-specific part in the project-owned file.
 - If a feature depends on another feature, bring that one too. Dependencies are
   listed per feature, and the module graph is at the end.
 
