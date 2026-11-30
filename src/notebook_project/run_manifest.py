@@ -9,9 +9,6 @@ A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in
 * ``failed``: the last run failed; the files are from an earlier run (if any).
 
 Imports nothing else from this package, so any writer can mark a directory mixed.
-
-Copied from, and otherwise unchanged apart from read_manifest and write_manifest, see
-https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/a2878ae115d5becf13540d745a868d93ae55389d/src/notebook_project/run_manifest.py
 """
 from datetime import datetime, timezone
 import hashlib
