@@ -1,4 +1,8 @@
-"""Shared command-line and comparison logic for notebook baseline adapters."""
+"""Shared command-line and comparison logic for notebook baseline adapters.
+
+Copied unchanged, apart from this link, from
+https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/152269274cc7328351683e6efba7d21d68aed6a6/src/notebook_project/baseline_runner.py
+"""
 
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ import sys
 import tempfile
 import difflib
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -36,6 +41,14 @@ IGNORED_ZIP_XML_FIELDS: dict[str, dict[str, str]] = {
         "modified": "{http://purl.org/dc/terms/}modified",
     },
 }
+
+
+@dataclass(frozen=True)
+class ModeRun:
+    """What one mode's run left in its scratch area."""
+
+    exports: Path  # the export tree the report step wrote
+    executed: list[tuple[str, Path]]  # (notebook name, executed notebook) for each notebook of the mode
 
 
 class ReviewEntry(TypedDict):
@@ -384,6 +397,59 @@ class BaselineRunner(ABC):
         }
 
 
+    def run_mode(self, label: str, kernel_name: str, workspace: Path) -> ModeRun:
+        """Run one mode's notebooks in a scratch area and export the report from each.
+
+        Everything is created under `workspace`; nothing is copied anywhere else. A capture
+        calls this once per mode, and a single run calls it for the one mode it wants.
+        """
+        mode_config = self.run_modes[label]
+        mirror = self.make_mirror(workspace / f"{label}-workspace")
+        executed_notebooks: list[tuple[str, Path]] = []
+        for notebook_source, notebook_name in self.notebooks_for_mode(label):
+            notebook_path = workspace / f"{label}-materialized" / notebook_name
+            notebook_path.parent.mkdir(parents=True, exist_ok=True)
+            jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
+            executed = workspace / f"{label}-executed" / notebook_name
+            executed.parent.mkdir(parents=True, exist_ok=True)
+            mode_environment = {**mode_config.get("environment", {}), **self.execution_environment(mirror)}
+            prior_values = {key: os.environ.get(key) for key in mode_environment}
+            os.environ.update({str(key): str(value) for key, value in mode_environment.items()})
+            parameters = self.notebook_parameters(label, notebook_path, mirror)
+            try:
+                pm.execute_notebook(
+                    str(notebook_path),
+                    str(executed),
+                    kernel_name=kernel_name,
+                    parameters=parameters,
+                    cwd=str(self.project_dir(mirror)),
+                    **{"log_output": True, **self.execution_options(mirror)},  # an adapter may turn the log off
+                )
+            finally:
+                for key, prior_value in prior_values.items():
+                    if prior_value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = prior_value
+
+            self.export_report(executed, mirror)
+            notebook_data = json.loads(executed.read_text(encoding="utf-8"))
+            recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
+            if any(recorded_parameters.get(key) != value for key, value in parameters.items()):
+                raise RuntimeError(
+                    f"Papermill recorded parameters {recorded_parameters!r} "
+                    f"for {notebook_name}; expected {parameters!r}"
+                )
+            errors = [
+                cell.get("id", f"cell-{index}")
+                for index, cell in enumerate(notebook_data.get("cells", []))
+                if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+            ]
+            if errors:
+                raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
+            executed_notebooks.append((notebook_name, executed))
+        return ModeRun(self.exports_directory(mirror), executed_notebooks)
+
     def capture(self, destination: Path, kernel_name: str) -> None:
         destination = destination.expanduser().resolve()
         if destination.exists():
@@ -413,62 +479,20 @@ class BaselineRunner(ABC):
                 }
                 for source, name in self.notebook_sources
             ]
-            for label, mode_config in self.run_modes.items():
+            for label in self.run_modes:
                 run_dir = temp_root / label
                 run_dir.mkdir(parents=True)
-                mirror = self.make_mirror(temp_root / f"{label}-workspace")
+                ran = self.run_mode(label, kernel_name, temp_root)
                 executed_notebooks = []
-                for notebook_source, notebook_name in self.notebooks_for_mode(label):
-                    notebook_path = temp_root / f"{label}-materialized" / notebook_name
-                    notebook_path.parent.mkdir(parents=True, exist_ok=True)
-                    jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
-                    executed = temp_root / f"{label}-executed" / notebook_name
-                    executed.parent.mkdir(parents=True, exist_ok=True)
-                    mode_environment = {**mode_config.get("environment", {}), **self.execution_environment(mirror)}
-                    prior_values = {key: os.environ.get(key) for key in mode_environment}
-                    os.environ.update({str(key): str(value) for key, value in mode_environment.items()})
-                    parameters = self.notebook_parameters(label, notebook_path, mirror)
-                    try:
-                        pm.execute_notebook(
-                            str(notebook_path),
-                            str(executed),
-                            kernel_name=kernel_name,
-                            parameters=parameters,
-                            cwd=str(self.project_dir(mirror)),
-                            log_output=True,
-                            **self.execution_options(mirror),
-                        )
-                    finally:
-                        for key, prior_value in prior_values.items():
-                            if prior_value is None:
-                                os.environ.pop(key, None)
-                            else:
-                                os.environ[key] = prior_value
-
-
+                for notebook_name, executed in ran.executed:
                     # Keep both executed notebooks; their report artifacts share
                     # the clean mirror export tree and are copied after both runs.
-                    self.export_report(executed, mirror)
-                    notebook_data = json.loads(executed.read_text(encoding="utf-8"))
-                    recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
-                    if any(recorded_parameters.get(key) != value for key, value in parameters.items()):
-                        raise RuntimeError(
-                            f"Papermill recorded parameters {recorded_parameters!r} "
-                            f"for {notebook_name}; expected {parameters!r}"
-                        )
-                    errors = [
-                        cell.get("id", f"cell-{index}")
-                        for index, cell in enumerate(notebook_data.get("cells", []))
-                        if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
-                    ]
-                    if errors:
-                        raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
                     notebook_relative = Path("notebooks") / notebook_name
                     captured_notebook = run_dir / notebook_relative
                     captured_notebook.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(executed, captured_notebook)
                     executed_notebooks.append(notebook_relative.as_posix())
-                shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
+                shutil.copytree(ran.exports, run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
                 records[label] = {
                     "executed_notebooks": executed_notebooks,
