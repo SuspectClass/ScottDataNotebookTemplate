@@ -49,7 +49,7 @@ FOCUS_ELECTION = None
 from pathlib import Path
 import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
-from notebook_project.config import load_report, effective_parameters
+from notebook_project.config import load_report, effective_parameters, location_base
 from notebook_project.figures import FigureManager, configure_style
 from notebook_project.interactive_report import InteractiveReport
 from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
@@ -62,7 +62,8 @@ report = load_report(project_root, REPORT_CONFIG, REPORT_ID)
 parameters = effective_parameters(report, overrides={k: v for k, v in {"ELECTIONS": ELECTIONS, "FOCUS_ELECTION": FOCUS_ELECTION}.items() if v is not None})
 ELECTIONS = parameters["ELECTIONS"]
 FOCUS_ELECTION = parameters["FOCUS_ELECTION"]
-input_root = project_root / (INPUT_ROOT or report.input_root)
+input_location = INPUT_ROOT or report.input_root
+input_root = location_base(project_root, input_location) / input_location
 configure_style()
 figman = FigureManager(report.figures)
 report_display = ReportDisplay()

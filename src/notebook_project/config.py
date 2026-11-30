@@ -1,7 +1,9 @@
 """Explicit report configuration; all relative paths start at project_root."""
 from dataclasses import dataclass, field
 from pathlib import Path
+import os
 import re
+import subprocess
 import tomllib
 
 
@@ -32,6 +34,51 @@ def location_path(value: str) -> Path:
     if not value or path.is_absolute() or "\\" in value:
         raise ValueError(f"Expected a relative directory path (it may start with ..): {value!r}")
     return path
+
+
+def _git(root: Path, *args: str) -> list[str]:
+    """Output lines of ``git -C root args``; a Git failure is an error, not an empty answer."""
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f"git {' '.join(args)} failed in {root}: {result.stderr.strip()} "
+                           "(NOTEBOOK_PROJECT_ROOT names the main checkout without asking Git)")
+    return result.stdout.splitlines()
+
+
+def shared_root(project_root: Path) -> Path:
+    """The project root of the main checkout, when ``project_root`` is a linked Git worktree.
+
+    ``NOTEBOOK_PROJECT_ROOT`` names it explicitly and wins. Otherwise Git is asked. Outside a
+    Git repository, or with Git not installed, there is no worktree and this is ``project_root``
+    itself. A Git command that fails inside a repository raises.
+    """
+    root = project_root.resolve()
+    if override := os.environ.get("NOTEBOOK_PROJECT_ROOT"):
+        return Path(override).expanduser().resolve()
+    if not any((directory / ".git").exists() for directory in (root, *root.parents)):
+        return root
+    try:
+        git_dir, common_dir = (Path(os.path.normpath(root / line)) for line in _git(root, "rev-parse", "--git-dir", "--git-common-dir"))
+    except FileNotFoundError:  # Git is not installed
+        return root
+    if git_dir == common_dir:  # the main checkout (whatever its core.bare says)
+        return root
+    (top,) = _git(root, "rev-parse", "--show-toplevel")  # only a linked worktree has one to ask for
+    return common_dir.parent / root.relative_to(top)
+
+
+def location_base(project_root: Path, value: str | Path) -> Path:
+    """The directory a relative location setting is measured from.
+
+    A location inside the project (``exports``, ``.snapshots``) is measured from the project
+    root. One that leaves it holds files kept outside Git, which a worktree shares with its main
+    checkout, so it is measured from the main checkout (`shared_root`). After normalizing, a
+    relative path leaves the project exactly when it starts with ``..``: ``../data``,
+    ``../..`` and ``exports/../../x`` all do.
+    """
+    if Path(os.path.normpath(value)).parts[:1] == ("..",):
+        return shared_root(project_root)
+    return project_root.resolve()
 
 
 def expand_inputs(directory: Path, patterns: list[str]) -> list[Path]:
@@ -132,9 +179,11 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
 def output_directory(project_root: Path, report: Report, output_root: Path | str | None = None) -> Path:
     """Where a report's files and manifest live: ``<output_root>/<report id>/``.
 
-    ``output_root`` defaults to the report's own setting and is relative to the project root.
+    ``output_root`` defaults to the report's own setting and is relative to the project root
+    (to the main checkout's root when it leaves the project, see `location_base`).
     """
-    return (project_root.resolve() / (output_root or report.output_root)).resolve() / report.id
+    location = output_root or report.output_root
+    return (location_base(project_root, location) / location).resolve() / report.id
 
 
 def load_reports(project_root: Path, config: str = "config/reports.toml") -> list[Report]:
