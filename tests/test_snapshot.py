@@ -66,6 +66,7 @@ def project(tmp_path, monkeypatch):
             archive.writestr('word/document.xml','<document>count</document>')
             archive.writestr('docProps/core.xml','<date>now</date>')
     monkeypatch.setattr('notebook_project.baseline_runner.pm.execute_notebook', execute)
+    monkeypatch.setattr('notebook_project.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export)
     return tmp_path
 
@@ -1053,3 +1054,73 @@ def test_ignore_tsv_columns_must_map_file_names_to_column_lists(project,value):
     (project/'config/reports.toml').write_text(CONFIG+f'\n[snapshot]\nignore_tsv_columns = {value}\n')
     with pytest.raises(ValueError,match='ignore_tsv_columns'):
         SnapshotAdapter(project)
+
+
+# --- sealing: every run of a mode ends with a manifest of what is in its exports --------------
+
+def test_a_capture_seals_each_modes_exports(project):
+    adapter,run=capture(project)
+    for mode,value in (('example/default',40),('example/earlier',41)):
+        exports=run/mode/'exports'
+        manifest=json.loads((exports/'manifest.json').read_text())
+        assert manifest['status']=='complete' and manifest['kind']=='run' and manifest['report_id']=='example'
+        assert manifest['parameters']=={'VALUE':value}  # the mode's own settings
+        assert set(manifest['artifacts'])=={p.relative_to(exports).as_posix() for p in exports.rglob('*') if p.is_file() and p.name!='manifest.json'}
+        assert manifest['inputs']=={'data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
+        assert manifest['lock_sha256'] and manifest['python'] and manifest['platform']
+    assert adapter.verify(run)['verified']
+
+
+def test_manifests_are_compared_by_what_was_asked_of_the_run_not_what_it_ran_on(project, tmp_path):
+    adapter=SnapshotAdapter(project)
+    manifest={'schema_version':3,'kind':'run','status':'complete','report_id':'example','report_config':'config/reports.toml',
+              'parameters':{'VALUE':40},'run_id':'a','created_at':'then','git':{'commit':'1'},'artifacts':{'x':'1'},
+              'inputs':{'data.csv':'h'},'lock_sha256':'l','python':'3.14.0','pandoc':'pandoc 3.1'}
+    first,second=tmp_path/'first'/'manifest.json',tmp_path/'second'/'manifest.json'
+    for path,change in ((first,{}),(second,{'run_id':'b','created_at':'now','git':{'commit':'2'},'artifacts':{'x':'2'},
+                                            'inputs':{'data.csv':'other'},'lock_sha256':'m','python':'3.15.0','pandoc':'pandoc 4'})):
+        path.parent.mkdir()
+        path.write_text(json.dumps({**manifest,**change}))
+    assert adapter._artifact_value(first)==adapter._artifact_value(second)
+    second.write_text(json.dumps({**manifest,'parameters':{'VALUE':41}}))
+    assert adapter._artifact_value(first)!=adapter._artifact_value(second)
+
+
+def test_a_capture_refuses_when_the_environment_has_drifted_from_the_lock(project, monkeypatch):
+    def drifted(root):
+        raise RuntimeError('The installed environment does not match poetry.lock (run `poetry sync`)')
+
+    monkeypatch.setattr('notebook_project.seal.require_locked_environment',drifted)
+    with pytest.raises(RuntimeError,match='poetry sync'):
+        capture(project)
+
+
+def test_a_manifest_that_would_record_an_absolute_path_is_refused(project, tmp_path, monkeypatch):
+    from notebook_project import seal
+    adapter=SnapshotAdapter(project)
+    exports=tmp_path/'exports'
+    exports.mkdir()
+    monkeypatch.setattr(seal,'produced_files',lambda directory:{'/etc/passwd':'0'})
+    with pytest.raises(ValueError,match='absolute paths'):
+        seal.seal_exports(adapter,'example/default',exports)
+    assert not (exports/'manifest.json').exists()
+
+
+def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
+    from notebook_project.seal import compare_folder, produced_files
+    (tmp_path/'sub').mkdir()
+    (tmp_path/'report.md').write_text('one')
+    (tmp_path/'sub'/'t.tsv').write_text('t')
+    (tmp_path/'.DS_Store').write_text('junk')
+    (tmp_path/'failed-run').mkdir()
+    (tmp_path/'failed-run'/'executed.ipynb').write_text('{}')
+    (tmp_path/'manifest.json').write_text('{}')
+    listed=produced_files(tmp_path)
+    assert set(listed)=={'report.md','sub/t.tsv'}  # not the manifest, the junk or a failed run's notebook
+    found=compare_folder(tmp_path,{'artifacts':listed})
+    assert (found.missing,found.unlisted,found.changed)==([],[],[]) and found.problems()==[]
+    (tmp_path/'report.md').write_text('edited')
+    (tmp_path/'sub'/'t.tsv').unlink()
+    (tmp_path/'extra.txt').write_text('x')
+    found=compare_folder(tmp_path,{'artifacts':listed})
+    assert found.problems()==['missing: sub/t.tsv','not listed in the manifest: extra.txt','changed since it was hashed: report.md']

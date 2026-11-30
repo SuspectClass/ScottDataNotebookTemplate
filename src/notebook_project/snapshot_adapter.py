@@ -1,14 +1,21 @@
 """Adapter that binds the shared snapshot behavior to this project's report registry."""
 from pathlib import Path
+import json
 import os
 import tomllib
 
 from .config import expand_inputs, load_reports, effective_parameters, location_base, relative_path, shared_root
+from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .report_export import export_report
+from .seal import seal_exports
 from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory, snapshot_timeout
 
 
 class SnapshotAdapter(SnapshotBase):
+    input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
+    check_lock = True  # a run refuses to seal unless the installed packages match poetry.lock
+    _run_git = None  # the Git state a single run started from (see git_at_start)
+
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
         self.root = root.resolve()
         self.config = str(relative_path(config))
@@ -40,7 +47,13 @@ class SnapshotAdapter(SnapshotBase):
         # checkout, in a worktree; the default ".snapshots" stays in the worktree).
         return Path(os.path.normpath(location_base(self.root, self.snapshot_dir) / self.snapshot_dir))
 
+    def configure_input_dir(self, path):
+        """Read the inputs from `path` instead of the report's input_root."""
+        self.input_override = Path(path).expanduser().resolve()
+
     def input_directory(self, report):
+        if self.input_override:
+            return self.input_override
         # Normalized, not resolved: "../data" stays a sibling of the project.
         return Path(os.path.normpath(location_base(self.root, report.input_root) / report.input_root))
 
@@ -70,3 +83,36 @@ class SnapshotAdapter(SnapshotBase):
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
         export_report(executed, self.exports_directory(mirror), report)
 
+
+    def git_at_start(self):
+        """The Git state the run started from, read once and reused (a seal must not re-read it).
+
+        A capture reads it when it begins (begin_capture, which also warns about an unclean tree).
+        A single run reads it the first time it is asked, at its start, and warns once there.
+        """
+        started = getattr(self, "_started", None)
+        if started and "git" in started:
+            return started["git"]
+        if self._run_git is None:
+            self._run_git = read_git_state(self.root, skip=self.skip_git)
+            warn_if_unclean(self._run_git, "run")
+        return self._run_git
+
+    def finalize_exports(self, label, exports):
+        # Every run of a mode ends with its exports sealed: a manifest of what is in them and
+        # what made them. A capture's per-mode folder is then a sealed run folder too.
+        seal_exports(self, label, exports)
+
+    def _artifact_value(self, path):
+        """Compare each run's sealed manifest by what was asked of the run, not what it ran on.
+
+        The kind of run, its status and its settings are compared. Everything else in it is
+        provenance (code commit, inputs, lockfile, interpreter, Pandoc, time), which a snapshot
+        already reports separately under `provenance` without making the outputs unequal, and
+        the hashes of the files are not needed because the files themselves are compared.
+        """
+        if path.name == "manifest.json":
+            value = json.loads(path.read_text(encoding="utf-8"))
+            return {key: value.get(key) for key in
+                    ("schema_version", "kind", "status", "report_id", "report_config", "parameters")}
+        return super()._artifact_value(path)
