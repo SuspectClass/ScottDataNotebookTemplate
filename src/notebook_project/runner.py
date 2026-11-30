@@ -2,7 +2,6 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import asdict
-import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,7 @@ import nbformat
 import papermill
 from .config import RESERVED, expand_inputs, load_report, load_reports, output_directory, relative_path
 from .git_provenance import git_state as read_git_state, warn_if_unclean
+from .lockcheck import require_locked_environment
 from .report_export import export_report
 from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MIXED, file_digest, publish_files, read_manifest,
                            unlisted_files, write_manifest)
@@ -60,7 +60,8 @@ def environment(**values):
 
 def execute(project_root: Path, *, config: str = "config/reports.toml", report_id: str = "synthetic-voting",
             input_root: Path | None = None, output_root: Path | None = None,
-            parameters: dict | None = None, timeout: int = 120, skip_git: bool = False) -> Path:
+            parameters: dict | None = None, timeout: int = 120, skip_git: bool = False,
+            check_lock: bool = True) -> Path:
     """Run one report and write its outputs to ``<output_root>/<report id>/``.
 
     Files are overwritten in place. ``manifest.json`` there records the run (parameters,
@@ -68,8 +69,11 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     when the directory holds exactly this run's files, ``mixed`` when it also holds
     other files, ``failed`` when the run failed (the files are then from an earlier run).
     Provenance describes the state the run started from; nothing re-checks it afterwards.
+    Unless ``check_lock`` is false, the run refuses to start when the installed packages
+    differ from ``poetry.lock``.
     """
     root = project_root.resolve()
+    environment_matches_lock = require_locked_environment(root) if check_lock else None  # fail before a long run
     report = load_report(root, config, report_id)
     inputs = (root / (input_root or report.input_root)).resolve()
     destination = output_directory(root, report, output_root)
@@ -125,7 +129,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         "report_config": str(config_path.relative_to(root)), "report_contract": asdict(report),
         "execution_parameters": injected, "parameters": effective, "inputs": input_hashes, "git": git,
         "lock_sha256": digest(root / "poetry.lock") if (root / "poetry.lock").is_file() else None,
-        "python": sys.version, "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
+        "environment_matches_lock": environment_matches_lock, "python": sys.version,
         "pandoc": subprocess.check_output(["pandoc", "--version"], text=True).splitlines()[0],
         "execution": {"timeout_seconds": timeout, "kernel_executable": sys.executable, "offline_guard": True},
         "artifacts": produced,
