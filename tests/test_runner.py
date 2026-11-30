@@ -132,6 +132,16 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     assert manifest["environment_matches_lock"] is True and "packages" not in manifest
 
 
+def test_the_manifest_records_the_settings_the_run_used(fake_run):
+    destination = fake_run(parameters={"FOCUS_ELECTION": "2024-11-05"})
+    manifest = json.loads((destination / "manifest.json").read_text())
+    assert manifest["parameters"]["FOCUS_ELECTION"] == "2024-11-05"  # the declared defaults with the override applied
+    assert set(manifest["parameters"]) >= {"ELECTIONS", "FOCUS_ELECTION"}
+    injected = manifest["execution_parameters"]  # everything the notebook was given, reserved names included
+    assert injected["FOCUS_ELECTION"] == "2024-11-05" and injected["AUTOMATED_RUN"] is True
+    assert injected["REPORT_ID"] == "synthetic-voting"
+
+
 def test_a_drifted_environment_stops_the_run_before_it_starts(fake_run, monkeypatch):
     def drifted(root):
         raise RuntimeError("The installed environment does not match poetry.lock (run `poetry sync`)")
