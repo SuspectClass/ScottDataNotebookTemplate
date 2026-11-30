@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 from .config import load_report
-from .report_export import export_report
 from .runner import clean_exports, execute, materialize
 
 
@@ -80,16 +79,15 @@ def main() -> int:
         "execute": "Run the example report in a fresh kernel and write its outputs to <output_root>/<report>/",
         "clean-exports": "Delete the output directories of the configured reports (all, or one with --report)",
         "materialize": "Create the local .ipynb working copy from the tracked source (never overwrites)",
-        "export": "Build the report files from an executed notebook",
         "smoke": "Run the synthetic report end to end and check its outputs",
         "hygiene": "Check that generated or private files are not tracked by Git",
         "versions": "Print the Python, package and tool versions a run depends on",
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
-        if command in {"execute", "materialize", "export", "clean-exports"}:
+        if command in {"execute", "materialize", "clean-exports"}:
             sub.add_argument("--config", default="config/reports.toml")
-        if command in {"execute", "materialize", "export"}:
+        if command in {"execute", "materialize"}:
             sub.add_argument("--report", default="synthetic-voting")
         if command == "clean-exports":
             sub.add_argument("--report", help="Only this report (default: every configured report)")
@@ -102,9 +100,6 @@ def main() -> int:
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
             sub.add_argument("--destination", type=Path, default=Path("notebooks/example_report.ipynb"))
-        if command == "export":
-            sub.add_argument("--notebook", type=Path, required=True)
-            sub.add_argument("--destination", type=Path, required=True, help="New or empty directory")
     args = parser.parse_args()
     root = args.project_root.resolve()
     try:
@@ -118,9 +113,6 @@ def main() -> int:
             report = load_report(root, args.config, args.report)
             materialize(root / report.source, root / args.destination)
             print(root / args.destination)
-        elif args.command == "export":
-            report = load_report(root, args.config, args.report)
-            export_report(root / args.notebook, root / args.destination, report)
         elif args.command == "execute":
             print(execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
                           output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,

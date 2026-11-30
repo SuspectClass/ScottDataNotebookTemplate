@@ -102,21 +102,23 @@ needed, including for snapshots.
 
 ## 2. Notebook runner
 
-Materializes a tracked Jupytext source, executes it with Papermill in a temporary
-kernel spec, exports the reports from the executed notebook into
-`<output_root>/<report id>/`, and writes a manifest there (parameters, Git state, input
-hashes, tool versions, and a `complete`/`mixed`/`failed` status), and refuses to run when
-the installed packages differ from `poetry.lock`.
+Runs a report in a temporary directory through `BaselineRunner.run_mode` (the code a snapshot
+capture uses), which executes the tracked Jupytext source with Papermill in a temporary kernel
+spec, exports the report and seals the exports with a manifest (`pkg/seal.py`). Only when the run
+has succeeded are its files copied into `<output_root>/<report id>/` and the manifest copied in
+last. The manifest holds no absolute paths: parameters, Git state, input hashes, lock and tool
+versions and a `complete`/`mixed`/`failed` status. The run refuses to start when the installed
+packages differ from `poetry.lock`.
 
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 15 Run manifest (including `pkg/lockcheck.py`) |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`run_mode` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | export | smoke | hygiene | versions`
+Commands: `poetry run poe execute | clean-exports | materialize | smoke | hygiene | versions`
 (the `notebook-project` script).
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
@@ -344,19 +346,20 @@ A report's output folder carries a `manifest.json` that says what produced it an
 is one run's output: `complete`, `mixed` or `failed` (see "Execute and export" in
 `README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
 a folder `mixed`; `git_provenance.py` records the Git state; `lockcheck.py` compares the
-installed packages with `poetry.lock`.
+installed packages with `poetry.lock`; `seal.py` writes the manifest into a mode's exports (the
+adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py` |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
-| Depends on | none (standard library) |
+| Depends on | 1 Report registry (`pkg/seal.py` reads the declared inputs); the rest is standard library |
 
-With a project's own runner: write the run's files to a scratch directory, call
-`publish_files(produced_dir, destination, previous_manifest)`, build the manifest and call
-`write_manifest` last, and have any later writer into the folder call `mark_mixed`. Treat
+With a project's own runner: run the mode with `run_mode` (the adapter seals it), mark the
+folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
+copy the manifest in last, and have any later writer into the folder call `mark_mixed`. Treat
 only `complete` as one run's output.
 
 ---
@@ -436,10 +439,11 @@ figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
 interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
-runner.py          -> config, git_provenance, lockcheck, report_export, run_manifest
-cli.py             -> config, report_export, runner
+runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
+cli.py             -> config, runner
 snapshot_base.py    -> baseline_runner, git_provenance
-snapshot_adapter.py-> config, report_export, snapshot_base
+seal.py            -> config, lockcheck, run_manifest
+snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```
 
