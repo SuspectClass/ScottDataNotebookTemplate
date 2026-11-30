@@ -85,9 +85,29 @@ def refresh(path):
 
 
 def test_core_is_copied_and_inherited():
-    for method in ('capture','accept','repeat','cleanup','_review_files','_review_diff','_image_compare_html'):
+    for method in ('capture','run_mode','accept','repeat','cleanup','_review_files','_review_diff','_image_compare_html'):
         assert getattr(SnapshotAdapter,method) is getattr(BaselineRunner,method)
-    assert 'for label, mode_config in self.run_modes.items()' in inspect.getsource(BaselineRunner.capture)
+    assert 'self.run_mode(label, kernel_name, temp_root)' in inspect.getsource(BaselineRunner.capture)
+
+
+def test_run_mode_runs_one_mode_in_a_workspace_and_returns_what_it_left(project, tmp_path):
+    adapter=SnapshotAdapter(project)
+    workspace=tmp_path/'scratch'
+    workspace.mkdir()
+    adapter.prepare_kernel(workspace/'jupyter')
+    assert (workspace/'jupyter/kernels'/adapter.default_kernel_name/'kernel.json').is_file()
+    ran=adapter.run_mode('example/earlier',adapter.default_kernel_name,workspace)
+    assert [name for name,_ in ran.executed]==['example.ipynb'] and ran.executed[0][1].is_file()
+    assert ran.exports.is_relative_to(workspace) and (ran.exports/'example.md').is_file()
+    assert 'Count: 41' in (ran.exports/'example.md').read_text()  # the mode's own parameters
+    assert not (project/'.snapshots').exists()  # nothing was captured
+
+
+def test_the_notebooks_printed_output_is_shown_unless_a_run_turns_it_off(project, monkeypatch):
+    adapter=SnapshotAdapter(project)
+    assert adapter.execution_options(project)['log_output'] is True
+    adapter.log_output=False
+    assert adapter.execution_options(project)['log_output'] is False
 
 
 def test_registry_and_defaults(project):

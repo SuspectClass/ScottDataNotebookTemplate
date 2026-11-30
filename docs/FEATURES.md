@@ -210,6 +210,11 @@ poetry run poe snapshot accept           # when you are happy
 Commands and behavior: `poetry run poe snapshot help` and the "Snapshots and baseline
 review" section of the README.
 
+A capture runs each mode through `BaselineRunner.run_mode`, which runs one mode's notebooks in a
+scratch directory and exports the report; `prepare_kernel` writes the kernel spec it uses. A
+project can call both to run a single mode (set `adapter.log_output = False` to silence the
+notebook's own output) with the same code the snapshots use.
+
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
