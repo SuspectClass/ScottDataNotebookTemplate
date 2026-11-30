@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import tomllib
 
-from .config import expand_inputs, load_reports, effective_parameters, relative_path
+from .config import expand_inputs, load_reports, effective_parameters, location_base, relative_path, shared_root
 from .report_export import export_report
 from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory, snapshot_timeout
 
@@ -34,15 +34,25 @@ class SnapshotAdapter(SnapshotBase):
                 params = effective_parameters(r, m)
                 self.members[f"{r.id}/{m}"] = (r, params)
 
+    @property
+    def baseline_root(self):
+        # Normalized, not resolved: "../snapshots" stays a sibling of the project (of the main
+        # checkout, in a worktree; the default ".snapshots" stays in the worktree).
+        return Path(os.path.normpath(location_base(self.root, self.snapshot_dir) / self.snapshot_dir))
+
     def input_directory(self, report):
         # Normalized, not resolved: "../data" stays a sibling of the project.
-        return Path(os.path.normpath(self.root / report.input_root))
+        return Path(os.path.normpath(location_base(self.root, report.input_root) / report.input_root))
 
     @property
     def base_dir(self):
         """Input names are recorded relative to the nearest directory containing the
-        project and every input root (the project's parent for ../data)."""
-        return Path(os.path.commonpath([self.root, *(self.input_directory(r) for r in self.reports)]))
+        project and every input root (the project's parent for ../data). In a worktree whose inputs
+        are shared with the main checkout, the main checkout stands in for the project, so the names
+        match those recorded from the main checkout."""
+        inputs = [self.input_directory(r) for r in self.reports]
+        anchor = shared_root(self.root) if any(location_base(self.root, r.input_root) != self.root for r in self.reports) else self.root
+        return Path(os.path.commonpath([anchor, *inputs]))
 
     @property
     def source_inputs(self):

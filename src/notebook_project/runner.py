@@ -13,7 +13,8 @@ import uuid
 import jupytext
 import nbformat
 import papermill
-from .config import RESERVED, expand_inputs, load_report, load_reports, output_directory, relative_path
+from .config import (RESERVED, expand_inputs, load_report, load_reports, location_base, output_directory,
+                     relative_path)
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .lockcheck import require_locked_environment
 from .report_export import export_report
@@ -75,7 +76,8 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     root = project_root.resolve()
     environment_matches_lock = require_locked_environment(root) if check_lock else None  # fail before a long run
     report = load_report(root, config, report_id)
-    inputs = (root / (input_root or report.input_root)).resolve()
+    location = input_root or report.input_root
+    inputs = (location_base(root, location) / location).resolve()
     destination = output_directory(root, report, output_root)
     if timeout <= 0:
         raise ValueError("Cell timeout must be positive")
