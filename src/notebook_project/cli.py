@@ -97,6 +97,7 @@ def main() -> int:
             sub.add_argument("--input-root", type=Path)
             sub.add_argument("--output-root", type=Path, help="Where report directories go (default: the report's output_root, exports)")
             sub.add_argument("--no-git", action="store_true", help="Do not record Git provenance (for a broken Git)")
+            sub.add_argument("--no-lock-check", action="store_true", help="Run even if the installed packages differ from poetry.lock")
             sub.add_argument("--parameters", default="{}", help="JSON object of declared non-secret report parameters")
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
@@ -123,7 +124,7 @@ def main() -> int:
         elif args.command == "execute":
             print(execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
                           output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
-                          skip_git=args.no_git))
+                          skip_git=args.no_git, check_lock=not args.no_lock_check))
         elif args.command == "clean-exports":
             removed = clean_exports(root, config=args.config, report_id=args.report)
             print("\n".join(f"Removed {path}" for path in removed) or "Nothing to remove.")

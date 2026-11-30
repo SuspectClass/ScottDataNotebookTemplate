@@ -13,8 +13,10 @@ Imports nothing else from this package, so any writer can mark a directory mixed
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import tempfile
 
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
@@ -26,16 +28,35 @@ def file_digest(path: Path) -> str:
 
 
 def read_manifest(directory: Path) -> dict | None:
+    """The folder's manifest, or None when it has none (a folder that makes no claim).
+
+    A manifest that exists but cannot be read is an error, not an absent one: treating it
+    as absent would let a run or a writer silently ignore a damaged record.
+    """
     path = directory / MANIFEST_FILE
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return None
-    return value if isinstance(value, dict) else None
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise ValueError(f"{path} is not valid JSON ({error}); delete it or restore it") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} is not a manifest: expected a JSON object")
+    return value
 
 
 def write_manifest(directory: Path, manifest: dict) -> None:
-    (directory / MANIFEST_FILE).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    """Write the manifest through a temporary file in the same folder, so it is replaced whole or not at all."""
+    handle, temporary = tempfile.mkstemp(dir=directory, prefix=".manifest-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        os.replace(temporary, directory / MANIFEST_FILE)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def mark_mixed(directory: Path, reason: str) -> None:
