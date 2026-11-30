@@ -1,33 +1,16 @@
-"""Materialize tracked sources, execute in an explicit kernel, then export."""
-from contextlib import contextmanager
+"""Run a report in a scratch directory, then publish its sealed exports."""
 from datetime import datetime, timezone
-from dataclasses import asdict
-import json
-import os
-from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
-import uuid
 import jupytext
 import nbformat
-import papermill
-from .config import (RESERVED, expand_inputs, load_report, load_reports, location_base, output_directory,
-                     relative_path)
-from .git_provenance import git_state as read_git_state, warn_if_unclean
+from pathlib import Path
+from .config import RESERVED, expand_inputs, load_report, load_reports, location_base, output_directory
 from .lockcheck import require_locked_environment
-from .report_export import export_report
-from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MIXED, file_digest, publish_files, read_manifest,
-                           unlisted_files, write_manifest)
-
-
-def digest(path: Path) -> str:
-    return file_digest(path)
-
-
-def write_json(path: Path, value: object) -> None:
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
+from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
+from .snapshot_adapter import SnapshotAdapter
 
 
 # The kernel is not stored in the tracked .py (see jupytext.toml), so a fresh notebook names it
@@ -45,36 +28,27 @@ def materialize(source: Path, destination: Path) -> None:
     nbformat.write(notebook, destination)
 
 
-@contextmanager
-def environment(**values):
-    previous = {key: os.environ.get(key) for key in values}
-    os.environ.update({key: str(value) for key, value in values.items()})
-    try:
-        yield
-    finally:
-        for key, value in previous.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
-
-
 def execute(project_root: Path, *, config: str = "config/reports.toml", report_id: str = "synthetic-voting",
             input_root: Path | None = None, output_root: Path | None = None,
             parameters: dict | None = None, timeout: int = 120, skip_git: bool = False,
             check_lock: bool = True) -> Path:
     """Run one report and write its outputs to ``<output_root>/<report id>/``.
 
-    Files are overwritten in place. ``manifest.json`` there records the run (parameters,
-    Git state, input hashes, tool versions, produced files) and its status: ``complete``
-    when the directory holds exactly this run's files, ``mixed`` when it also holds
-    other files, ``failed`` when the run failed (the files are then from an earlier run).
+    The report runs in a scratch directory through `BaselineRunner.run_mode`, the code a
+    snapshot capture uses, which also seals its exports with a manifest. Only when the run has
+    succeeded are its files copied into the output directory (replacing this report's earlier
+    files in place) and the manifest copied in last. ``manifest.json`` there records the run
+    (parameters, Git state, input hashes, tool versions, produced files) and its status:
+    ``complete`` when the directory holds exactly this run's files, ``mixed`` when it also holds
+    other files, ``failed`` when the run failed or was interrupted while replacing files (the
+    files are then from an earlier run, or part old and part new).
     Provenance describes the state the run started from; nothing re-checks it afterwards.
     Unless ``check_lock`` is false, the run refuses to start when the installed packages
     differ from ``poetry.lock``.
     """
     root = project_root.resolve()
-    environment_matches_lock = require_locked_environment(root) if check_lock else None  # fail before a long run
+    if check_lock:
+        require_locked_environment(root)  # fail before a long run
     report = load_report(root, config, report_id)
     location = input_root or report.input_root
     inputs = (location_base(root, location) / location).resolve()
@@ -84,62 +58,62 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     overrides = parameters or {}
     if set(overrides) - set(report.parameters) or RESERVED.intersection(overrides):
         raise ValueError("Only declared report parameters may be overridden")
-    effective = {**report.parameters, **overrides}
-    input_files = expand_inputs(inputs, report.inputs)  # raises if a declared input is missing
+    expand_inputs(inputs, report.inputs)  # raises if a declared input is missing
     if destination == inputs or destination.is_relative_to(inputs) or inputs.is_relative_to(destination):
         raise ValueError("Output directory and input directory must not contain each other")
-    config_path = (root / config).resolve()
-    if not config_path.is_relative_to(root):
+    if not (root / config).resolve().is_relative_to(root):
         raise ValueError("Report config must be inside the project root")
-    git = read_git_state(root, skip=skip_git)
-    warn_if_unclean(git, "run")
-    input_hashes = {path.relative_to(inputs).as_posix(): digest(path) for path in input_files}
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
+    adapter = SnapshotAdapter(root, config, report_id)
+    adapter.configure_input_dir(inputs)
+    adapter.timeout, adapter.skip_git, adapter.check_lock = timeout, skip_git, check_lock
+    adapter.log_output = False  # a single run reports progress, not the notebook's printed output
+    label = f"{report.id}/default"
+    adapter.members[label] = (report, {**adapter.members[label][1], **overrides})
+    adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
+    run_id = new_run_id()
     previous = read_manifest(destination)
-    # Scratch space (generated notebook, executed notebook, kernel spec, the exporter's
-    # output) is private to the run; only the report files are published.
     with tempfile.TemporaryDirectory(prefix="notebook-run-") as scratch_name:
         scratch = Path(scratch_name)
-        materialized, executed, produced_dir = scratch / "materialized.ipynb", scratch / "executed.ipynb", scratch / "report"
-        materialize(root / relative_path(report.source), materialized)
-        kernel_name = "report-" + uuid.uuid4().hex
-        kernel_dir = scratch / "jupyter" / "kernels" / kernel_name
-        kernel_dir.mkdir(parents=True)
-        write_json(kernel_dir / "kernel.json", {
-            "argv": [sys.executable, "-m", f"{__package__}.kernel", "-f", "{connection_file}"],
-            "display_name": "Isolated project report kernel", "language": "python",
-            "env": {"MPLBACKEND": "Agg", "PYTHONDONTWRITEBYTECODE": "1"},
-        })
-        injected = {**effective, "PROJECT_ROOT": str(root), "INPUT_ROOT": str(inputs),
-                    "OUTPUT_ROOT": str(produced_dir), "TEMPLATE_NOTEBOOK_PATH": str(materialized),
-                    "REPORT_CONFIG": str(config_path), "REPORT_ID": report.id, "AUTOMATED_RUN": True}
+        executed = scratch / f"{label}-executed" / adapter.notebook_name_for(report)
+        publishing = False
         try:
-            with environment(JUPYTER_PATH=str(scratch / "jupyter")):
-                papermill.execute_notebook(str(materialized), str(executed),
-                                          parameters=injected, kernel_name=kernel_name, cwd=str(root),
-                                          execution_timeout=timeout, start_timeout=60, progress_bar=sys.stderr.isatty())
-            export_report(executed, produced_dir, report)
+            adapter.prepare_kernel(scratch / "jupyter")
+            ran = adapter.run_mode(label, adapter.default_kernel_name, scratch)
+            manifest = read_manifest(ran.exports)
+            if manifest is None:
+                raise RuntimeError("The run did not seal its exports (no manifest.json)")
+            (ran.exports / MANIFEST_FILE).unlink()  # it is copied last, below
+            # From here the files change. Until the new manifest replaces it, the manifest must not
+            # say complete over them, and this marker also covers an interrupt or a kill.
+            destination.mkdir(parents=True, exist_ok=True)
+            write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED,
+                                         "failure": _failure(run_id, PublishNotFinished(
+                                             "a run was replacing the files and did not finish; "
+                                             "they may be part old, part new"))})
+            publishing = True
+            publish_files(ran.exports, destination, previous)
+            found = compare_folder(destination, manifest)
+            if found.missing or found.changed:  # what was just copied must be what the manifest lists
+                raise ValueError("The published files do not match the run's manifest: " + "; ".join(
+                    FolderDifferences(found.missing, [], found.changed).problems()[:10]))
+            if found.unlisted:  # the folder holds files this run did not produce, so it is not one run's output
+                manifest.update(status=MIXED, mixed_reason=f"files this run did not produce: {', '.join(found.unlisted)}")
+            write_manifest(destination, manifest)
         except Exception as error:
             _record_failure(destination, previous, run_id, error, executed)
-            print(f"Run failed; details in {destination / FAILED_DIR}", file=sys.stderr)
+            if publishing:
+                print("Run failed while replacing the exports: they may be part old, part new, and their "
+                      f"manifest is marked failed. Run again. Details in {destination / FAILED_DIR}", file=sys.stderr)
+            else:
+                print(f"Run failed; the earlier exports are unchanged. Details in {destination / FAILED_DIR}",
+                      file=sys.stderr)
             raise
-        produced = publish_files(produced_dir, destination, previous)
-    extras = unlisted_files(destination, produced)
-    manifest = {
-        "schema_version": 3, "kind": "run", "run_id": run_id, "created_at": datetime.now(timezone.utc).isoformat(),
-        "status": MIXED if extras else COMPLETE, "report_id": report.id,
-        "report_config": str(config_path.relative_to(root)), "report_contract": asdict(report),
-        "execution_parameters": injected, "parameters": effective, "inputs": input_hashes, "git": git,
-        "lock_sha256": digest(root / "poetry.lock") if (root / "poetry.lock").is_file() else None,
-        "environment_matches_lock": environment_matches_lock, "python": sys.version,
-        "pandoc": subprocess.check_output(["pandoc", "--version"], text=True).splitlines()[0],
-        "execution": {"timeout_seconds": timeout, "kernel_executable": sys.executable, "offline_guard": True},
-        "artifacts": produced,
-    }
-    if extras:
-        manifest["mixed_reason"] = f"files this run did not produce: {', '.join(extras)}"
-    write_manifest(destination, manifest)
     return destination
+
+
+def _failure(run_id: str, error: BaseException) -> dict:
+    return {"run_id": run_id, "error_type": type(error).__name__, "message": str(error),
+            "at": datetime.now(timezone.utc).isoformat()}
 
 
 def _record_failure(destination: Path, previous: dict | None, run_id: str, error: Exception, executed: Path) -> None:
@@ -150,10 +124,9 @@ def _record_failure(destination: Path, previous: dict | None, run_id: str, error
     failed.mkdir()
     if executed.is_file():  # papermill writes it even when a cell fails
         shutil.copyfile(executed, failed / "executed.ipynb")
-    failure = {"run_id": run_id, "error_type": type(error).__name__, "message": str(error),
-               "at": datetime.now(timezone.utc).isoformat()}
     # A failed run changes nothing else: its manifest is the earlier run's, marked failed.
-    write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED, "failure": failure})
+    write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED,
+                                 "failure": _failure(run_id, error)})
 
 
 def clean_exports(project_root: Path, *, config: str = "config/reports.toml", report_id: str | None = None) -> list[Path]:
