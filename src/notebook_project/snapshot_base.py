@@ -283,9 +283,6 @@ class SnapshotBase(BaselineRunner):
     def verification_summary(self, parameters):
         return {"parameters": parameters}
 
-    def git_state(self):
-        return read_git_state(self.root, skip=self.skip_git)
-
     def git_identity(self):
         return self._started["git"]
 
@@ -329,7 +326,7 @@ class SnapshotBase(BaselineRunner):
     def begin_capture(self, snapshot):
         # Provenance describes the state the run STARTED from (see capture_metadata).
         self._started = {
-            "git": self.git_state(),
+            "git": read_git_state(self.root, skip=self.skip_git),
             "inputs": {str(p.relative_to(self.base_dir)): self.sha256(p) for p in self.source_inputs},
         }
         warn_if_unclean(self._started["git"], "capture")
