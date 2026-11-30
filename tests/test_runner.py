@@ -129,6 +129,19 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     assert fake_run.state["calls"][0]["cwd"] == str(runner.Path(__file__).resolve().parents[1])
     assert fake_run.state["calls"][0]["parameters"]["OUTPUT_ROOT"] != str(destination)  # scratch, not the real directory
     assert fake_run.state["calls"][0]["parameters"]["AUTOMATED_RUN"] is True
+    assert manifest["environment_matches_lock"] is True and "packages" not in manifest
+
+
+def test_a_drifted_environment_stops_the_run_before_it_starts(fake_run, monkeypatch):
+    def drifted(root):
+        raise RuntimeError("The installed environment does not match poetry.lock (run `poetry sync`)")
+
+    monkeypatch.setattr(runner, "require_locked_environment", drifted)
+    with pytest.raises(RuntimeError, match="poetry sync"):
+        fake_run()
+    assert fake_run.state["calls"] == [] and not fake_run.out.exists()
+    destination = fake_run(check_lock=False)  # the explicit opt-out
+    assert json.loads((destination / "manifest.json").read_text())["environment_matches_lock"] is None
 
 
 def test_a_rerun_replaces_its_own_files_and_leaves_other_files_alone(fake_run):
