@@ -57,6 +57,14 @@ works on any machine with the same layout. Input names in a capture's manifest a
 relative to the nearest directory holding both the repository and its input roots
 (`data/...` here).
 
+**From a Git worktree.** A worktree is another checkout of the repository in a different
+folder, so `../data` beside it would not exist. A location that leaves the repository
+(`../data`, `../exports`, `../snapshots`) is therefore measured from the main checkout, which
+the tools find through Git; a location inside it (`exports`, `.snapshots`) stays in the worktree.
+Set `NOTEBOOK_PROJECT_ROOT` to the main checkout's root to name it yourself. A worktree needs its
+own `poetry install`, and worktrees that run the same report share one output folder, so pass
+`--output-root` to give each its own.
+
 ## Manual environment setup
 
 For an existing configured project or recovery from an interrupted installation:
