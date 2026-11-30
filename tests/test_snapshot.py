@@ -241,14 +241,15 @@ def test_cli_help_defaults_and_optional_paths(project,capsys):
     capsys.readouterr()
 
 
-def test_cleanup_aborts_before_deleting_any_corrupt_capture(project):
+def test_cleanup_removes_a_corrupt_capture_like_any_other(project):
     adapter,first=capture(project)
     _,second=capture(project,'second')
     (second/'synthetic-placeholder').write_text('Not an export, retained diagnostic')
     (second/'example/default/exports/example.md').write_text('corrupt')
-    with pytest.raises(ValueError):
-        adapter.cleanup(dry_run=False,keep=0)
-    assert first.exists() and second.exists()
+    os.utime(first/'manifest.json',(1_000_000,1_000_000))
+    os.utime(second/'manifest.json',(2_000_000,2_000_000))
+    result=adapter.cleanup(dry_run=False,keep=1)
+    assert result['removed']==[str(first)] and second.exists()
 
 
 def test_docx_added_and_removed_have_text_previews(project):
@@ -612,7 +613,7 @@ def test_configured_cleanup_prunes_after_capture_and_reports_it(project, capsys)
     result = json.loads(capsys.readouterr().out)
     assert _snapshots(project) == ['two']
     assert [p.rsplit('/', 1)[1] for p in result['cleanup']['removed']] == ['one']
-    assert list(result['cleanup']['kept_because'].values()) == ['named on the command line']
+    assert list(result['cleanup']['kept_because'].values()) == ['named on the command line; target of the latest link; one of the newest 1']
     # Retention is housekeeping and must not become part of the recorded comparison policy.
     assert 'cleanup' not in json.loads((project / '.snapshots/two/manifest.json').read_text())['comparison_policy']
 
@@ -638,15 +639,14 @@ def test_failed_capture_deletes_nothing(project):
     assert _snapshots(project) == ['one']
 
 
-def test_corrupt_capture_stops_cleanup_without_deleting(project, capsys):
+def test_cleanup_after_capture_removes_a_corrupt_older_capture(project, capsys):
     prefix = ['--project-root', str(project)]
     assert main(prefix + ['capture', '.snapshots/one']) == 0
     (project / '.snapshots/one/example/default/exports/example.md').write_text('corrupt')
     capsys.readouterr()
-    assert main(prefix + ['capture', '.snapshots/two', '--cleanup', '--keep-newest', '0']) == 2
-    out = json.loads(capsys.readouterr().out)
-    assert 'error' in out['cleanup']
-    assert _snapshots(project) == ['one', 'two']
+    assert main(prefix + ['capture', '.snapshots/two', '--cleanup', '--keep-newest', '0']) == 0
+    assert 'error' not in json.loads(capsys.readouterr().out)['cleanup']
+    assert _snapshots(project) == ['two']
 
 
 def test_retention_setting_is_validated(project):

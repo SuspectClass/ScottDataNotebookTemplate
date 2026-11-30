@@ -220,9 +220,6 @@ class BaselineRunner(ABC):
     def capture_metadata(self) -> dict:
         return {}
 
-    def validate_cleanup(self, capture: Path) -> None:
-        pass
-
     @property
     def ignored_zip_xml_fields(self) -> dict[str, dict[str, str]]:
         """Package part -> field name -> XML tag whose differences are incidental."""
@@ -884,49 +881,49 @@ class BaselineRunner(ABC):
     def cleanup(self, *, dry_run: bool = True, keep: int = 5, protect: tuple[Path, ...] = ()) -> dict:
         """Remove older capture directories while preserving aliases and newest captures.
 
-        Template patch: ``protect`` names captures that must survive (anything the
-        user named on the command line), and the result adds ``kept_because``.
+        A capture is a directory that holds a ``manifest.json``; its contents are never read, so
+        an old or damaged capture cannot make cleanup fail. Captures are ordered by the manifest
+        file's modification time. ``protect`` names captures that must survive (anything the user
+        named on the command line), and the result adds ``kept_because`` (every reason) and, when
+        there are any, ``without_manifest``: directories that are not captures and are left alone.
+        Hidden directories (a capture in progress) are neither counted nor listed.
         """
         if keep < 0:
             raise ValueError("keep must be non-negative")
         root = self._baseline_root().resolve()
         if not root.exists():
             return {"dry_run": dry_run, "kept": [], "removed": []}
-        protected = {
-            (root / name).resolve()
-            for name in ("accepted", "latest")
-            if (root / name).is_symlink()
-        }
-        captures = []
-        # Read and validate all manifests before making any deletion.
+        links = {name: (root / name).resolve() for name in ("accepted", "latest") if (root / name).is_symlink()}
+        captures, without_manifest = [], []
         for path in root.iterdir():
-            if path.is_symlink() or not path.is_dir():
+            if path.is_symlink() or not path.is_dir() or path.name.startswith("."):
                 continue
             manifest = path / "manifest.json"
-            if not manifest.is_file():
-                continue
-            metadata = json.loads(manifest.read_text(encoding="utf-8"))
-            self.validate_cleanup(path)
-            captured = datetime.fromisoformat(metadata["captured_at_utc"])
-            if captured.tzinfo is None:
-                raise ValueError(f"Capture timestamp has no timezone: {manifest}")
-            captures.append((captured, path))
+            if manifest.is_file():
+                captures.append((manifest.stat().st_mtime, path))
+            else:
+                without_manifest.append(str(path))
         captures.sort(key=lambda item: (item[0], item[1].name), reverse=True)
         named = {Path(path).resolve() for path in protect}
         newest = {path for _, path in captures[:keep]}
-        protected.update(newest, named)
+        protected = {*links.values(), *newest, *named}
         kept = [path for _, path in captures if any(target.is_relative_to(path) for target in protected)]
         kept_because = {}
         for path in kept:
-            if any(path.resolve() == target for target in named):
-                kept_because[str(path)] = "named on the command line"
-            elif path in newest:
-                kept_because[str(path)] = f"one of the newest {keep}"
-            else:
-                kept_because[str(path)] = "target of the accepted or latest link"
+            reasons = []
+            if any(target.is_relative_to(path) for target in named):
+                reasons.append("named on the command line")
+            if linked := [name for name, target in links.items() if target.is_relative_to(path)]:
+                reasons.append("target of the " + " and ".join(linked) + " link" + ("s" if len(linked) > 1 else ""))
+            if path in newest:
+                reasons.append(f"one of the newest {keep}")
+            kept_because[str(path)] = "; ".join(reasons)
         removed = [path for _, path in captures if path not in kept]
         if not dry_run:
             for path in removed:
                 shutil.rmtree(path)
-        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed)),
-                "kept_because": kept_because}
+        result = {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed)),
+                  "kept_because": kept_because}
+        if without_manifest:
+            result["without_manifest"] = sorted(without_manifest)
+        return result
