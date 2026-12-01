@@ -297,17 +297,6 @@ class BaselineRunner(ABC):
                     rows = [{key: value for key, value in row.items() if key in fields} for row in rows]
                 stable_rows = [tuple(sorted(row.items())) for row in rows]
                 return (tuple(fields), tuple(sorted(stable_rows)))
-        if path.name == "run_manifest.json":
-            value = json.loads(path.read_text(encoding="utf-8"))
-            value.pop("executed_at_utc", None)
-            # Source identity is expected to change as a phase changes code. Each
-            # run still retains its full hashes; content comparison checks all
-            # other manifest fields and compares the actual report artifacts.
-            value.pop("code_sha256", None)
-            # Input identity is retained in the manifest for provenance, while
-            # output equality is about report content, not source fingerprints.
-            value.pop("input_files_sha256", None)
-            return value
         return path.read_bytes()
 
 
