@@ -16,6 +16,29 @@ from collections.abc import Mapping
 from pathlib import Path
 
 
+def find_pandoc(purpose: str) -> str:
+    """The Pandoc executable, or an error that finishes the sentence "Pandoc is required ..."."""
+    pandoc = shutil.which("pandoc")
+    if pandoc is None:
+        raise RuntimeError(f"Pandoc is required {purpose}")
+    return pandoc
+
+
+def markdown_to_docx(pandoc: str, markdown: str, docx_path: Path, *,
+                     title: str | None = None, resource_path: Path | None = None) -> None:
+    """Convert Markdown text to a Word file; the caller then runs `finish_docx` on it.
+
+    ``title`` becomes Word's Title style; ``resource_path`` is where images are found.
+    Implicit figures are off, so descriptive alt text is not repeated as a visible caption.
+    """
+    command = [pandoc, "--from=markdown-implicit_figures", "--to=docx"]
+    if title is not None:
+        command.append(f"--metadata=title:{title}")
+    if resource_path is not None:
+        command.append(f"--resource-path={resource_path}")
+    subprocess.run([*command, "--output", str(docx_path)], input=markdown, text=True, check=True)
+
+
 def write_data_and_methods_guide(
     markdown: str, output_dir: str | Path, *,
     title: str,
@@ -26,18 +49,10 @@ def write_data_and_methods_guide(
     output_dir.mkdir(parents=True, exist_ok=True)
     markdown_path = output_dir / f"{stem}.md"
     docx_path = output_dir / f"{stem}.docx"
-    pandoc = shutil.which("pandoc")
-    if pandoc is None:
-        raise RuntimeError(f"Pandoc is required to create {title}.")
+    pandoc = find_pandoc(f"to create {title}.")
     markdown_path.write_text(markdown.rstrip() + "\n", encoding="utf-8")
     # Use Word's Title style while retaining a conventional Markdown heading.
-    docx_markdown = markdown.removeprefix(f"# {title}\n")
-    subprocess.run(
-        [pandoc, "--from=markdown", "--to=docx",
-         f"--metadata=title:{title}",
-         "--output", str(docx_path)],
-        input=docx_markdown, text=True, check=True,
-    )
+    markdown_to_docx(pandoc, markdown.removeprefix(f"# {title}\n"), docx_path, title=title)
     finish_docx(docx_path)
     return markdown_path, docx_path
 

@@ -2,13 +2,11 @@
 import base64
 from copy import deepcopy
 from pathlib import Path
-import shutil
-import subprocess
 import nbformat
 from nbconvert import MarkdownExporter
 from . import deferred_markdown
 from .config import Report, relative_path, safe_name
-from .data_methods_export import finish_docx, write_data_and_methods_guide
+from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
 
@@ -49,9 +47,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     templates = templates_from_notebook(notebook)
     if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
         raise ValueError("Required template sources are missing")
-    pandoc = shutil.which("pandoc")
-    if not pandoc:
-        raise RuntimeError("Pandoc is required for DOCX export; install it and retry")
+    pandoc = find_pandoc("for DOCX export; install it and retry")
     if destination.exists() and any(destination.iterdir()):
         raise FileExistsError(f"Export destination must be empty: {destination}")
     destination.mkdir(parents=True, exist_ok=True)
@@ -131,10 +127,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                     + (", ".join(sorted(unfinished)) or "required files") + ".\n\n" + markdown)
     markdown_path = destination / f"{report.slug}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
-    # Without implicit_figures, descriptive alt text is not repeated as a visible caption.
-    subprocess.run([pandoc, str(markdown_path), "--from=markdown-implicit_figures", "--to=docx",
-                    f"--resource-path={destination}",
-                    "--output", str(markdown_path.with_suffix(".docx"))], check=True, cwd=destination)
+    markdown_to_docx(pandoc, markdown, markdown_path.with_suffix(".docx"), resource_path=destination)
     finish_docx(markdown_path.with_suffix(".docx"),
                 figure_descriptions={f"{name}.png": alt for name, alt in report.figures.items()})
     if report.guide_sections and guide_complete:
