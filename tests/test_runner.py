@@ -3,7 +3,8 @@ import json
 import pytest
 from pathlib import Path
 from notebook_project.config import load_report, relative_path
-from notebook_project import runner
+from notebook_project import baseline_runner, runner
+from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.runner import clean_exports, execute, materialize
 
 
@@ -89,30 +90,38 @@ def test_expand_inputs_handles_names_patterns_and_missing_files(tmp_path):
 
 
 @pytest.fixture
-def fake_run(root, inputs, tmp_path, monkeypatch):
-    """Run the report with a fake kernel: ``produce(files)`` sets what the exporter writes."""
+def fake_kernel(monkeypatch):
+    """Stand in for the kernel and the exporter: ``state["files"]`` is what the exporter writes."""
     state = {"files": {"synthetic-voting.md": "report"}, "fail": None, "calls": []}
 
     def run_notebook(source, destination, *, parameters, **kwargs):
-        state["calls"].append({"cwd": kwargs.get("cwd"), "parameters": parameters, "progress": kwargs.get("progress_bar")})
-        Path(destination).write_text("{}")
+        state["calls"].append({"cwd": kwargs.get("cwd"), "parameters": parameters, "progress": kwargs.get("progress_bar"),
+                               "language": kwargs.get("language")})
+        # What Papermill leaves behind, even when a cell fails: the executed notebook and the parameters it was given.
+        Path(destination).write_text(json.dumps({"cells": [], "metadata": {"papermill": {"parameters": parameters}}}))
         if state["fail"]:
             raise RuntimeError(state["fail"])
 
-    def export(executed, destination, report):
+    def export(self, executed, mirror):
         for name, text in state["files"].items():
-            target = Path(destination) / name
+            target = self.exports_directory(mirror) / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text)
 
-    monkeypatch.setattr(runner.papermill, "execute_notebook", run_notebook)
-    monkeypatch.setattr(runner, "export_report", export)
+    monkeypatch.setattr(baseline_runner.pm, "execute_notebook", run_notebook)
+    monkeypatch.setattr(SnapshotAdapter, "export_report", export)
+    return state
+
+
+@pytest.fixture
+def fake_run(root, inputs, tmp_path, fake_kernel):
+    """Run the report with a fake kernel: ``fake_run.state["files"]`` sets what the exporter writes."""
     out = tmp_path / "out"
 
     def run(**kwargs):
         return execute(root, input_root=inputs, output_root=out, skip_git=True, **kwargs)
 
-    run.state, run.out = state, out
+    run.state, run.out = fake_kernel, out
     return run
 
 
@@ -126,9 +135,10 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     assert set(manifest["inputs"]) >= {"voters.csv", "participation.csv"}
     assert not {"source", "notebooks"} & set(manifest)  # no code hashes, no notebook copies
     assert sorted(p.name for p in destination.iterdir()) == ["manifest.json", "media", "synthetic-voting.md", "tables"]
-    assert fake_run.state["calls"][0]["cwd"] == str(runner.Path(__file__).resolve().parents[1])
+    assert fake_run.state["calls"][0]["cwd"] == str(Path(__file__).resolve().parents[1])
     assert fake_run.state["calls"][0]["parameters"]["OUTPUT_ROOT"] != str(destination)  # scratch, not the real directory
     assert fake_run.state["calls"][0]["parameters"]["AUTOMATED_RUN"] is True
+    assert fake_run.state["calls"][0]["language"] == "python"  # the tracked source need not carry a kernelspec
     assert manifest["environment_matches_lock"] is True and "packages" not in manifest
 
 
@@ -137,9 +147,18 @@ def test_the_manifest_records_the_settings_the_run_used(fake_run):
     manifest = json.loads((destination / "manifest.json").read_text())
     assert manifest["parameters"]["FOCUS_ELECTION"] == "2024-11-05"  # the declared defaults with the override applied
     assert set(manifest["parameters"]) >= {"ELECTIONS", "FOCUS_ELECTION"}
-    injected = manifest["execution_parameters"]  # everything the notebook was given, reserved names included
-    assert injected["FOCUS_ELECTION"] == "2024-11-05" and injected["AUTOMATED_RUN"] is True
-    assert injected["REPORT_ID"] == "synthetic-voting"
+    injected = fake_run.state["calls"][0]["parameters"]  # what the notebook was given, reserved names included
+    assert injected["FOCUS_ELECTION"] == "2024-11-05" and injected["REPORT_ID"] == "synthetic-voting"
+
+
+def test_the_manifest_holds_what_another_person_needs_to_rerun_it_and_no_absolute_paths(fake_run):
+    from notebook_project.seal import absolute_paths
+    manifest = json.loads((fake_run() / "manifest.json").read_text())
+    assert absolute_paths(manifest) == []  # it describes the run, not the machine
+    assert {"execution_parameters", "execution", "packages"}.isdisjoint(manifest)
+    assert manifest["report_contract"]["id"] == "synthetic-voting" and manifest["report_config"] == "config/reports.toml"
+    assert manifest["lock_sha256"] and manifest["python"] and manifest["platform"] and "pandoc" in manifest
+    assert manifest["git"]["note"] == "skipped (--no-git)" and set(manifest["inputs"]) >= {"voters.csv"}
 
 
 def test_a_drifted_environment_stops_the_run_before_it_starts(fake_run, monkeypatch):
@@ -206,16 +225,76 @@ def test_a_figure_written_outside_a_full_run_marks_the_directory_mixed(fake_run)
     assert manifest["status"] == "mixed" and "plot.png" in manifest["mixed_reason"]
 
 
-def test_runs_warn_when_the_tree_is_not_clean_or_has_no_git(root, inputs, tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(runner.papermill, "execute_notebook", lambda *a, **k: None)
-    monkeypatch.setattr(runner, "export_report", lambda e, d, r: Path(d).mkdir(parents=True, exist_ok=True))
+def test_runs_warn_once_when_the_tree_is_not_clean_or_has_no_git(root, inputs, tmp_path, fake_kernel, monkeypatch, capsys):
     state = {"commit": "a" * 40, "clean": False, "changed_files": ["src/x.py"]}
-    monkeypatch.setattr(runner, "read_git_state", lambda root, skip=False: state)
+    monkeypatch.setattr("notebook_project.snapshot_adapter.read_git_state", lambda root, skip=False: state)
     execute(root, input_root=inputs, output_root=tmp_path / "out")
-    assert "unclean working tree (1 changed file(s): src/x.py)" in capsys.readouterr().err
+    assert capsys.readouterr().err.count("unclean working tree (1 changed file(s): src/x.py)") == 1
     state.update(commit=None, clean=None, note="not a Git repository", changed_files=[])
     execute(root, input_root=inputs, output_root=tmp_path / "out")
-    assert "no Git revision recorded (not a Git repository)" in capsys.readouterr().err
+    assert capsys.readouterr().err.count("no Git revision recorded (not a Git repository)") == 1
+
+
+def test_the_manifest_records_the_git_state_the_run_started_from(root, inputs, tmp_path, fake_kernel, monkeypatch):
+    state = {"commit": "a" * 40, "clean": True, "changed_files": []}
+    monkeypatch.setattr("notebook_project.snapshot_adapter.read_git_state", lambda root, skip=False: dict(state))
+    fake_kernel["files"] = {"synthetic-voting.md": "report"}
+    destination = execute(root, input_root=inputs, output_root=tmp_path / "out")
+    assert json.loads((destination / "manifest.json").read_text())["git"]["commit"] == "a" * 40
+
+
+def test_the_manifest_is_never_complete_while_the_files_are_being_replaced(fake_run, monkeypatch):
+    destination = fake_run()
+    real_publish, seen = runner.publish_files, {}
+
+    def watching(produced_dir, destination, previous):
+        manifest = json.loads((destination / "manifest.json").read_text())
+        seen.update(status=manifest["status"], failure=manifest["failure"]["error_type"])
+        return real_publish(produced_dir, destination, previous)
+
+    monkeypatch.setattr(runner, "publish_files", watching)
+    fake_run()
+    assert seen == {"status": "failed", "failure": "PublishNotFinished"}
+    assert json.loads((destination / "manifest.json").read_text())["status"] == "complete"
+
+
+def test_a_failure_or_a_kill_while_publishing_leaves_a_failed_manifest(fake_run, monkeypatch):
+    destination = fake_run()
+
+    def partway(produced_dir, destination, previous):
+        (destination / "synthetic-voting.md").write_text("half written")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(runner, "publish_files", partway)
+    with pytest.raises(OSError, match="disk full"):
+        fake_run()
+    manifest = json.loads((destination / "manifest.json").read_text())
+    assert manifest["status"] == "failed" and manifest["failure"]["message"] == "disk full"
+
+    def interrupted(produced_dir, destination, previous):
+        raise KeyboardInterrupt  # not an Exception: nothing after it, such as a handler, runs
+
+    fake_run.state["files"] = {"synthetic-voting.md": "newer"}
+    monkeypatch.setattr(runner, "publish_files", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        fake_run()
+    manifest = json.loads((destination / "manifest.json").read_text())
+    assert manifest["status"] == "failed" and manifest["failure"]["error_type"] == "PublishNotFinished"
+
+
+def test_a_manifest_is_not_written_over_files_that_do_not_match_it(fake_run, monkeypatch):
+    destination = fake_run()
+    real_publish = runner.publish_files
+
+    def publish_then_corrupt(produced_dir, destination, previous):
+        produced = real_publish(produced_dir, destination, previous)
+        (destination / "synthetic-voting.md").write_text("changed after it was copied")  # e.g. a notebook cell
+        return produced
+
+    monkeypatch.setattr(runner, "publish_files", publish_then_corrupt)
+    with pytest.raises(ValueError, match="do not match the run.s manifest.*changed since it was hashed"):
+        fake_run()
+    assert json.loads((destination / "manifest.json").read_text())["status"] == "failed"
 
 
 def test_clean_exports_removes_only_the_report_directories(root, tmp_path):

@@ -128,13 +128,15 @@ poetry run poe execute --parameters '{"FOCUS_ELECTION":"2024-11-05"}'
 poetry run poe clean-exports          # delete the report output directories
 ```
 
-A run writes to `<output_root>/<report id>/` (default `exports/synthetic-voting/`), overwriting
-that report's earlier files in place. The directory holds the report and Data and Methods
-Guide Markdown/DOCX, semantic PNGs and TSV tables, plus `manifest.json`: the effective
-parameters, the Git state the run started from, input hashes, tool versions, whether the
-installed packages matched `poetry.lock`, and a hash of every file written. Inputs are read in place and nothing is copied. The
-generated and executed notebooks, kernel spec and exporter scratch live in a temporary
-directory that is deleted afterwards.
+A run writes to `<output_root>/<report id>/` (default `exports/synthetic-voting/`). The report
+runs in a temporary directory, the same code a snapshot capture uses, and only when it has
+succeeded are its files copied over that report's earlier ones, with `manifest.json` copied in
+last. The directory holds the report and Data and Methods Guide Markdown/DOCX, semantic PNGs and
+TSV tables, plus the manifest: the effective parameters, the report's registry entry, the Git
+state the run started from, input hashes, the lockfile hash and whether the installed packages
+matched it, the Python, platform and Pandoc versions, and a hash of every file written. Inputs
+are read in place and nothing is copied. The generated and executed notebooks and the kernel spec
+live in the temporary directory, which is deleted afterwards.
 
 The manifest's `status` says how far to trust the directory:
 
@@ -143,11 +145,15 @@ The manifest's `status` says how far to trust the directory:
   by a notebook cell using `FigureManager(export_dir=...)`. Run `clean-exports` and execute
   again to get a `complete` directory;
 - `failed`: the last run failed. Any files are from the run before it, and
-  `failed-run/executed.ipynb` keeps the executed notebook for diagnosis.
+  `failed-run/executed.ipynb` keeps the executed notebook for diagnosis. A run interrupted while
+  copying its files in also leaves `failed`, and the files may then be part old, part new.
 
-`execute`'s manifest records absolute paths (project, input and scratch directories, the Python
-executable), so it describes the machine that made it; strip or relativize them before publishing
-a manifest as it stands.
+The manifest holds no absolute paths, so it describes the run, not the machine. With a clean
+tree, another person can rerun it: check out `git.commit`, `poetry sync` (the lockfile hash is
+`lock_sha256`), restore inputs that match the hashes in `inputs`, use the recorded Python and
+Pandoc, and run `poe execute` with the recorded `parameters`. The platform is recorded because
+fonts and rendering can change PNG and DOCX output between systems, and DOCX files embed
+timestamps, so compare the Markdown, tables and PNGs.
 
 A run prints a warning when the working tree differs from HEAD (listing the changed
 files) or has no Git revision; `--no-git` skips Git provenance for a broken Git. The
@@ -178,15 +184,6 @@ always `mixed`, because a session is not a fresh run from the top: use `poe exec
 complete run. Create the session in the first cells, since cells above it ran before
 recording began. Cells are matched by the id JupyterLab reports, or by source text, and
 identical source without ids is rejected.
-
-To export a fully executed interactive notebook separately:
-
-```bash
-poetry run poe export --notebook notebooks/example_report.ipynb --destination exports/manual-report
-```
-
-The destination must be new or empty, preventing stale artifacts from satisfying a
-new export. Do not export a partially executed notebook.
 
 All relative CLI paths resolve from the invocation directory, which is the explicit
 project root by default. From elsewhere, use the CLI's global root option:
