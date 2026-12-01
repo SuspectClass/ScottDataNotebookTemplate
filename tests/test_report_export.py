@@ -54,7 +54,7 @@ def test_a_papermill_run_that_did_not_finish_is_refused(executed, report, tmp_pa
 
 
 def test_missing_pandoc(monkeypatch, executed, report, tmp_path):
-    monkeypatch.setattr("notebook_project.report_export.shutil.which", lambda _: None)
+    monkeypatch.setattr("notebook_project.data_methods_export.shutil.which", lambda _: None)
     with pytest.raises(RuntimeError, match="Pandoc"):
         export_report(executed, tmp_path / "absent", report)
 

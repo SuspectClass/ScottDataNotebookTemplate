@@ -187,7 +187,7 @@ failing clearly when a required artifact is missing.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
+| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (the one Pandoc call, DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
 | Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
 | Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`), 15 Run manifest (for `pkg/interactive_report.py`) |
 | Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
