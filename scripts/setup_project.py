@@ -76,6 +76,9 @@ def main():
     if state.exists():
         print('This clone is already configured. See README.md for normal usage.')
         return 0
+    if ' ' in str(root):
+        parser.error(f'The clone is in a path with a space ({root}). Python console scripts '
+                     'cannot run from there; move the clone to a path without spaces and rerun.')
     if sys.version_info < (3, 11):
         parser.error('Python 3.11 or newer is required; run this script with a newer python3.')
     if not args.no_install:

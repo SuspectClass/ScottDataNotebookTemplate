@@ -3,7 +3,9 @@
 1. Clone this repository into a new directory.
 2. Run `./scripts/setup_project.py` there and enter your project name.
 
-Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The script installs
+Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
+without spaces: the installed console scripts name the virtualenv's Python by its full path and
+cannot start if it contains a space (setup refuses such a path). The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
 It also writes `docs/VENDORED_FEATURES.md`, recording the template commit each
 template feature came from, so a later "update the baselines feature" request has a

@@ -94,3 +94,13 @@ def test_setup_removes_the_template_only_tests_and_keeps_the_others(tmp_path):
     assert run_setup(project).returncode == 0
     assert not (project / "tests/template").exists()
     assert (project / "tests/test_kept.py").exists()
+
+
+def test_setup_refuses_a_clone_in_a_path_with_a_space(tmp_path):
+    project, _ = clone(tmp_path)
+    spaced = tmp_path / "my analysis"
+    project.rename(spaced)
+    result = run_setup(spaced)
+    assert result.returncode != 0 and "path with a space" in result.stderr
+    assert not (spaced / ".project-setup.json").exists()
+    assert (spaced / "README.project.md").exists()  # nothing was changed
