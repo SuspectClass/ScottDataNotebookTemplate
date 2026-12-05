@@ -168,7 +168,7 @@ rejected at export.
 Tagged Markdown cells (`markdown-template:<name>`) filled with computed values using
 restricted placeholders, `deferred-markdown:<name>` slot cells whose text is produced by
 a later cell (a summary near the top that needs later numbers), and
-`data-guide:<number>-<name>` cells that become a companion Data and Methods Guide.
+`data-guide:<name>` cells, in notebook order (with `guide-slot:<name>` cells to place one elsewhere), that become a companion Data and Methods Guide.
 
 | Role | Files |
 | --- | --- |

@@ -84,16 +84,20 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
         export_report(executed, tmp_path / 'bad-guide', report)
 
 
-def test_guide_is_separate_and_ordered(executed, report, tmp_path):
+def test_guide_is_separate_and_follows_the_notebook(executed, report, tmp_path):
     nb = nbformat.read(executed, as_version=4)
-    nb.cells.reverse()
+    positions = [i for i, cell in enumerate(nb.cells) if cell.cell_type == "code"
+                 and any(MIME in o.get("data", {}) and o.data[MIME]["kind"] == "guide" for o in cell.outputs)]
+    assert len(positions) >= 3
+    nb.cells[positions[1]], nb.cells[positions[2]] = nb.cells[positions[2]], nb.cells[positions[1]]
     nbformat.write(nb, executed)
     destination = tmp_path / 'separate'
     export_report(executed, destination, report)
     main = (destination / f'{report.slug}.md').read_text()
     guide = (destination / f'{report.slug}-data-and-methods.md').read_text()
     assert 'Guide detail' not in main
-    assert [guide.index(name) for name in report.guide_sections] == sorted(guide.index(name) for name in report.guide_sections)
+    first, second, third = report.guide_sections[:3]
+    assert guide.index(first) < guide.index(third) < guide.index(second)  # the order the cells now have
 
 
 def _document(path):

@@ -86,14 +86,14 @@ roster_size = len(voters)
 unknown_precinct = int(voters["precinct"].eq("Unknown").sum())
 print("INTERNAL_DIAGNOSTIC: validation complete; excluded from reports")
 
-# %% [markdown] tags=["data-guide:01-introduction", "report_internal"]
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
 # # Synthetic Voting Data and Methods Guide
 #
 # This companion to Synthetic voting participation documents the same saved run.
 # All records are invented; the fixed roster contains {roster_size:,} members,
 # assumed eligible in both selected elections. Participation never records vote choice.
 
-# %% [markdown] tags=["data-guide:02-inputs", "report_internal"]
+# %% [markdown] tags=["data-guide:inputs", "report_internal"]
 # ## Input tables and validation
 #
 # Both CSV snapshots are read in place from the input directory; the run manifest records their hashes.
@@ -159,7 +159,7 @@ election_display["Participation (%)"] = election_display["Participation (%)"].ma
 report_display.display_table(election_display, "Participation by election", "election_summary", election_table)
 election_fields = election_table.guide_markdown()
 
-# %% [markdown] tags=["data-guide:03-elections", "report_internal"]
+# %% [markdown] tags=["data-guide:elections", "report_internal"]
 # ## Election calculations and Table 1
 #
 # {election_fields}
@@ -213,7 +213,7 @@ precinct_display["Participation (%)"] = precinct_display["Participation (%)"].ma
 report_display.display_table(precinct_display, "Participation by precinct", "precinct_summary", precinct_table)
 precinct_fields = precinct_table.guide_markdown()
 
-# %% [markdown] tags=["data-guide:04-precincts", "report_internal"]
+# %% [markdown] tags=["data-guide:precincts", "report_internal"]
 # ## Precinct calculations and Table 2
 #
 # {precinct_fields}
@@ -254,7 +254,7 @@ deferred_markdown(render_markdown_template("summary", globals(), notebook_path=n
 # Reported rates are rounded to one decimal; calculations use unrounded values.
 # No random draws, network lookups, or implicit current-date parameters are used.
 
-# %% [markdown] tags=["data-guide:05-reproduction", "report_internal"]
+# %% [markdown] tags=["data-guide:reproduction", "report_internal"]
 # ## Reproduction and precision
 #
 # The companion report retains reader-facing definitions and limitations. This

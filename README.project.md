@@ -236,8 +236,12 @@ for the Pandoc-generated DOCX. See package docstrings and focused tests for deta
 
 Keep detailed field definitions, formulas, joins, table grain and derivations in
 Markdown cells beside the relevant analysis. Tag each with
-`data-guide:<number>-<name>` and `report_internal`, for example
-`data-guide:03-elections`. Section numbers must be unique. The sample renders
+`data-guide:<name>` and `report_internal`, for example
+`data-guide:elections`. The guide reads in notebook order, so a section sits beside the
+analysis it documents; names only need to be unique. To place a section elsewhere (the
+data sources first, say), add a Markdown cell tagged `guide-slot:<name>` where it should
+appear: the section of that name is used there instead of where its own cell is. A slot
+with no section, or a duplicate slot, fails the export. The sample renders
 these sections after all calculations using `render_tagged_markdown_cells`,
 with the same restricted placeholders as report templates, and emits identified
 `guide` outputs. They remain visible in the notebook and are excluded from the
@@ -245,7 +249,7 @@ main report. Internal tags hide source cells from export, not notebook viewers.
 
 Declare the section identifiers in `guide_sections` in report configuration and
 require `<slug>-data-and-methods.md` and `.docx` in `required_artifacts`. The
-exporter collects the guide outputs in numeric order and creates both documents
+exporter collects the guide outputs in notebook order and creates both documents
 beside the report. Missing, empty, duplicate or undeclared sections fail export.
 Projects without a companion guide can omit `guide_sections`. Keep the main
 report's definitions and caveats sufficient to interpret its findings; put detailed
