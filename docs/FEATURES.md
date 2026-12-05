@@ -291,7 +291,7 @@ locked environment, enables hooks and materializes the example notebook.
 | Role | Files |
 | --- | --- |
 | Copy as is | `scripts/setup_project.py` |
-| Tests | `tests/test_setup_project.py` |
+| Tests | `tests/template/test_setup_project.py` (setup deletes `tests/template/` from a clone) |
 | Documentation | `docs/CLONING.md`, "Start a new project" in `README.md` |
 | Creates | `docs/VENDORED_FEATURES.md` in the new clone (see [Tracking what a project has vendored](#tracking-what-a-project-has-vendored)) |
 | Depends on | `docs/FEATURES.md` (its feature table is the list of IDs recorded) |

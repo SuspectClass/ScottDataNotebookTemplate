@@ -61,6 +61,11 @@ def adopt_project_files(root, name):
         agents.unlink()
 
 
+def remove_template_tests(root):
+    """Delete tests/template/: tests of the template itself (like this script) mean nothing in a project."""
+    shutil.rmtree(root / 'tests' / 'template', ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--name', help='Project name; prompted when omitted')
@@ -91,6 +96,7 @@ def main():
     # These are reusable infrastructure, not a list of names users must replace.
     pyproject.write_text(updated)
     adopt_project_files(root, name.replace('\n', ' '))
+    remove_template_tests(root)
     if not args.no_install:
         commands = [
             ['poetry', 'config', 'virtualenvs.in-project', 'true', '--local'],

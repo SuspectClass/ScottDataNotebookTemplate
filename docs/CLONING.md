@@ -10,6 +10,7 @@ template feature came from, so a later "update the baselines feature" request ha
 starting point; see [FEATURES.md](FEATURES.md). Setup also turns `README.project.md` and
 `AGENTS.project.md` into the clone's `README.md` and `AGENTS.md`, so the clone starts
 with only the project's instructions, not the template's maintainer rules.
+Tests of the template itself live in `tests/template/`, which setup deletes.
 It requires network access during dependency installation. After setup, use
 `poetry run poe execute` or `poetry run poe notebook`.
 

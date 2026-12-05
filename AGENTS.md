@@ -20,6 +20,7 @@ and contracts in `docs/DESIGN.md`.
   - Preserve the interface (commands, flags, outputs, config keys) and behavior under default config. Ask before changing either.
   - Every source feature must end up kept, generalized, or omitted with owner approval. Report gaps; never describe a partial port as the same tool. Small is not a reason to omit features of imported tools.
   - Projects specialize what they copy from the template; welcome their improvements back as small, general, tested changes.
+- Put tests that only make sense in the template (such as those of `scripts/setup_project.py`) in `tests/template/`: setup deletes that directory from a clone, so a project's first `poe check` does not run them.
 - Update `docs/FEATURES.md` in the same commit as any change that moves a feature's files, changes module imports, or adds, removes or changes the interface of a feature.
 - Keep `AGENTS.project.md` and `README.project.md` free of template-maintainer rules and template history: they become a clone's `AGENTS.md` and `README.md`. Rules about the template belong here and in `README.md`.
 - For a new template release, rerun twice from preserved synthetic inputs in independent directories without network access, test comparator change detection, and verify a renamed copy works.
