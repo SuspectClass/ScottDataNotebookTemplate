@@ -155,6 +155,13 @@ Pandoc, and run `poe execute` with the recorded `parameters`. The platform is re
 fonts and rendering can change PNG and DOCX output between systems, and DOCX files embed
 timestamps, so compare the Markdown, tables and PNGs.
 
+To keep reports built from unredacted data from being shared by mistake, put a file named
+`.unredacted` (its content is a note to people) in the directory that holds that data. The
+manifest's `unredacted_inputs` lists the inputs that sit in or below a directory with the
+marker, in any directory above them and following symlinks. This template does not publish:
+anything that publishes a run should refuse one whose list is not empty. A directory with no
+marker is not checked, so the marker has to be placed on purpose.
+
 A run prints a warning when the working tree differs from HEAD (listing the changed
 files) or has no Git revision; `--no-git` skips Git provenance for a broken Git. The
 manifest describes the state the run started from and does not re-check it afterwards.

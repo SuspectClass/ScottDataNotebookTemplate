@@ -347,13 +347,15 @@ is one run's output: `complete`, `mixed` or `failed` (see "Execute and export" i
 `README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
 a folder `mixed`; `git_provenance.py` records the Git state; `lockcheck.py` compares the
 installed packages with `poetry.lock`; `seal.py` writes the manifest into a mode's exports (the
-adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it.
+adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it;
+`unredacted.py` finds the inputs that sit under a directory marked `.unredacted`, which the
+manifest lists as `unredacted_inputs` (nothing here refuses to publish them; there is no publishing step).
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py` |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | 1 Report registry (`pkg/seal.py` reads the declared inputs); the rest is standard library |
 
@@ -434,6 +436,7 @@ table_metadata.py    (no package imports)
 git_provenance.py    (no package imports)
 run_manifest.py      (no package imports)
 lockcheck.py         (no package imports)
+unredacted.py        (no package imports)
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
@@ -442,7 +445,7 @@ deferred_markdown.py -> report_display
 runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
 cli.py             -> config, runner
 snapshot_base.py    -> baseline_runner, git_provenance
-seal.py            -> config, lockcheck, run_manifest
+seal.py            -> config, lockcheck, run_manifest, unredacted
 snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```
