@@ -160,11 +160,6 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
         if report.guide_sections:
             expected.update({f"{report.slug}-data-and-methods.md", f"{report.slug}-data-and-methods.docx"})
-        for section in report.guide_sections:
-            if not re.fullmatch(r"[0-9]+-[a-z][a-z0-9_-]*", section):
-                raise ValueError("Invalid guide section identifier")
-        if len({int(s.split("-", 1)[0]) for s in report.guide_sections}) != len(report.guide_sections):
-            raise ValueError("Duplicate guide section order")
         expected.update(f"media/{name}.png" for name in report.figures)
         expected.update(f"tables/{name}.tsv" for name in report.required_tables)
         if not expected.issubset(report.required_artifacts):

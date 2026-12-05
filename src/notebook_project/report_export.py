@@ -69,7 +69,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                 filtered.cells.append(nbformat.v4.new_markdown_cell(deferred[slot]))
             continue
         if (set(tags) & {"report_internal", "parameters", "injected-parameters"}
-                or any(t.startswith(("markdown-template:", "data-guide:")) for t in tags)):
+                or any(t.startswith(("markdown-template:", "data-guide:", "guide-slot:")) for t in tags)):
             continue
         if cell.cell_type == "markdown":
             filtered.cells.append(deepcopy(cell))
@@ -131,7 +131,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     finish_docx(markdown_path.with_suffix(".docx"),
                 figure_descriptions={f"{name}.png": alt for name, alt in report.figures.items()})
     if report.guide_sections and guide_complete:
-        text = "\n\n".join(guide[name] for name in sorted(guide, key=lambda n: int(n.split("-", 1)[0]))) + "\n"
+        text = "\n\n".join(guide.values()) + "\n"  # in the order the notebook rendered them
         title, _, _ = text.partition("\n")
         if not title.startswith("# "):
             raise ValueError("The first guide section must begin with a '# ' document title")

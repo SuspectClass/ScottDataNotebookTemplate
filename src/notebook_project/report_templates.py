@@ -59,28 +59,47 @@ def render_markdown_template(name: str, values: Mapping[str, object], *, noteboo
     return render(templates[name], values, f"Template {name}")
 
 
-def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], *,
-                                 notebook_path: str | Path) -> list[tuple[str, str]]:
-    """Render ordered <prefix>:<number>-<name> sections beside their analysis.
+_SECTION_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
-    Returns (section identifier, rendered Markdown); rejects ambiguous ordering.
-    Uses the same restricted placeholder contract as ordinary report templates.
+
+def _named_tags(cell, prefix: str) -> list[str]:
+    return [tag.split(":", 1)[1] for tag in cell.metadata.get("tags", []) if tag.startswith(f"{prefix}:")]
+
+
+def render_tagged_markdown_cells(tag_prefix: str, values: Mapping[str, object], *,
+                                 notebook_path: str | Path,
+                                 slot_prefix: str = "guide-slot") -> list[tuple[str, str]]:
+    """Render the Markdown cells tagged ``<tag_prefix>:<name>`` as guide sections.
+
+    Returns (section name, rendered Markdown) in notebook order, so a section sits beside
+    the analysis it documents. A Markdown cell tagged ``<slot_prefix>:<name>`` places the
+    section of that name there instead of where its own cell is (the way a
+    ``deferred-markdown`` slot places report text). Names are unique; a slot with no section
+    fails. Uses the same restricted placeholder contract as ordinary report templates.
     """
-    import re
-    sections = []
-    orders = set()
-    for cell in nbformat.read(notebook_path, as_version=4).cells:
-        tags = [t for t in cell.metadata.get("tags", []) if t.startswith(f"{tag_prefix}:")]
-        if not tags:
-            continue
-        match = re.fullmatch(r"([0-9]+)-([a-z][a-z0-9_-]*)", tags[0].split(":", 1)[1])
-        if len(tags) != 1 or cell.cell_type != "markdown" or not match:
-            raise ValueError("Expected one ordered guide tag on a Markdown cell")
-        order = int(match[1])
-        if order in orders:
-            raise ValueError("Duplicate guide section order")
-        orders.add(order)
-        sections.append((order, tags[0].split(":", 1)[1], render(cell.source, values, f"Guide {tags[0]}")))
+    cells = nbformat.read(notebook_path, as_version=4).cells
+    sections: dict[str, str] = {}
+    slots: set[str] = set()
+    layout: list[tuple[str, str]] = []  # ("section" | "slot", name), in notebook order
+    for cell in cells:
+        for kind, prefix in (("section", tag_prefix), ("slot", slot_prefix)):
+            tags = _named_tags(cell, prefix)
+            if not tags:
+                continue
+            if len(tags) != 1 or cell.cell_type != "markdown" or not _SECTION_NAME.fullmatch(tags[0]):
+                raise ValueError(f"Expected one {prefix}:<name> tag on a Markdown cell, with a name like 'inputs'")
+            name = tags[0]
+            if kind == "section":
+                if name in sections:
+                    raise ValueError(f"Duplicate guide section: {name}")
+                sections[name] = render(cell.source, values, f"Guide {tag_prefix}:{name}")
+            else:
+                if name in slots:
+                    raise ValueError(f"Duplicate guide slot: {name}")
+                slots.add(name)
+            layout.append((kind, name))
     if not sections:
         raise ValueError(f"No guide sections tagged {tag_prefix!r}")
-    return [(name, text) for _, name, text in sorted(sections)]
+    if unmatched := sorted(slots - set(sections)):
+        raise ValueError(f"Guide slots with no section: {unmatched}")
+    return [(name, sections[name]) for kind, name in layout if (kind == "slot") == (name in slots)]
