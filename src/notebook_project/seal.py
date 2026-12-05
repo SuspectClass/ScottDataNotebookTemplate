@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from .config import expand_inputs
 from .lockcheck import require_locked_environment
 from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, file_digest, write_manifest
+from .unredacted import unredacted_inputs
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
     from .snapshot_adapter import SnapshotAdapter
@@ -110,6 +111,8 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
         "report_id": report.id, "report_config": adapter.config, "report_contract": asdict(report),
         "parameters": parameters,
         "inputs": {path.relative_to(inputs).as_posix(): file_digest(path) for path in input_files},
+        # Inputs under a directory marked .unredacted, so a step that publishes can refuse a run that has any.
+        "unredacted_inputs": unredacted_inputs(input_files, relative_to=inputs),
         "git": adapter.git_at_start(),  # the state the run started from, not what it is when it ends
         "lock_sha256": file_digest(lock) if lock.is_file() else None,
         "environment_matches_lock": require_locked_environment(adapter.root) if adapter.check_lock else None,
