@@ -241,7 +241,8 @@ Markdown cells beside the relevant analysis. Tag each with
 analysis it documents; names only need to be unique. To place a section elsewhere (the
 data sources first, say), add a Markdown cell tagged `guide-slot:<name>` where it should
 appear: the section of that name is used there instead of where its own cell is. A slot
-with no section, or a duplicate slot, fails the export. The sample renders
+with no section, or a duplicate slot, fails the export. The sample does this for its
+input tables: that section sits beside the validation code and a slot places it second. The sample renders
 these sections after all calculations using `render_tagged_markdown_cells`,
 with the same restricted placeholders as report templates, and emits identified
 `guide` outputs. They remain visible in the notebook and are excluded from the
