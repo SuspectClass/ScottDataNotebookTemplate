@@ -86,13 +86,6 @@ roster_size = len(voters)
 unknown_precinct = int(voters["precinct"].eq("Unknown").sum())
 print("INTERNAL_DIAGNOSTIC: validation complete; excluded from reports")
 
-# %% [markdown] tags=["data-guide:introduction", "report_internal"]
-# # Synthetic Voting Data and Methods Guide
-#
-# This companion to Synthetic voting participation documents the same saved run.
-# All records are invented; the fixed roster contains {roster_size:,} members,
-# assumed eligible in both selected elections. Participation never records vote choice.
-
 # %% [markdown] tags=["data-guide:inputs", "report_internal"]
 # ## Input tables and validation
 #
@@ -110,6 +103,16 @@ print("INTERNAL_DIAGNOSTIC: validation complete; excluded from reports")
 # Missing files/columns, empty roster, malformed IDs/dates, duplicate keys,
 # unmatched participants, and unrecognized methods fail validation. An election
 # absent from participation has unknown coverage and cannot be reported as zero.
+
+# %% [markdown] tags=["data-guide:introduction", "report_internal"]
+# # Synthetic Voting Data and Methods Guide
+#
+# This companion to Synthetic voting participation documents the same saved run.
+# All records are invented; the fixed roster contains {roster_size:,} members,
+# assumed eligible in both selected elections. Participation never records vote choice.
+
+# %% [markdown] tags=["guide-slot:inputs", "report_internal"]
+# (The guide shows "Input tables and validation" here; its text sits beside the validation code above.)
 
 # %% [markdown]
 # ## 1. How does participation compare across elections?
