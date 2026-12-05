@@ -1071,6 +1071,15 @@ def test_a_capture_seals_each_modes_exports(project):
     assert adapter.verify(run)['verified']
 
 
+def test_inputs_under_an_unredacted_directory_are_recorded(project):
+    _,run=capture(project)
+    assert json.loads((run/'example/default/exports/manifest.json').read_text())['unredacted_inputs']==[]
+    (project/'inputs/.unredacted').write_text('do not publish')
+    _,run=capture(project,'second')
+    for mode in ('example/default','example/earlier'):
+        assert json.loads((run/mode/'exports/manifest.json').read_text())['unredacted_inputs']==['data.csv']
+
+
 def test_manifests_are_compared_by_what_was_asked_of_the_run_not_what_it_ran_on(project, tmp_path):
     adapter=SnapshotAdapter(project)
     manifest={'schema_version':3,'kind':'run','status':'complete','report_id':'example','report_config':'config/reports.toml',
