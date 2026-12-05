@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/setup_project.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts/setup_project.py"
 ROOT = SCRIPT.parents[1]
 
 
@@ -84,3 +84,23 @@ def test_the_template_files_are_split_and_the_project_files_carry_no_template_ru
     assert "Project: (project name)." in project_agents
     project_readme = (ROOT / "README.project.md").read_text()
     assert "Start a new project" not in project_readme and "<!--" not in project_readme
+
+
+def test_setup_removes_the_template_only_tests_and_keeps_the_others(tmp_path):
+    project, _ = clone(tmp_path)
+    (project / "tests/template").mkdir(parents=True)
+    (project / "tests/template/test_only_for_the_template.py").write_text("")
+    (project / "tests/test_kept.py").write_text("")
+    assert run_setup(project).returncode == 0
+    assert not (project / "tests/template").exists()
+    assert (project / "tests/test_kept.py").exists()
+
+
+def test_setup_refuses_a_clone_in_a_path_with_a_space(tmp_path):
+    project, _ = clone(tmp_path)
+    spaced = tmp_path / "my analysis"
+    project.rename(spaced)
+    result = run_setup(spaced)
+    assert result.returncode != 0 and "path with a space" in result.stderr
+    assert not (spaced / ".project-setup.json").exists()
+    assert (spaced / "README.project.md").exists()  # nothing was changed

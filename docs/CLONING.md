@@ -3,13 +3,16 @@
 1. Clone this repository into a new directory.
 2. Run `./scripts/setup_project.py` there and enter your project name.
 
-Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. The script installs
+Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
+without spaces: the installed console scripts name the virtualenv's Python by its full path and
+cannot start if it contains a space (setup refuses such a path). The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
 It also writes `docs/VENDORED_FEATURES.md`, recording the template commit each
 template feature came from, so a later "update the baselines feature" request has a
 starting point; see [FEATURES.md](FEATURES.md). Setup also turns `README.project.md` and
 `AGENTS.project.md` into the clone's `README.md` and `AGENTS.md`, so the clone starts
 with only the project's instructions, not the template's maintainer rules.
+Tests of the template itself live in `tests/template/`, which setup deletes.
 It requires network access during dependency installation. After setup, use
 `poetry run poe execute` or `poetry run poe notebook`.
 
