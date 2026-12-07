@@ -84,6 +84,20 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
         export_report(executed, tmp_path / 'bad-guide', report)
 
 
+def test_the_exporter_accepts_only_a_notebooks_partial_manifest_in_its_destination(executed, report, tmp_path):
+    import json
+    partial = tmp_path / "partial"
+    partial.mkdir()
+    (partial / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {}}))
+    export_report(executed, partial, report)
+    assert (partial / f"{report.slug}.md").is_file()
+    sealed = tmp_path / "sealed"
+    sealed.mkdir()
+    (sealed / "manifest.json").write_text(json.dumps({"status": "complete"}))
+    with pytest.raises(FileExistsError):
+        export_report(executed, sealed, report)
+
+
 @pytest.mark.parametrize("fault", ["blank_alt", "unknown_name"])
 def test_a_figure_needs_alt_text_and_a_declared_file(executed, report, tmp_path, fault):
     nb = nbformat.read(executed, as_version=4)

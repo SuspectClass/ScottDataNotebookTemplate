@@ -4,7 +4,7 @@ from notebook_project.analysis import load_inputs, summarize_elections, summariz
 
 
 def test_frozen_population_and_unknown_precincts(inputs):
-    voters, participation = load_inputs(inputs)
+    voters, participation = load_inputs(inputs / "voters.csv", inputs / "participation.csv")
     assert voters.iloc[0]["voter_id"] == "000001"
     assert voters["precinct"].eq("Unknown").sum() == 6
     summary = summarize_elections(voters, participation, ["2024-11-05", "2025-11-04"])
@@ -39,11 +39,11 @@ def test_input_contract_failures(inputs, fault):
     voters.to_csv(inputs / "voters.csv", index=False)
     records.to_csv(inputs / "participation.csv", index=False)
     with pytest.raises(ValueError):
-        load_inputs(inputs)
+        load_inputs(inputs / "voters.csv", inputs / "participation.csv")
 
 
 def test_unknown_election_and_nonparticipants(inputs):
-    voters, participation = load_inputs(inputs)
+    voters, participation = load_inputs(inputs / "voters.csv", inputs / "participation.csv")
     with pytest.raises(ValueError, match="not covered"):
         summarize_elections(voters, participation, ["2030-11-05"])
     empty = participation.iloc[:0]

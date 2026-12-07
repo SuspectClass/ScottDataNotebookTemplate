@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 
-def load_inputs(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_inputs(voters_csv: Path, participation_csv: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return roster (one row/voter_id) and participation (one row/voter/date).
 
     IDs are strings. Blank precinct is retained as Unknown. All roster members
@@ -11,8 +11,8 @@ def load_inputs(root: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     An empty participation file can be loaded for validation, but election
     summaries reject absent coverage; absent files are errors, never zero.
     """
-    voters = pd.read_csv(root / "voters.csv", dtype="string", keep_default_na=False)
-    participation = pd.read_csv(root / "participation.csv", dtype="string", keep_default_na=False)
+    voters = pd.read_csv(voters_csv, dtype="string", keep_default_na=False)
+    participation = pd.read_csv(participation_csv, dtype="string", keep_default_na=False)
     for frame, columns in ((voters, {"voter_id", "precinct"}),
                            (participation, {"voter_id", "election_date", "method"})):
         if not columns.issubset(frame.columns):

@@ -113,7 +113,6 @@ class Report:
     slug: str
     title: str
     input_root: str
-    inputs: list[str]
     required_templates: list[str]
     required_tables: list[str]
     required_artifacts: list[str]
@@ -147,10 +146,10 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         relative_path(report.source)
         location_path(report.input_root)
         location_path(report.output_root)
-        for group in (report.inputs, report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
+        for group in (report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
             if len(group) != len(set(group)):
                 raise ValueError("Duplicate required identifier or artifact")
-        for value in report.inputs + report.required_artifacts:
+        for value in report.required_artifacts:
             relative_path(value)
         for value in report.figure_names + report.required_templates + report.required_tables:
             safe_name(value)

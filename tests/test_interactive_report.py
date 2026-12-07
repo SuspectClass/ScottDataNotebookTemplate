@@ -6,7 +6,7 @@ from IPython.core.interactiveshell import InteractiveShell
 from notebook_project.config import Report
 from notebook_project.interactive_report import InteractiveReport
 
-REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data", inputs=[],
+REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"], required_tables=[], required_artifacts=["demo.md", "demo.docx"])
 SETUP = "from notebook_project.report_display import markdown"
 INTRO = 'markdown("Hello **world**", "intro")'

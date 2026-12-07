@@ -6,7 +6,10 @@ A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in
 * ``complete``: the directory holds exactly the files that run produced;
 * ``mixed``: it also holds files that run did not produce, or something wrote into it
   afterwards (an interactive cell, an extra file), so it is not one run's output;
-* ``failed``: the last run failed; the files are from an earlier run (if any).
+* ``failed``: the last run failed; the files are from an earlier run (if any);
+* ``unsealed``: a run is under way and has not been sealed yet. A notebook writes this partial
+  manifest, holding only the input files it read (``input_files.InputFiles``); the runner's
+  seal reads those and replaces it with the real manifest.
 
 Imports nothing else from this package, so any writer can mark a directory mixed.
 """
@@ -20,7 +23,7 @@ import tempfile
 
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
-COMPLETE, MIXED, FAILED = "complete", "mixed", "failed"
+COMPLETE, MIXED, FAILED, UNSEALED = "complete", "mixed", "failed", "unsealed"
 
 
 def file_digest(path: Path) -> str:

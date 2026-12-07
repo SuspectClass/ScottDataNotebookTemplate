@@ -20,9 +20,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .config import expand_inputs
+from .config import relative_path
 from .lockcheck import require_locked_environment
-from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, file_digest, write_manifest
+from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, UNSEALED, file_digest, read_manifest, write_manifest
 from .unredacted import unredacted_inputs
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
@@ -87,12 +87,27 @@ class PublishNotFinished(RuntimeError):
     """A run was replacing the folder's files and did not finish: they may be part old, part new."""
 
 
-def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
+def _recorded_inputs(exports: Path) -> dict[str, str]:
+    """The inputs the notebook recorded in its partial manifest: ``{relative name: sha256}``."""
+    partial = read_manifest(exports)
+    recorded = partial.get("inputs") if partial and partial.get("status") == UNSEALED else None
+    if not recorded:
+        raise RuntimeError("The notebook recorded no input files. Read them through InputFiles "
+                           "(notebook_project.input_files), so the manifest can say what the run used.")
+    if not isinstance(recorded, dict) or not all(isinstance(digest, str) and len(digest) == 64 for digest in recorded.values()):
+        raise ValueError("The notebook's record of its inputs is malformed")
+    for name in recorded:
+        relative_path(name)
+    return dict(sorted(recorded.items()))
+
+
+def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
     """Write ``manifest.json`` into `exports`, the exports of the mode `label` that just ran.
 
     Call this only from `run_mode` (through the adapter's `finalize_exports`). The settings are
-    the mode's own: what `run_mode` injected into the notebook. The inputs are hashed from the
-    directory the run read.
+    the mode's own: what `run_mode` injected into the notebook. The inputs are the files the
+    notebook recorded as it read them (`input_files.InputFiles`), found in the partial manifest it
+    left in `exports`; nothing else is taken from that file. Returns the manifest.
 
     The status is `complete` because `run_mode` refuses to start unless the exports are empty, so
     the folder holds exactly this run's files. It does not stay `complete` for the folder's life:
@@ -101,7 +116,8 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
     """
     report, parameters = adapter.members[label]
     inputs = adapter.input_directory(report).resolve()
-    input_files = expand_inputs(inputs, report.inputs)
+    recorded = _recorded_inputs(exports)
+    input_files = [inputs / name for name in recorded]
     lock = adapter.root / "poetry.lock"
     manifest = {
         "schema_version": 3, "kind": "run",
@@ -110,7 +126,7 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
         "status": COMPLETE,
         "report_id": report.id, "report_config": adapter.config, "report_contract": asdict(report),
         "parameters": parameters,
-        "inputs": {path.relative_to(inputs).as_posix(): file_digest(path) for path in input_files},
+        "inputs": recorded,
         # Inputs under a directory marked .unredacted, so a step that publishes can refuse a run that has any.
         "unredacted_inputs": unredacted_inputs(input_files, relative_to=inputs),
         "git": adapter.git_at_start(),  # the state the run started from, not what it is when it ends
@@ -123,3 +139,4 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
     if found := absolute_paths(manifest):
         raise ValueError("The manifest would record absolute paths: " + ", ".join(found))
     write_manifest(exports, manifest)
+    return manifest

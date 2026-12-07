@@ -51,6 +51,7 @@ import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, location_base
 from notebook_project.figures import FigureManager, configure_style
+from notebook_project.input_files import InputFiles
 from notebook_project.interactive_report import InteractiveReport
 from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
 from notebook_project.table_metadata import Column, Table
@@ -76,7 +77,9 @@ session = None if AUTOMATED_RUN else InteractiveReport(notebook_path)
 # and referential integrity are checked before any calculation.
 
 # %% tags=["report_internal"]
-voters, participation = load_inputs(input_root)
+# Read every input through InputFiles: the run's manifest lists the files recorded here.
+inputs = InputFiles(input_root, OUTPUT_ROOT if AUTOMATED_RUN else None)
+voters, participation = load_inputs(inputs.file("voters.csv"), inputs.file("participation.csv"))
 if FOCUS_ELECTION not in ELECTIONS:
     raise ValueError("Focus election must be in the selected elections")
 roster_size = len(voters)
