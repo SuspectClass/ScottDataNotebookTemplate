@@ -14,11 +14,6 @@ required_artifacts = ["synthetic-voting-data-and-methods.md", "synthetic-voting-
 ELECTIONS = ["2024-11-05", "2025-11-04"]
 FOCUS_ELECTION = "2025-11-04"
 
-[reports.figures]
-election_participation = "Participation by election among the same frozen synthetic voter roster; labels show participating voters over roster size."
-precinct_participation = "Participation in the selected election by synthetic precinct, including Unknown; labels show participating voters over roster size in each group."
-
-
 # Additional modes override the report's defaults; default is always included.
 [reports.modes.earlier-election]
 FOCUS_ELECTION = "2024-11-05"

@@ -92,8 +92,8 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 - Markdown is the inspectable intermediate. DOCX is generated from it by Pandoc,
   with relative media links and semantic filenames. A missing Pandoc, missing
   rendered content, or a missing required artifact fails clearly.
-- Report filenames, titles, figures, tables, and required artifacts live in report
-  configuration. The generic exporter contains no project-specific assumptions.
+- Report filenames, titles, tables, and required artifacts (which name the figures) live in
+  report configuration; a figure's alt text lives in the notebook, beside the plot. The generic exporter contains no project-specific assumptions.
 
 ## Comparison principles
 

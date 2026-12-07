@@ -11,8 +11,8 @@ def test_saved_export_filters_and_artifacts(executed, report, tmp_path):
     assert "Rendered overview" in text
     assert "PRIVATE_" not in text and "{value}" not in text and "render()" not in text
     assert all((destination / name).is_file() for name in report.required_artifacts)
-    for name, alt in report.figures.items():
-        assert alt in text and f"media/{name}.png" in text
+    for name in report.figure_names:
+        assert f"Alt text for {name}" in text and f"media/{name}.png" in text
     with pytest.raises(FileExistsError):
         export_report(executed, destination, report)
 
@@ -84,6 +84,20 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
         export_report(executed, tmp_path / 'bad-guide', report)
 
 
+@pytest.mark.parametrize("fault", ["blank_alt", "unknown_name"])
+def test_a_figure_needs_alt_text_and_a_declared_file(executed, report, tmp_path, fault):
+    nb = nbformat.read(executed, as_version=4)
+    cell = next(c for c in nb.cells if c.cell_type == "code" and c.outputs and c.outputs[0].get("data", {}).get(MIME, {}).get("kind") == "figure")
+    payload = cell.outputs[0].data[MIME]
+    if fault == "blank_alt":
+        payload["alt"] = "  "
+    else:
+        payload["name"] = "not_declared"
+    nbformat.write(nb, executed)
+    with pytest.raises(ValueError, match="alt text" if fault == "blank_alt" else "Unknown figure"):
+        export_report(executed, tmp_path / "bad-figure", report)
+
+
 def test_guide_is_separate_and_follows_the_notebook(executed, report, tmp_path):
     nb = nbformat.read(executed, as_version=4)
     positions = [i for i, cell in enumerate(nb.cells) if cell.cell_type == "code"
@@ -132,7 +146,7 @@ def test_docx_finishing_for_report_and_guide(executed, report, tmp_path):
         assert all(row.find(f"{W}trPr/{W}cantSplit") is not None for row in rows)
     assert list(main.iter(f"{W}tr"))
     described = {d.get("descr") for d in main.iter(f"{WP}docPr")}
-    assert described == set(report.figures.values())
+    assert described == {f"Alt text for {name}" for name in report.figure_names}
     styles = {style for style, _ in _paragraph_styles(main)}
     assert "ImageCaption" not in styles and "CaptionedFigure" not in styles
     assert "](media/" in (destination / f"{report.slug}.md").read_text()

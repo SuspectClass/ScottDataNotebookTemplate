@@ -41,14 +41,14 @@ def executed(tmp_path, report):
     import base64
     import io
     import matplotlib.pyplot as plt
-    for name, alt in report.figures.items():
+    for name in report.figure_names:
         fig, ax = plt.subplots()
         ax.plot([0, 1], [0, 1])
         stream = io.BytesIO()
         fig.savefig(stream, format="png")
         plt.close(fig)
         cell = nbformat.v4.new_code_cell("plot()", execution_count=3)
-        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "figure", "name": name, "alt": alt, "png": base64.b64encode(stream.getvalue()).decode()}})]
+        cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "figure", "name": name, "alt": f"Alt text for {name}", "png": base64.b64encode(stream.getvalue()).decode()}})]
         cells.append(cell)
     for name in report.guide_sections:
         cell = nbformat.v4.new_code_cell("guide()", execution_count=4)

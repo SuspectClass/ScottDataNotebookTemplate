@@ -15,7 +15,6 @@ title = "Example"
 input_root = "../data"
 inputs = ["data.csv"]
 parameters = {}
-figures = {}
 required_templates = []
 required_tables = []
 required_artifacts = ["example.md", "example.docx"]
