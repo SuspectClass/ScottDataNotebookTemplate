@@ -220,7 +220,7 @@ def test_a_figure_written_outside_a_full_run_marks_the_directory_mixed(fake_run)
     destination = fake_run()
     figure, axis = plt.subplots()
     axis.set_title("Figure 1. A title")
-    FigureManager({"plot": "alt"}, export_dir=destination).render(figure, "plot")
+    FigureManager(export_dir=destination).render(figure, "plot", alt_text="alt")
     manifest = json.loads((destination / "manifest.json").read_text())
     assert manifest["status"] == "mixed" and "plot.png" in manifest["mixed_reason"]
 

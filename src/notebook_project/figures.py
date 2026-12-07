@@ -26,14 +26,13 @@ class FigureManager:
     (give raw-input roots there).
     """
 
-    def __init__(self, alt_text: dict[str, str], *, number_figures: bool = True,
+    def __init__(self, *, number_figures: bool = True,
                  export_dir=None, dpi: int = 180, protected_dirs=()):
         if not dpi > 0:
             raise ValueError(f"dpi must be positive: {dpi!r}")
         self.number_figures = number_figures
         self.number = 0  # the highest figure number handed out
         self.numbers: dict[str, int] = {}
-        self.alt_text = alt_text
         self.names: set[str] = set()
         self.dpi = dpi
         self.export_dir = None if export_dir is None else _checked_directory(Path(export_dir), protected_dirs)
@@ -46,9 +45,11 @@ class FigureManager:
         if self.export_dir is not None:
             mark_mixed(self.export_dir, f"figure written by the figure manager: {path.name}")
 
-    def render(self, fig, name: str) -> None:
+    def render(self, fig, name: str, alt_text: str | None = None) -> None:
+        """Number and display ``fig`` under ``name``; ``alt_text`` describes it and is required."""
         safe_name(name)
-        if not self.alt_text.get(name, "").strip():
+        description = alt_text or ""
+        if not description.strip():
             raise ValueError(f"Missing alt text for figure {name!r}")
         # Adapted from deportation.report_figures / flock.plots FigureManager.
         if self.number_figures:
@@ -71,7 +72,7 @@ class FigureManager:
         stream = io.BytesIO()
         fig.savefig(stream, format="png", dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
         encoded = base64.b64encode(stream.getvalue()).decode("ascii")
-        emit({"kind": "figure", "name": name, "alt": self.alt_text[name], "png": encoded}, **{"image/png": encoded})
+        emit({"kind": "figure", "name": name, "alt": description, "png": encoded}, **{"image/png": encoded})
         plt.close(fig)
 
     def _unnumbered_path(self, name: str, caller: str) -> Path:
