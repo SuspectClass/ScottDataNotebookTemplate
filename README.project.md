@@ -7,7 +7,7 @@ records and does not model vote choice.
 
 - **Notebook:** [example report](notebooks/example_report.py), tracked as Jupytext Python source.
 - **Inputs and definitions:** [synthetic snapshot documentation](examples/data/README.md).
-- **Report configuration:** [reports.toml](config/reports.toml), including parameters and expected artifacts.
+- **Report configuration:** [reports.toml](config/reports.toml), including parameter differences and expected artifacts.
 - **Outputs:** Markdown, DOCX, charts, and tables in `exports/<report>/` (see `output_root` in the report configuration).
 
 Replace this overview with your own question and input definitions when you replace the example.
@@ -199,8 +199,11 @@ project root by default. From elsewhere, use the CLI's global root option:
 /path/to/project/.venv/bin/notebook-project --project-root /path/to/project execute
 ```
 
-Report defaults come from `config/reports.toml`; declared JSON parameter overrides
-win over those defaults. The runner then injects reserved execution paths. No
+Parameter defaults are the literals in the notebook's `parameters` cell. A report in
+`config/reports.toml` lists only what it changes (`[reports.parameters]`), a mode changes
+a little more, and JSON overrides given to `--parameters` win over all of those; a name the
+notebook does not have is an error at every level. The runner then injects reserved
+execution paths. No
 environment variables silently override report parameters. `--input-root`,
 `--output-root`, `--report`, `--config`, and `--timeout` have explicit meanings in
 `poetry run notebook-project execute --help`. Do not put secrets in parameters;
@@ -354,11 +357,16 @@ enabled; `--cleanup`/`--no-cleanup` and `--keep-newest N` override it for one ru
 a manifest, so an old or damaged capture cannot stop it; a directory without a `manifest.json`
 is not a capture, so it is listed under `without_manifest` and never deleted.
 
-Reports are registered once in `config/reports.toml`. Normal parameter defaults live
-in `[reports.parameters]`; optional `[reports.modes.NAME]` tables contain overrides.
-The default mode is implicit. Adding a notebook and one report entry automatically
-includes it in snapshots; there is no second suite/member list. Interactive notebooks
-read the same defaults, with optional literal overrides in their parameter cell.
+Reports are registered once in `config/reports.toml`. Parameter defaults live in the
+notebook's `parameters` cell, which may hold only literals; adding a parameter means
+editing only the notebook. A report entry may add `[reports.parameters]` for the values
+that differ from those defaults, so two reports can share one notebook; optional
+`[reports.modes.NAME]` tables contain further overrides. The default mode is implicit.
+Adding a notebook and one report entry automatically includes it in snapshots; there is
+no second suite/member list. An interactive session uses the values in the cell, so edit
+them there to try a report's overrides. A snapshot keeps the registry but no code, so
+`snapshot verify` checks the parameters the registry sets; the run manifest and the executed
+notebook record the full parameters each run used.
 
 A report's `inputs` may be exact file names or glob patterns (`novi/**/*.csv`); each entry
 must match at least one file, and every matched file is hashed. The `[snapshot]` table also

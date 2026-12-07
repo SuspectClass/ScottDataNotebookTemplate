@@ -84,8 +84,8 @@ All paths are relative to the repository root. Package code lives in
 
 ## 1. Report registry
 
-Declares every report once: its notebook, input files, parameters, modes (named
-parameter overrides) and the artifacts it must produce. Notebooks, the runner, the
+Declares every report once: its notebook, input files, how its parameters differ from the notebook's
+literal defaults, modes (named parameter overrides) and the artifacts it must produce. Notebooks, the runner, the
 exporter and snapshots all read this one file.
 A location that leaves the project (`../data`) is measured from the main checkout when the
 project is a Git worktree (`shared_root`, `location_base`); the README describes it.

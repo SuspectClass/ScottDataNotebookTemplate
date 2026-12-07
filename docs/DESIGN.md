@@ -72,7 +72,8 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 3. Execute with Papermill in a fresh kernel from the project environment, with an
    explicit working directory and a finite cell timeout. Inject the input root,
    output root, and materialized notebook path. The `parameters` cell holds only
-   independent literal defaults; derived values come after it so overrides apply.
+   independent literal defaults, and is where those defaults live (the registry lists only a
+   report's differences); derived values come after it so overrides apply.
 4. Export only from a completed, validated run: every cell executed in order, no
    errors. Never export from live kernel state or from a notebook a kernel is still
    writing, because its on-disk outputs can be stale or partial.
