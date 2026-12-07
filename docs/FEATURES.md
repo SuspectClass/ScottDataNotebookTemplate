@@ -84,7 +84,7 @@ All paths are relative to the repository root. Package code lives in
 
 ## 1. Report registry
 
-Declares every report once: its notebook, input files, how its parameters differ from the notebook's
+Declares every report once: its notebook, how its parameters differ from the notebook's
 literal defaults, modes (named parameter overrides) and the artifacts it must produce. Notebooks, the runner, the
 exporter and snapshots all read this one file.
 A location that leaves the project (`../data`) is measured from the main checkout when the
@@ -343,21 +343,23 @@ documentation, so the description stays next to the calculation that produces th
 ## 15. Run manifest and output status
 
 A report's output folder carries a `manifest.json` that says what produced it and whether it
-is one run's output: `complete`, `mixed` or `failed` (see "Execute and export" in
+is one run's output: `complete`, `mixed` or `failed` (`unsealed` while a run is in progress) (see "Execute and export" in
 `README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
 a folder `mixed`; `git_provenance.py` records the Git state; `lockcheck.py` compares the
 installed packages with `poetry.lock`; `seal.py` writes the manifest into a mode's exports (the
 adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it;
-`unredacted.py` finds the inputs that sit under a directory marked `.unredacted`, which the
+`input_files.py` is how a notebook says which input files it read: it records their hashes in a
+partial manifest (status `unsealed`) in the exports as they are read, and the seal takes `inputs` from
+that (and nothing else) when it writes the real manifest. `unredacted.py` finds the inputs that sit under a directory marked `.unredacted`, which the
 manifest lists as `unredacted_inputs` (nothing here refuses to publish them; there is no publishing step).
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py` |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
-| Depends on | 1 Report registry (`pkg/seal.py` reads the declared inputs); the rest is standard library |
+| Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
 
 With a project's own runner: run the mode with `run_mode` (the adapter seals it), mark the
 folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
@@ -437,9 +439,10 @@ git_provenance.py    (no package imports)
 run_manifest.py      (no package imports)
 lockcheck.py         (no package imports)
 unredacted.py        (no package imports)
+input_files.py     -> config, run_manifest
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
-report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
+report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates, run_manifest
 interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
 runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter

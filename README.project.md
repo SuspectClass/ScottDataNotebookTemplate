@@ -368,8 +368,12 @@ them there to try a report's overrides. A snapshot keeps the registry but no cod
 `snapshot verify` checks the parameters the registry sets; the run manifest and the executed
 notebook record the full parameters each run used.
 
-A report's `inputs` may be exact file names or glob patterns (`novi/**/*.csv`); each entry
-must match at least one file, and every matched file is hashed. The `[snapshot]` table also
+A notebook reads its input files through `InputFiles(input_root, OUTPUT_ROOT)`
+(`inputs.file("voters.csv")`, `inputs.files("novi/**/*.csv")`): names or glob patterns, each of
+which must match at least one file or the notebook fails, naming what is missing and what the
+directory holds. Each file read this way is hashed into the run's manifest as the notebook reads
+it; a file read any other way is not recorded, and a run that records no inputs fails. In an
+interactive session pass no output root and nothing is written. The `[snapshot]` table also
 takes `directory` (where captures live), `timeout` (seconds per cell, default 120) and
 `[snapshot.ignore_tsv_columns]`, which names TSV columns to leave out of the comparison for
 a given file. The last one is part of the recorded comparison policy, so changing it shows
