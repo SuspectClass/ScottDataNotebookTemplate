@@ -10,11 +10,9 @@ required_templates = ["summary", "overview", "precincts", "conclusion"]
 required_tables = ["election_summary", "precinct_summary"]
 required_artifacts = ["synthetic-voting-data-and-methods.md", "synthetic-voting-data-and-methods.docx", "synthetic-voting.md", "synthetic-voting.docx", "media/election_participation.png", "media/precinct_participation.png", "tables/election_summary.tsv", "tables/precinct_summary.tsv"]
 
-[reports.parameters]
-ELECTIONS = ["2024-11-05", "2025-11-04"]
-FOCUS_ELECTION = "2025-11-04"
-
-# Additional modes override the report's defaults; default is always included.
+# Parameters and their defaults are in the notebook's parameters cell. A report may list only
+# what differs, as [reports.parameters]; additional modes override the same way. The default
+# mode is always included.
 [reports.modes.earlier-election]
 FOCUS_ELECTION = "2024-11-05"
 

@@ -4,7 +4,7 @@ import json
 import os
 import tomllib
 
-from .config import expand_inputs, load_reports, effective_parameters, location_base, relative_path, shared_root
+from .config import configured_parameters, effective_parameters, expand_inputs, load_reports, location_base, relative_path, shared_root
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .report_export import export_report
 from .seal import seal_exports
@@ -16,7 +16,7 @@ class SnapshotAdapter(SnapshotBase):
     check_lock = True  # a run refuses to seal unless the installed packages match poetry.lock
     _run_git = None  # the Git state a single run started from (see git_at_start)
 
-    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
+    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None, *, read_defaults=True):
         self.root = root.resolve()
         self.config = str(relative_path(config))
         self.selected_report, self.selected_mode = report, mode
@@ -38,7 +38,7 @@ class SnapshotAdapter(SnapshotBase):
         for r in reports:
             modes = [mode] if mode else ["default", *r.modes]
             for m in modes:
-                params = effective_parameters(r, m)
+                params = effective_parameters(self.root, r, m) if read_defaults else configured_parameters(r, m)
                 self.members[f"{r.id}/{m}"] = (r, params)
 
     @property
@@ -78,6 +78,12 @@ class SnapshotAdapter(SnapshotBase):
                 "OUTPUT_ROOT": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path), "REPORT_CONFIG": self.config, "REPORT_ID": r.id,
                 "AUTOMATED_RUN": True}
+
+    def saved_adapter(self, saved_root, data):
+        # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults.
+        # So verification expects only what the registry itself sets; each run's manifest and the
+        # executed notebook record the full parameters it used.
+        return type(self)(saved_root, data["config"], read_defaults=False, **data["selection"])
 
     def export_report(self, executed, mirror):
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
