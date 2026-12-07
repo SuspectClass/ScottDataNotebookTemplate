@@ -1,4 +1,5 @@
 """Explicit report configuration; all relative paths start at project_root."""
+import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
@@ -6,6 +7,7 @@ import re
 import subprocess
 import tomllib
 
+import jupytext
 
 RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID",
             "AUTOMATED_RUN"}  # AUTOMATED_RUN is injected as True by execute and snapshot runs
@@ -189,6 +191,24 @@ def load_reports(project_root: Path, config: str = "config/reports.toml") -> lis
     if not entries:
         raise ValueError("Configure at least one report")
     return [load_report(project_root, config, entry["id"]) for entry in entries]
+
+
+def notebook_parameters(source: Path) -> dict:
+    """Read literal defaults from the notebook's tagged parameters cell."""
+    notebook = jupytext.read(source)
+    cells = [cell for cell in notebook.cells
+             if "parameters" in cell.get("metadata", {}).get("tags", [])]
+    if len(cells) != 1 or cells[0].cell_type != "code":
+        raise ValueError("Notebook must have exactly one code cell tagged 'parameters'")
+    values = {}
+    for statement in ast.parse(cells[0].source).body:
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1 or not isinstance(statement.targets[0], ast.Name):
+            raise ValueError("Notebook parameter cells may contain only literal assignments")
+        try:
+            values[statement.targets[0].id] = ast.literal_eval(statement.value)
+        except (ValueError, TypeError) as error:
+            raise ValueError("Notebook parameter defaults must be literals") from error
+    return values
 
 
 def effective_parameters(report: Report, mode: str = "default", overrides: dict | None = None) -> dict:
