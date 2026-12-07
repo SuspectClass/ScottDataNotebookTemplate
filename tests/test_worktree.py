@@ -14,7 +14,6 @@ slug = "example"
 title = "Example"
 input_root = "../data"
 inputs = ["data.csv"]
-parameters = {}
 required_templates = []
 required_tables = []
 required_artifacts = ["example.md", "example.docx"]
@@ -36,6 +35,8 @@ def workspace(tmp_path):
     main = tmp_path / "workspace" / "code"
     (main / "config").mkdir(parents=True)
     (main / "config" / "reports.toml").write_text(CONFIG)
+    (main / "notebooks").mkdir()
+    (main / "notebooks" / "example.py").write_text('# %% tags=["parameters"]\nVALUE = 1\n')
     (tmp_path / "workspace" / "data").mkdir()
     (tmp_path / "workspace" / "data" / "data.csv").write_text("id\n001\n")
     git(main, "init", "-q")

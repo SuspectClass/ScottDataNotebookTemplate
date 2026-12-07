@@ -33,7 +33,7 @@ def test_output_cannot_overlap_inputs(root, inputs):
 
 
 def test_unknown_parameter_is_an_error(root):
-    with pytest.raises(ValueError, match="declared"):
+    with pytest.raises(ValueError, match="the notebook does not have"):
         execute(root, parameters={"TYPO": 42})
 
 
