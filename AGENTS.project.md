@@ -16,7 +16,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 ## Project guidance
 
-- Keep report ID, parameters, figure descriptions, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
+- Keep report ID, parameters, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
 - Do not add a runtime dependency on sibling repositories or on the template.
 - Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
 
@@ -41,7 +41,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Use the project's Poetry environment and committed lockfile. Run project tasks through `poetry run poe <task>` once available. Dependency updates must be deliberate, with corresponding lockfile and validation changes.
 - Import reusable code from the installed package. Do not add notebook `sys.path` patches or make tests pass only through repository-root imports. Verify the kernel belongs to the project environment.
 - Execute notebooks from beginning to end in fresh kernels. Do not depend on cell execution history, variables left from a prior run, unsaved outputs, or automatic module reloads.
-- Resolve input roots, output roots, and report configuration explicitly. Keep derived parameters after Papermill's `parameters` cell; that cell contains independent literal defaults only. Document override precedence.
+- Resolve input roots, output roots, and report configuration explicitly. Keep derived parameters after Papermill's `parameters` cell; that cell contains independent literal defaults only and is the one place a default lives; `config/reports.toml` lists only a report's or mode's differences. Document override precedence.
 - Keep execution offline by default against saved inputs. Separate fetching or refreshing external data from report execution. Never silently substitute current API responses or changed remote files for a historical snapshot.
 - Keep original input bytes and reviewed supplementary inputs unchanged and available outside the run. Runs and snapshots read them in place and record their hashes. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
 - Record effective non-secret parameters, the Git revision, whether the working tree was clean (anything differing from HEAD: modified, staged or untracked non-ignored files) with the changed files, input and lockfile hashes, tool versions, and artifact inventory. Warn when a run starts from an unclean tree: its results cannot necessarily be reproduced from the revision alone.

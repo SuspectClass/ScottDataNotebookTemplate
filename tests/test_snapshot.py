@@ -24,7 +24,6 @@ slug = "example"
 title = "Example"
 input_root = "inputs"
 inputs = ["data.csv"]
-parameters = { VALUE = 40 }
 modes = { earlier = { VALUE = 41 } }
 required_templates = []
 required_tables = ["counts"]
@@ -39,7 +38,7 @@ def project(tmp_path, monkeypatch):
     (tmp_path / 'inputs').mkdir()
     (tmp_path / 'inputs/data.csv').write_text('id\n001\n')
     (tmp_path / 'notebooks').mkdir()
-    (tmp_path / 'notebooks/example.py').write_text('# %% tags=["parameters"]\nVALUE = None\n')
+    (tmp_path / 'notebooks/example.py').write_text('# %% tags=["parameters"]\nVALUE = 40\n')
     (tmp_path / 'poetry.lock').write_text('fixture lock')
     def execute(source, destination, *, parameters, **kwargs):
         with (tmp_path / 'executions.jsonl').open('a') as log:  # what the capture ran with
@@ -149,8 +148,8 @@ def test_the_notebooks_printed_output_is_shown_unless_a_run_turns_it_off(project
 
 def test_registry_and_defaults(project):
     report=load_reports(project)[0]
-    assert effective_parameters(report)=={'VALUE':40}
-    assert effective_parameters(report,'earlier')=={'VALUE':41}
+    assert effective_parameters(project,report)=={'VALUE':40}
+    assert effective_parameters(project,report,'earlier')=={'VALUE':41}
     adapter,run=capture(project)
     assert set(adapter.verify(run)['modes'])=={'example/default','example/earlier'}
     assert not (run/'preserved').exists()  # only config and lockfile are kept; inputs and code are hashes
@@ -193,12 +192,14 @@ def test_verification_rejects_corruption(project,fault):
     elif fault=='missing':
         (run/'example/default/notebooks/example.ipynb').unlink()
     else:
-        path=run/'example/default/notebooks/example.ipynb'
+        # The earlier mode's VALUE comes from the registry, which a capture keeps; the default's
+        # comes from the notebook, which it does not, so only the registry's can be checked.
+        path=run/('example/earlier' if fault=='parameter' else 'example/default')/'notebooks/example.ipynb'
         nb=nbformat.read(path,as_version=4)
         if fault=='notebook':
             nb.cells[0].execution_count=None
         elif fault=='parameter':
-            nb.metadata.papermill.parameters.VALUE=0
+            nb.metadata.papermill.parameters.VALUE=0  # the registry says 41
         else:
             nb.cells[0].outputs=[nbformat.v4.new_output('error',ename='Bad',evalue='bad',traceback=[])]
         nbformat.write(nb,path)
@@ -1132,3 +1133,24 @@ def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
     (tmp_path/'extra.txt').write_text('x')
     found=compare_folder(tmp_path,{'artifacts':listed})
     assert found.problems()==['missing: sub/t.tsv','not listed in the manifest: extra.txt','changed since it was hashed: report.md']
+
+
+def test_two_reports_may_share_one_notebook(project):
+    second = CONFIG.replace('id = "example"', 'id = "second"').replace('slug = "example"', 'slug = "second"')
+    second = second.replace('"example.md", "example.docx"', '"second.md", "second.docx"')
+    second = second.replace('modes = { earlier = { VALUE = 41 } }', 'parameters = { VALUE = 50 }')
+    (project/'config/reports.toml').write_text(CONFIG + "\n" + second)
+    adapter, run = capture(project)
+    assert set(adapter.verify(run)['modes']) == {'example/default', 'example/earlier', 'second/default'}
+    used = {r['parameters']['REPORT_ID']: r['parameters']['VALUE'] for r in
+            (json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines())
+            if r['parameters']['REPORT_ID'] == 'second' or 'VALUE' in r['parameters']}
+    assert used['second'] == 50 and used['example'] in {40, 41}
+    for name in ('example/default', 'second/default'):
+        assert (run/name/'exports/manifest.json').is_file()
+
+
+def test_a_mode_naming_a_parameter_the_notebook_lacks_fails_when_the_registry_is_read(project):
+    (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 41', 'VALU = 41'))
+    with pytest.raises(ValueError, match="does not have: VALU"):
+        SnapshotAdapter(project)

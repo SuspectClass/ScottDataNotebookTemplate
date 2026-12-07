@@ -1,4 +1,5 @@
 """Explicit report configuration; all relative paths start at project_root."""
+import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
@@ -6,6 +7,7 @@ import re
 import subprocess
 import tomllib
 
+import jupytext
 
 RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID",
             "AUTOMATED_RUN"}  # AUTOMATED_RUN is injected as True by execute and snapshot runs
@@ -112,11 +114,11 @@ class Report:
     title: str
     input_root: str
     inputs: list[str]
-    parameters: dict
     required_templates: list[str]
     required_tables: list[str]
     required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
+    parameters: dict = field(default_factory=dict)  # this report's differences from the notebook's defaults
     modes: dict[str, dict] = field(default_factory=dict)
     output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
 
@@ -155,9 +157,9 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         for mode, overrides in report.modes.items():
             safe_name(mode)
             if mode == "default":
-                raise ValueError("default mode is implicit; set report.parameters instead")
-            if not isinstance(overrides, dict) or set(overrides) - set(report.parameters):
-                raise ValueError("Mode overrides must use declared report parameters")
+                raise ValueError("default mode is implicit; set the notebook's defaults or report.parameters instead")
+            if not isinstance(overrides, dict):
+                raise ValueError("A mode is a table of parameter overrides")
         if RESERVED.intersection(report.parameters):
             raise ValueError("Report parameters contain reserved runner paths")
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
@@ -191,10 +193,45 @@ def load_reports(project_root: Path, config: str = "config/reports.toml") -> lis
     return [load_report(project_root, config, entry["id"]) for entry in entries]
 
 
-def effective_parameters(report: Report, mode: str = "default", overrides: dict | None = None) -> dict:
+def notebook_parameters(source: Path) -> dict:
+    """Read literal defaults from the notebook's tagged parameters cell."""
+    notebook = jupytext.read(source)
+    cells = [cell for cell in notebook.cells
+             if "parameters" in cell.get("metadata", {}).get("tags", [])]
+    if len(cells) != 1 or cells[0].cell_type != "code":
+        raise ValueError("Notebook must have exactly one code cell tagged 'parameters'")
+    values = {}
+    for statement in ast.parse(cells[0].source).body:
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1 or not isinstance(statement.targets[0], ast.Name):
+            raise ValueError("Notebook parameter cells may contain only literal assignments")
+        try:
+            values[statement.targets[0].id] = ast.literal_eval(statement.value)
+        except (ValueError, TypeError) as error:
+            raise ValueError("Notebook parameter defaults must be literals") from error
+    return values
+
+
+def configured_parameters(report: Report, mode: str = "default") -> dict:
+    """What the registry sets for ``report`` in ``mode``: its parameters, then the mode's overrides."""
     if mode != "default" and mode not in report.modes:
         raise ValueError(f"Unknown mode {mode!r} for {report.id}")
-    supplied = overrides or {}
-    if set(supplied) - set(report.parameters):
-        raise ValueError("Overrides must use declared report parameters")
-    return {**report.parameters, **report.modes.get(mode, {}), **supplied}
+    return {**report.parameters, **report.modes.get(mode, {})}
+
+
+def effective_parameters(project_root: Path, report: Report, mode: str = "default", overrides: dict | None = None) -> dict:
+    """The parameters a run of ``report`` in ``mode`` uses.
+
+    The notebook's own literal defaults come first, then the report's ``parameters``, then the
+    mode's overrides, then ``overrides``. Every name given at any level must be a parameter the
+    notebook has (the runner's reserved names are not configurable), so a typo fails here.
+    """
+    configured = configured_parameters(report, mode)
+    defaults = {name: value for name, value in notebook_parameters(project_root / relative_path(report.source)).items()
+                if name not in RESERVED}
+    levels = (("The report's parameters", report.parameters), (f"Mode {mode!r}", report.modes.get(mode, {})),
+              ("Overrides", overrides or {}))  # checked separately so the message says which level is wrong
+    for label, values in levels:
+        unknown = sorted(set(values) - set(defaults))
+        if unknown:
+            raise ValueError(f"{label} for {report.id} name parameters the notebook does not have: {', '.join(unknown)}")
+    return {**defaults, **configured, **(overrides or {})}

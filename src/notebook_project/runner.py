@@ -6,7 +6,7 @@ import tempfile
 import jupytext
 import nbformat
 from pathlib import Path
-from .config import RESERVED, expand_inputs, load_report, load_reports, location_base, output_directory
+from .config import effective_parameters, expand_inputs, load_report, load_reports, location_base, output_directory
 from .lockcheck import require_locked_environment
 from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
 from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
@@ -55,9 +55,6 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     destination = output_directory(root, report, output_root)
     if timeout <= 0:
         raise ValueError("Cell timeout must be positive")
-    overrides = parameters or {}
-    if set(overrides) - set(report.parameters) or RESERVED.intersection(overrides):
-        raise ValueError("Only declared report parameters may be overridden")
     expand_inputs(inputs, report.inputs)  # raises if a declared input is missing
     if destination == inputs or destination.is_relative_to(inputs) or inputs.is_relative_to(destination):
         raise ValueError("Output directory and input directory must not contain each other")
@@ -68,7 +65,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     adapter.timeout, adapter.skip_git, adapter.check_lock = timeout, skip_git, check_lock
     adapter.log_output = False  # a single run reports progress, not the notebook's printed output
     label = f"{report.id}/default"
-    adapter.members[label] = (report, {**adapter.members[label][1], **overrides})
+    adapter.members[label] = (report, effective_parameters(root, report, "default", parameters))
     adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     run_id = new_run_id()
     previous = read_manifest(destination)
