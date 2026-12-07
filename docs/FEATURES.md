@@ -151,7 +151,7 @@ named previews publish a numbered table when given a name.
 
 ## 5. Figure manager
 
-Numbers figures, requires a semantic name and alt text for each, renders PNG payloads
+Numbers figures, requires a semantic name and alt text (`render(fig, name, alt_text=)`) for each, renders PNG payloads
 through the display contract, and closes figures. Rendering a name again (rerunning its
 cell) replaces it and keeps its number; two outputs with the same name in one report are
 rejected at export.

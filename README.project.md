@@ -234,9 +234,9 @@ The versioned `application/vnd.notebook-report.v1+json` output contract identifi
 Markdown, tables, and figures. It is saved alongside ordinary notebook display
 representations. Only these identified code outputs enter the report. Plain report
 Markdown remains visible; code, parameters, template sources, logs, previews, and
-QA output are excluded. Named figures require alt text, stable names and titles.
-Report configuration enumerates required rendered templates, tables, figures, and
-files, so a partial export fails. Markdown and media are the inspectable source
+QA output are excluded. Named figures require alt text (given to `figman.render(..., alt_text=)` beside the plot),
+stable names and titles. Report configuration enumerates required rendered templates,
+tables and files (each figure is the `media/<name>.png` entry of `required_artifacts`), so a partial export fails. Markdown and media are the inspectable source
 for the Pandoc-generated DOCX. See package docstrings and focused tests for details.
 
 ### Companion Data and Methods Guide
@@ -279,7 +279,7 @@ Display helpers: `ReportDisplay.preview_table(...)` is notebook-only unless give
 note (naming `export_name` when rows were cut). `display_table` and `table` also
 accept a pandas Styler: its formatted text, `na_rep`, hidden index and caption are
 kept, CSS is not (multi-level column headers are joined with " / "; newlines in cells are rejected), and the TSV holds the unformatted data (give the caption to
-`display_table`, not the Styler). `FigureManager(alt_text, export_dir=None,
+`display_table`, not the Styler). `FigureManager(export_dir=None,
 dpi=180)` publishes figures as notebook outputs; with `export_dir` it also
 writes `<name>.png` and `figures-unnumbered/<name>.png` at once, never inside
 `.snapshots` or any `protected_dirs`. Exported DOCX files keep table rows on one
