@@ -54,6 +54,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     filtered = deepcopy(notebook)
     filtered.cells = []
     guide: dict[str, str] = {}
+    descriptions: dict[str, str] = {}  # figure file name -> the alt text its cell gave
     seen: set[tuple[str, str]] = set()
     missing: list[str] = []
     deferred = deferred_markdown.resolve(notebook, partial=partial)  # slot name -> text, validated
@@ -91,8 +92,11 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                     raise ValueError(f"Duplicate report output: {kind}/{name}")
                 seen.add((kind, name))
                 if kind == "figure":
-                    if name not in report.figures or payload["alt"] != report.figures[name]:
-                        raise ValueError(f"Unknown figure or inconsistent alt text: {name}")
+                    if name not in report.figure_names:
+                        raise ValueError(f"Unknown figure (not a media/{name}.png in required_artifacts): {name}")
+                    if not isinstance(payload.get("alt"), str) or not payload["alt"].strip():
+                        raise ValueError(f"Figure without alt text: {name}")
+                    descriptions[f"{name}.png"] = payload["alt"]
                     image = destination / "media" / f"{name}.png"
                     image.parent.mkdir(exist_ok=True)
                     image.write_bytes(base64.b64decode(payload["png"], validate=True))
@@ -108,7 +112,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                     raise ValueError(f"Unknown report output kind: {kind}")
                 filtered.cells.append(nbformat.v4.new_markdown_cell(text))
     expected = ({("markdown", name) for name in report.required_templates}
-                | {("figure", name) for name in report.figures}
+                | {("figure", name) for name in report.figure_names}
                 | {("table", name) for name in report.required_tables})
     unfinished = {name for _, name in expected - seen}  # what a partial report still lacks, for its banner
     if not expected.issubset(seen):
@@ -129,7 +133,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     markdown_path.write_text(markdown, encoding="utf-8")
     markdown_to_docx(pandoc, markdown, markdown_path.with_suffix(".docx"), resource_path=destination)
     finish_docx(markdown_path.with_suffix(".docx"),
-                figure_descriptions={f"{name}.png": alt for name, alt in report.figures.items()})
+                figure_descriptions=descriptions)
     if report.guide_sections and guide_complete:
         text = "\n\n".join(guide.values()) + "\n"  # in the order the notebook rendered them
         title, _, _ = text.partition("\n")

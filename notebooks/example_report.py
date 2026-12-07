@@ -65,7 +65,7 @@ FOCUS_ELECTION = parameters["FOCUS_ELECTION"]
 input_location = INPUT_ROOT or report.input_root
 input_root = location_base(project_root, input_location) / input_location
 configure_style()
-figman = FigureManager(report.figures)
+figman = FigureManager()
 report_display = ReportDisplay()
 
 # %% tags=["report_internal"]
@@ -147,7 +147,9 @@ ax.bar(election_summary["election"], election_summary["participation_pct"], colo
 ax.set(title="Participation across selected elections", ylabel="Share of frozen roster (%)", xlabel="Election date", ylim=(0, 105))
 for i, row in election_summary.iterrows():
     ax.text(i, row["participation_pct"] + 2, f'{row["participants"]}/{row["roster"]}', ha="center")
-figman.render(fig, "election_participation")
+figman.render(fig, "election_participation", alt_text=(
+    "Participation by election among the same frozen synthetic voter roster; "
+    "labels show participating voters over roster size."))
 
 # %%
 election_table = (
@@ -201,7 +203,9 @@ ax.bar(precinct_summary["precinct"], precinct_summary["participation_pct"], colo
 ax.set(title=f"Participation by precinct — {FOCUS_ELECTION}", ylabel="Share of precinct roster (%)", xlabel="Synthetic precinct", ylim=(0, 105))
 for i, row in precinct_summary.iterrows():
     ax.text(i, row["participation_pct"] + 2, f'{row["participants"]}/{row["roster"]}', ha="center")
-figman.render(fig, "precinct_participation")
+figman.render(fig, "precinct_participation", alt_text=(
+    "Participation in the selected election by synthetic precinct, including Unknown; "
+    "labels show participating voters over roster size in each group."))
 
 # %%
 precinct_table = (

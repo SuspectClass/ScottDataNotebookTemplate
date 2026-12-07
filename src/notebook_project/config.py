@@ -113,13 +113,18 @@ class Report:
     input_root: str
     inputs: list[str]
     parameters: dict
-    figures: dict[str, str]
     required_templates: list[str]
     required_tables: list[str]
     required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
     modes: dict[str, dict] = field(default_factory=dict)
     output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
+
+    @property
+    def figure_names(self) -> list[str]:
+        """The figures the report must contain: one per ``media/<name>.png`` in ``required_artifacts``."""
+        return [path[len("media/"):-len(".png")] for path in self.required_artifacts
+                if path.startswith("media/") and path.endswith(".png")]
 
 
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
@@ -145,10 +150,8 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
                 raise ValueError("Duplicate required identifier or artifact")
         for value in report.inputs + report.required_artifacts:
             relative_path(value)
-        for value in list(report.figures) + report.required_templates + report.required_tables:
+        for value in report.figure_names + report.required_templates + report.required_tables:
             safe_name(value)
-        if not all(isinstance(v, str) and v.strip() for v in report.figures.values()):
-            raise ValueError("Every figure requires descriptive alt text")
         for mode, overrides in report.modes.items():
             safe_name(mode)
             if mode == "default":
@@ -160,7 +163,6 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
         if report.guide_sections:
             expected.update({f"{report.slug}-data-and-methods.md", f"{report.slug}-data-and-methods.docx"})
-        expected.update(f"media/{name}.png" for name in report.figures)
         expected.update(f"tables/{name}.tsv" for name in report.required_tables)
         if not expected.issubset(report.required_artifacts):
             raise ValueError("Required artifacts must include all report, figure, and table files")

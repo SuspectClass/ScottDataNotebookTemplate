@@ -26,7 +26,6 @@ input_root = "inputs"
 inputs = ["data.csv"]
 parameters = { VALUE = 40 }
 modes = { earlier = { VALUE = 41 } }
-figures = { plot = "Synthetic count" }
 required_templates = []
 required_tables = ["counts"]
 required_artifacts = ["example.md", "example.docx", "media/plot.png", "tables/counts.tsv"]
