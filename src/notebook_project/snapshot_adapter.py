@@ -4,7 +4,7 @@ import json
 import os
 import tomllib
 
-from .config import configured_parameters, effective_parameters, expand_inputs, load_reports, location_base, relative_path, shared_root
+from .config import configured_parameters, effective_parameters, load_reports, location_base, relative_path, shared_root
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .report_export import export_report
 from .seal import seal_exports
@@ -13,6 +13,7 @@ from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settin
 
 class SnapshotAdapter(SnapshotBase):
     input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
+    sealed_inputs: dict  # label -> the inputs its sealed manifest recorded (set per instance)
     check_lock = True  # a run refuses to seal unless the installed packages match poetry.lock
     _run_git = None  # the Git state a single run started from (see git_at_start)
 
@@ -34,6 +35,7 @@ class SnapshotAdapter(SnapshotBase):
         if mode is not None and report is None:
             raise ValueError("--mode requires --report")
         self.reports = reports
+        self.sealed_inputs = {}
         self.members = {}
         for r in reports:
             modes = [mode] if mode else ["default", *r.modes]
@@ -69,7 +71,22 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def source_inputs(self):
-        return sorted({path for r in self.reports for path in expand_inputs(self.input_directory(r), r.inputs)})
+        # Only the notebook knows what it reads, and it says so as it runs (see input_hashes), so a
+        # capture has nothing to check or hash before the first run.
+        return []
+
+    def input_hashes(self):
+        """The inputs the capture's runs read, as the notebooks recorded them, named from `base_dir`.
+
+        Each mode's own manifest holds what that mode read. If a file changed between modes, this
+        keeps the hash the first mode saw, which is the state the capture started from.
+        """
+        names: dict[str, str] = {}
+        for label, recorded in self.sealed_inputs.items():  # in the order the modes ran
+            directory = self.input_directory(self.members[label][0])
+            for name, digest in recorded.items():
+                names.setdefault(str((directory / name).relative_to(self.base_dir)), digest)
+        return dict(sorted(names.items()))
 
     def notebook_parameters(self, label, notebook_path, mirror):
         r, params = self.members[label]
@@ -107,7 +124,7 @@ class SnapshotAdapter(SnapshotBase):
     def finalize_exports(self, label, exports):
         # Every run of a mode ends with its exports sealed: a manifest of what is in them and
         # what made them. A capture's per-mode folder is then a sealed run folder too.
-        seal_exports(self, label, exports)
+        self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
 
     def _artifact_value(self, path):
         """Compare each run's sealed manifest by what was asked of the run, not what it ran on.

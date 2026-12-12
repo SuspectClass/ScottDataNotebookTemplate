@@ -4,6 +4,8 @@ import pytest
 from pathlib import Path
 from notebook_project.config import load_report, relative_path
 from notebook_project import baseline_runner, runner
+from notebook_project.input_files import InputFiles
+from notebook_project.run_manifest import read_manifest
 from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.runner import clean_exports, execute, materialize
 
@@ -21,10 +23,13 @@ def test_materialize_preserves_tags_and_refuses_overwrite(root, tmp_path):
         materialize(root / "notebooks/example_report.py", destination)
 
 
-def test_missing_inputs_fail_before_creating_run(root, tmp_path):
-    with pytest.raises(FileNotFoundError, match="Required input"):
-        execute(root, input_root=tmp_path, output_root=tmp_path / "outputs")
-    assert not (tmp_path / "outputs").exists()
+def test_a_missing_input_fails_in_the_notebook_with_the_names_and_what_the_directory_holds(root, fake_kernel, tmp_path):
+    empty = tmp_path / "nothing-here"
+    empty.mkdir()
+    (empty / "other.csv").write_text("x")
+    with pytest.raises(FileNotFoundError, match="voters.csv.*other.csv"):
+        execute(root, input_root=empty, output_root=tmp_path / "out", skip_git=True)
+    assert read_manifest(tmp_path / "out" / "synthetic-voting")["status"] == "failed"  # a failed run, not a silent one
 
 
 def test_output_cannot_overlap_inputs(root, inputs):
@@ -97,6 +102,9 @@ def fake_kernel(monkeypatch):
     def run_notebook(source, destination, *, parameters, **kwargs):
         state["calls"].append({"cwd": kwargs.get("cwd"), "parameters": parameters, "progress": kwargs.get("progress_bar"),
                                "language": kwargs.get("language")})
+        # The sample notebook reads its two inputs through InputFiles, which records them in the exports.
+        files = InputFiles(parameters["INPUT_ROOT"], parameters["OUTPUT_ROOT"])
+        files.file("voters.csv"), files.file("participation.csv")
         # What Papermill leaves behind, even when a cell fails: the executed notebook and the parameters it was given.
         Path(destination).write_text(json.dumps({"cells": [], "metadata": {"papermill": {"parameters": parameters}}}))
         if state["fail"]:

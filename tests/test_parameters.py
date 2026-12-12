@@ -10,7 +10,7 @@ def _project(tmp_path, cell='VALUE = 1\nOTHER = "a"\nPROJECT_ROOT = ".."'):
 
 
 def _report(**fields):
-    return Report(id="r", source="notebooks/r.py", slug="r", title="R", input_root="data", inputs=[],
+    return Report(id="r", source="notebooks/r.py", slug="r", title="R", input_root="data",
                   required_templates=[], required_tables=[], required_artifacts=["r.md", "r.docx"], **fields)
 
 

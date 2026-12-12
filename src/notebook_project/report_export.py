@@ -9,6 +9,7 @@ from .config import Report, relative_path, safe_name
 from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
+from .run_manifest import MANIFEST_FILE, UNSEALED, read_manifest
 
 
 def export_report(executed: Path, destination: Path, report: Report) -> None:
@@ -17,6 +18,11 @@ def export_report(executed: Path, destination: Path, report: Report) -> None:
     nbformat.validate(notebook)
     validate_execution(notebook)
     export_notebook(notebook, destination, report)
+
+
+def _is_partial_manifest(path: Path) -> bool:
+    """The partial manifest a notebook leaves in the exports as it reads its inputs."""
+    return path.name == MANIFEST_FILE and (read_manifest(path.parent) or {}).get("status") == UNSEALED
 
 
 def validate_execution(notebook: nbformat.NotebookNode) -> None:
@@ -48,7 +54,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
         raise ValueError("Required template sources are missing")
     pandoc = find_pandoc("for DOCX export; install it and retry")
-    if destination.exists() and any(destination.iterdir()):
+    if destination.exists() and any(p for p in destination.iterdir() if not _is_partial_manifest(p)):
         raise FileExistsError(f"Export destination must be empty: {destination}")
     destination.mkdir(parents=True, exist_ok=True)
     filtered = deepcopy(notebook)

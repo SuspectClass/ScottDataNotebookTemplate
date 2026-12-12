@@ -6,7 +6,7 @@ import tempfile
 import jupytext
 import nbformat
 from pathlib import Path
-from .config import effective_parameters, expand_inputs, load_report, load_reports, location_base, output_directory
+from .config import effective_parameters, load_report, load_reports, location_base, output_directory
 from .lockcheck import require_locked_environment
 from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
 from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
@@ -55,7 +55,6 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     destination = output_directory(root, report, output_root)
     if timeout <= 0:
         raise ValueError("Cell timeout must be positive")
-    expand_inputs(inputs, report.inputs)  # raises if a declared input is missing
     if destination == inputs or destination.is_relative_to(inputs) or inputs.is_relative_to(destination):
         raise ValueError("Output directory and input directory must not contain each other")
     if not (root / config).resolve().is_relative_to(root):

@@ -12,6 +12,7 @@ import nbformat
 import pytest
 from PIL import Image, PngImagePlugin
 
+from notebook_project.input_files import InputFiles
 from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.snapshot_cli import main
 from notebook_project.baseline_runner import BaselineRunner
@@ -23,7 +24,6 @@ source = "notebooks/example.py"
 slug = "example"
 title = "Example"
 input_root = "inputs"
-inputs = ["data.csv"]
 modes = { earlier = { VALUE = 41 } }
 required_templates = []
 required_tables = ["counts"]
@@ -45,6 +45,7 @@ def project(tmp_path, monkeypatch):
             log.write(json.dumps({'cwd': kwargs.get('cwd'), 'source': str(source), 'parameters': parameters,
                                   'jupyter_path': os.environ.get('JUPYTER_PATH'),
                                   'timeout': kwargs.get('execution_timeout'), 'progress': kwargs.get('progress_bar')}) + '\n')
+        InputFiles(parameters['INPUT_ROOT'], parameters['OUTPUT_ROOT']).files(*READS)  # what the real notebook does
         notebook = nbformat.read(source, as_version=4)
         notebook.metadata.papermill = {'parameters': parameters}
         for cell in notebook.cells:
@@ -67,6 +68,9 @@ def project(tmp_path, monkeypatch):
     monkeypatch.setattr('notebook_project.seal.require_locked_environment', lambda root: None)  # the fixture's lock is a placeholder
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export)
     return tmp_path
+
+
+READS=['data.csv']  # what the fixture's notebook reads; a test changes it to read something else
 
 
 def capture(root, name='first', **selection):
@@ -135,7 +139,7 @@ def test_finalize_exports_runs_once_the_report_is_exported_and_its_files_stay_in
     workspace.mkdir()
     adapter.prepare_kernel(workspace/'jupyter')
     ran=adapter.run_mode('example/default',adapter.default_kernel_name,workspace)
-    assert seen==[('example/default',['example.docx','example.md','media','tables'])]
+    assert seen==[('example/default',['example.docx','example.md','manifest.json','media','tables'])]  # the notebook's partial manifest is there
     assert (ran.exports/'record.json').is_file()
 
 
@@ -986,17 +990,17 @@ def test_snapshot_directory_must_be_a_relative_path(project,value):
         SnapshotAdapter(project)
 
 
-def test_input_patterns_are_expanded_and_hashed_individually(project):
+def test_input_patterns_are_expanded_and_hashed_individually(project,monkeypatch):
     (project/'inputs/sub/deeper').mkdir(parents=True)
     (project/'inputs/sub/a.csv').write_text('a\n1\n'); (project/'inputs/sub/deeper/b.csv').write_text('b\n2\n')
     (project/'inputs/sub/ignored.txt').write_text('not matched')
-    (project/'config/reports.toml').write_text(CONFIG.replace('inputs = ["data.csv"]','inputs = ["data.csv", "sub/**/*.csv"]'))
+    monkeypatch.setattr(sys.modules[__name__],'READS',['data.csv','sub/**/*.csv'])
     _,run=capture(project)
     assert sorted(_manifest(run)['inputs'])==['inputs/data.csv','inputs/sub/a.csv','inputs/sub/deeper/b.csv']
 
 
-def test_an_input_pattern_that_matches_nothing_is_an_error(project):
-    (project/'config/reports.toml').write_text(CONFIG.replace('inputs = ["data.csv"]','inputs = ["data.csv", "missing/*.csv"]'))
+def test_an_input_pattern_that_matches_nothing_is_an_error(project,monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__],'READS',['data.csv','missing/*.csv'])
     with pytest.raises(FileNotFoundError,match=r'Required input is missing: missing/\*\.csv'):
         capture(project)
 
@@ -1109,10 +1113,11 @@ def test_a_manifest_that_would_record_an_absolute_path_is_refused(project, tmp_p
     adapter=SnapshotAdapter(project)
     exports=tmp_path/'exports'
     exports.mkdir()
+    InputFiles(project/'inputs',exports).file('data.csv')
     monkeypatch.setattr(seal,'produced_files',lambda directory:{'/etc/passwd':'0'})
     with pytest.raises(ValueError,match='absolute paths'):
         seal.seal_exports(adapter,'example/default',exports)
-    assert not (exports/'manifest.json').exists()
+    assert json.loads((exports/'manifest.json').read_text())['status']=='unsealed'  # still only the notebook's partial manifest
 
 
 def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
@@ -1154,3 +1159,35 @@ def test_a_mode_naming_a_parameter_the_notebook_lacks_fails_when_the_registry_is
     (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 41', 'VALU = 41'))
     with pytest.raises(ValueError, match="does not have: VALU"):
         SnapshotAdapter(project)
+
+
+def test_a_notebook_that_recorded_no_inputs_is_refused(project,monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__],'READS',[])
+    with pytest.raises(RuntimeError,match='recorded no input files'):
+        capture(project)
+
+
+def test_the_seal_takes_only_the_inputs_from_the_notebooks_partial_manifest(project,tmp_path):
+    from notebook_project import seal
+    adapter=SnapshotAdapter(project)
+    exports=tmp_path/'exports'
+    exports.mkdir()
+    InputFiles(project/'inputs',exports).file('data.csv')
+    partial=json.loads((exports/'manifest.json').read_text())
+    partial.update(git={'commit':'invented'},parameters={'VALUE':999},artifacts={'x':'0'},lock_sha256='invented')
+    (exports/'manifest.json').write_text(json.dumps(partial))
+    sealed=seal.seal_exports(adapter,'example/default',exports)
+    assert sealed['status']=='complete' and sealed['inputs']==partial['inputs']
+    assert sealed['git']!={'commit':'invented'} and sealed['parameters']=={'VALUE':40}
+    assert sealed['artifacts']=={} and sealed['lock_sha256']!='invented'
+    assert json.loads((exports/'manifest.json').read_text())==sealed
+
+
+@pytest.mark.parametrize('bad',[{'../x':'0'*64},{'/etc/passwd':'0'*64},{'data.csv':'short'},['data.csv']])
+def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
+    from notebook_project import seal
+    exports=tmp_path/'exports'
+    exports.mkdir()
+    (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))
+    with pytest.raises((ValueError,RuntimeError)):
+        seal.seal_exports(SnapshotAdapter(project),'example/default',exports)

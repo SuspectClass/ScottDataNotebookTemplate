@@ -13,7 +13,6 @@ source = "notebooks/example.py"
 slug = "example"
 title = "Example"
 input_root = "../data"
-inputs = ["data.csv"]
 required_templates = []
 required_tables = []
 required_artifacts = ["example.md", "example.docx"]
@@ -113,6 +112,5 @@ def test_a_worktree_snapshot_reads_the_shared_data_and_names_inputs_like_the_mai
     from_worktree, from_main = SnapshotAdapter(worktree), SnapshotAdapter(main)
     assert from_worktree.root == worktree
     assert from_worktree.input_directory(from_worktree.reports[0]) == base / "data"
-    assert from_worktree.source_inputs == from_main.source_inputs == [base / "data" / "data.csv"]
     assert from_worktree.base_dir == from_main.base_dir == base
     assert from_worktree.baseline_root == worktree / ".snapshots"  # tracked-side default stays with the worktree

@@ -4,7 +4,6 @@ source = "notebooks/example_report.py"
 slug = "synthetic-voting"
 title = "Synthetic voting participation"
 input_root = "examples/data"
-inputs = ["voters.csv", "participation.csv"]
 guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduction"]
 required_templates = ["summary", "overview", "precincts", "conclusion"]
 required_tables = ["election_summary", "precinct_summary"]
