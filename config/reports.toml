@@ -9,10 +9,21 @@ required_templates = ["summary", "overview", "precincts", "conclusion"]
 required_tables = ["election_summary", "precinct_summary"]
 required_artifacts = ["synthetic-voting-data-and-methods.md", "synthetic-voting-data-and-methods.docx", "synthetic-voting.md", "synthetic-voting.docx", "media/election_participation.png", "media/precinct_participation.png", "tables/election_summary.tsv", "tables/precinct_summary.tsv"]
 
-# Parameters and their defaults are in the notebook's parameters cell. A report may list only
-# what differs, as [reports.parameters]; additional modes override the same way. The default
-# mode is always included.
-[reports.modes.earlier-election]
+# Parameters and their defaults are in the notebook's parameters cell. A report lists only what
+# differs, as [reports.parameters]. A variant of a report is another report: it may share the
+# notebook, and needs its own id, slug and artifact names.
+[[reports]]
+id = "synthetic-voting-earlier"
+source = "notebooks/example_report.py"
+slug = "synthetic-voting-earlier"
+title = "Synthetic voting participation, earlier election"
+input_root = "examples/data"
+guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduction"]
+required_templates = ["summary", "overview", "precincts", "conclusion"]
+required_tables = ["election_summary", "precinct_summary"]
+required_artifacts = ["synthetic-voting-earlier-data-and-methods.md", "synthetic-voting-earlier-data-and-methods.docx", "synthetic-voting-earlier.md", "synthetic-voting-earlier.docx", "media/election_participation.png", "media/precinct_participation.png", "tables/election_summary.tsv", "tables/precinct_summary.tsv"]
+
+[reports.parameters]
 FOCUS_ELECTION = "2024-11-05"
 
 # Comparison settings belong to snapshot review, not notebook calculations.

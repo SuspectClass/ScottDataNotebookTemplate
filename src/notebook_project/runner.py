@@ -64,7 +64,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     adapter.timeout, adapter.skip_git, adapter.check_lock = timeout, skip_git, check_lock
     adapter.log_output = False  # a single run reports progress, not the notebook's printed output
     label = f"{report.id}/default"
-    adapter.members[label] = (report, effective_parameters(root, report, "default", parameters))
+    adapter.members[label] = (report, effective_parameters(root, report, parameters))
     adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     run_id = new_run_id()
     previous = read_manifest(destination)

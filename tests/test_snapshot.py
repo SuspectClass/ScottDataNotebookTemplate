@@ -24,17 +24,18 @@ source = "notebooks/example.py"
 slug = "example"
 title = "Example"
 input_root = "inputs"
-modes = { earlier = { VALUE = 41 } }
 required_templates = []
 required_tables = ["counts"]
 required_artifacts = ["example.md", "example.docx", "media/plot.png", "tables/counts.tsv"]
 '''
+# A variant of the report is another report that shares the notebook and sets a parameter.
+VARIANT = CONFIG.replace('example', 'earlier').replace('notebooks/earlier.py', 'notebooks/example.py') + 'parameters = { VALUE = 41 }\n'
 
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     (tmp_path / 'config').mkdir()
-    (tmp_path / 'config/reports.toml').write_text(CONFIG)
+    (tmp_path / 'config/reports.toml').write_text(CONFIG + '\n' + VARIANT)
     (tmp_path / 'inputs').mkdir()
     (tmp_path / 'inputs/data.csv').write_text('id\n001\n')
     (tmp_path / 'notebooks').mkdir()
@@ -99,10 +100,10 @@ def test_run_mode_runs_one_mode_in_a_workspace_and_returns_what_it_left(project,
     workspace.mkdir()
     adapter.prepare_kernel(workspace/'jupyter')
     assert (workspace/'jupyter/kernels'/adapter.default_kernel_name/'kernel.json').is_file()
-    ran=adapter.run_mode('example/earlier',adapter.default_kernel_name,workspace)
-    assert [name for name,_ in ran.executed]==['example.ipynb'] and ran.executed[0][1].is_file()
-    assert ran.exports.is_relative_to(workspace) and (ran.exports/'example.md').is_file()
-    assert 'Count: 41' in (ran.exports/'example.md').read_text()  # the mode's own parameters
+    ran=adapter.run_mode('earlier/default',adapter.default_kernel_name,workspace)
+    assert [name for name,_ in ran.executed]==['earlier.ipynb'] and ran.executed[0][1].is_file()
+    assert ran.exports.is_relative_to(workspace) and (ran.exports/'earlier.md').is_file()
+    assert 'Count: 41' in (ran.exports/'earlier.md').read_text()  # the report's own parameters
     assert not (project/'.snapshots').exists()  # nothing was captured
 
 
@@ -153,9 +154,9 @@ def test_the_notebooks_printed_output_is_shown_unless_a_run_turns_it_off(project
 def test_registry_and_defaults(project):
     report=load_reports(project)[0]
     assert effective_parameters(project,report)=={'VALUE':40}
-    assert effective_parameters(project,report,'earlier')=={'VALUE':41}
+    assert effective_parameters(project,load_reports(project)[1])=={'VALUE':41}
     adapter,run=capture(project)
-    assert set(adapter.verify(run)['modes'])=={'example/default','example/earlier'}
+    assert set(adapter.verify(run)['modes'])=={'example/default','earlier/default'}
     assert not (run/'preserved').exists()  # only config and lockfile are kept; inputs and code are hashes
     assert sorted(p.relative_to(run/'project').as_posix() for p in (run/'project').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
     assert json.loads((run/'manifest.json').read_text())['inputs']=={'inputs/data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
@@ -167,21 +168,21 @@ def test_registry_and_defaults(project):
 
 
 def test_adding_report_requires_only_registration_and_notebook(project):
-    second=CONFIG.replace('example','second').replace('earlier = { VALUE = 41 }','later = { VALUE = 42 }')
-    (project/'config/reports.toml').write_text(CONFIG+'\n'+second)
+    second=CONFIG.replace('example','second')
+    (project/'config/reports.toml').write_text(CONFIG+'\n'+VARIANT+'\n'+second)
     shutil.copyfile(project/'notebooks/example.py',project/'notebooks/second.py')
     adapter,run=capture(project)
-    assert set(adapter.verify(run)['modes'])=={'example/default','example/earlier','second/default','second/later'}
+    assert set(adapter.verify(run)['modes'])=={'example/default','earlier/default','second/default'}
 
 
 def test_selection_and_invalid_configuration(project):
-    adapter,run=capture(project,report='example',mode='default')
+    adapter,run=capture(project,report='example')
     assert list(adapter.verify(run)['modes'])==['example/default']
     with pytest.raises(ValueError):
         SnapshotAdapter(project,mode='default')
     with pytest.raises(ValueError):
         SnapshotAdapter(project,report='missing')
-    (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 41','TYPO = 41'))
+    (project/'config/reports.toml').write_text(CONFIG+'\n'+VARIANT.replace('VALUE = 41','TYPO = 41'))
     with pytest.raises(ValueError):
         SnapshotAdapter(project)
 
@@ -196,9 +197,10 @@ def test_verification_rejects_corruption(project,fault):
     elif fault=='missing':
         (run/'example/default/notebooks/example.ipynb').unlink()
     else:
-        # The earlier mode's VALUE comes from the registry, which a capture keeps; the default's
+        # The variant's VALUE comes from the registry, which a capture keeps; the default's
         # comes from the notebook, which it does not, so only the registry's can be checked.
-        path=run/('example/earlier' if fault=='parameter' else 'example/default')/'notebooks/example.ipynb'
+        report='earlier' if fault=='parameter' else 'example'
+        path=run/report/'default/notebooks'/f'{report}.ipynb'
         nb=nbformat.read(path,as_version=4)
         if fault=='notebook':
             nb.cells[0].execution_count=None
@@ -494,7 +496,7 @@ def test_structured_entries_and_mode_changes(project):
 
 def test_mode_added_and_removed_are_reported(project):
     full_adapter, full = capture(project, 'full')
-    _, one = capture(project, 'one', report='example', mode='earlier')
+    _, one = capture(project, 'one', report='earlier')
     result = full_adapter.compare(one, full)
     assert not result['equal']
     assert result['mode_changes']['added'] and not result['mode_changes']['removed']
@@ -1007,7 +1009,7 @@ def test_an_input_pattern_that_matches_nothing_is_an_error(project,monkeypatch):
 
 def test_cell_timeout_and_quiet_progress_are_applied_to_every_notebook_run(project):
     capture(project,'default')
-    (project/'config/reports.toml').write_text(CONFIG+'\n[snapshot]\ntimeout = 300\n')
+    (project/'config/reports.toml').write_text(CONFIG+'\n'+VARIANT+'\n[snapshot]\ntimeout = 300\n')
     capture(project,'configured')
     runs=[json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines()]
     assert [r['timeout'] for r in runs]==[120,120,300,300] and not any(r['progress'] for r in runs)  # stderr is not a terminal here
@@ -1062,13 +1064,13 @@ def test_ignore_tsv_columns_must_map_file_names_to_column_lists(project,value):
 
 # --- sealing: every run of a mode ends with a manifest of what is in its exports --------------
 
-def test_a_capture_seals_each_modes_exports(project):
+def test_a_capture_seals_each_reports_exports(project):
     adapter,run=capture(project)
-    for mode,value in (('example/default',40),('example/earlier',41)):
+    for mode,report_id,value in (('example/default','example',40),('earlier/default','earlier',41)):
         exports=run/mode/'exports'
         manifest=json.loads((exports/'manifest.json').read_text())
-        assert manifest['status']=='complete' and manifest['kind']=='run' and manifest['report_id']=='example'
-        assert manifest['parameters']=={'VALUE':value}  # the mode's own settings
+        assert manifest['status']=='complete' and manifest['kind']=='run' and manifest['report_id']==report_id
+        assert manifest['parameters']=={'VALUE':value}  # the report's own settings
         assert set(manifest['artifacts'])=={p.relative_to(exports).as_posix() for p in exports.rglob('*') if p.is_file() and p.name!='manifest.json'}
         assert manifest['inputs']=={'data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
         assert manifest['lock_sha256'] and manifest['python'] and manifest['platform']
@@ -1080,7 +1082,7 @@ def test_inputs_under_an_unredacted_directory_are_recorded(project):
     assert json.loads((run/'example/default/exports/manifest.json').read_text())['unredacted_inputs']==[]
     (project/'inputs/.unredacted').write_text('do not publish')
     _,run=capture(project,'second')
-    for mode in ('example/default','example/earlier'):
+    for mode in ('example/default','earlier/default'):
         assert json.loads((run/mode/'exports/manifest.json').read_text())['unredacted_inputs']==['data.csv']
 
 
@@ -1143,10 +1145,10 @@ def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
 def test_two_reports_may_share_one_notebook(project):
     second = CONFIG.replace('id = "example"', 'id = "second"').replace('slug = "example"', 'slug = "second"')
     second = second.replace('"example.md", "example.docx"', '"second.md", "second.docx"')
-    second = second.replace('modes = { earlier = { VALUE = 41 } }', 'parameters = { VALUE = 50 }')
-    (project/'config/reports.toml').write_text(CONFIG + "\n" + second)
+    second += 'parameters = { VALUE = 50 }\n'
+    (project/'config/reports.toml').write_text(CONFIG + "\n" + VARIANT + "\n" + second)
     adapter, run = capture(project)
-    assert set(adapter.verify(run)['modes']) == {'example/default', 'example/earlier', 'second/default'}
+    assert set(adapter.verify(run)['modes']) == {'example/default', 'earlier/default', 'second/default'}
     used = {r['parameters']['REPORT_ID']: r['parameters']['VALUE'] for r in
             (json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines())
             if r['parameters']['REPORT_ID'] == 'second' or 'VALUE' in r['parameters']}
@@ -1155,8 +1157,8 @@ def test_two_reports_may_share_one_notebook(project):
         assert (run/name/'exports/manifest.json').is_file()
 
 
-def test_a_mode_naming_a_parameter_the_notebook_lacks_fails_when_the_registry_is_read(project):
-    (project/'config/reports.toml').write_text(CONFIG.replace('VALUE = 41', 'VALU = 41'))
+def test_a_report_naming_a_parameter_the_notebook_lacks_fails_when_the_registry_is_read(project):
+    (project/'config/reports.toml').write_text(CONFIG + '\n' + VARIANT.replace('VALUE = 41', 'VALU = 41'))
     with pytest.raises(ValueError, match="does not have: VALU"):
         SnapshotAdapter(project)
 
