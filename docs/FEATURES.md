@@ -57,7 +57,7 @@ the baselines feature" means the feature with that ID (or name).
 
 | ID | Feature | Use it for | Section |
 | --- | --- | --- | --- |
-| `registry` | Report registry | One place to declare reports, parameters, modes, artifacts | [1](#1-report-registry) |
+| `registry` | Report registry | One place to declare reports, parameters, artifacts | [1](#1-report-registry) |
 | `runner` | Notebook runner | Run a notebook in a fresh kernel and export it | [2](#2-notebook-runner) |
 | `kernel` | Local kernel with network guard | Offline report execution | [3](#3-local-kernel-with-network-guard) |
 | `display` | Report display contract | Mark which notebook outputs belong in the report | [4](#4-report-display-contract) |
@@ -85,7 +85,7 @@ All paths are relative to the repository root. Package code lives in
 ## 1. Report registry
 
 Declares every report once: its notebook, how its parameters differ from the notebook's
-literal defaults, modes (named parameter overrides) and the artifacts it must produce. Notebooks, the runner, the
+literal defaults and the artifacts it must produce. Notebooks, the runner, the
 exporter and snapshots all read this one file.
 A location that leaves the project (`../data`) is measured from the main checkout when the
 project is a Git worktree (`shared_root`, `location_base`); the README describes it.
@@ -195,7 +195,7 @@ failing clearly when a required artifact is missing.
 
 ## 8. Repeatable baselines (`snapshot`)
 
-Runs every registered report and mode in the real project (with a scratch directory
+Runs every registered report in the real project (with a scratch directory
 for the generated notebook and exports), keeps the kernel spec, report config and
 lockfile in the capture and records the Git state and the input hashes, verifies the result,
 compares two captures, writes an offline HTML review, and lets you explicitly accept

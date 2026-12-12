@@ -200,9 +200,8 @@ project root by default. From elsewhere, use the CLI's global root option:
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
-`config/reports.toml` lists only what it changes (`[reports.parameters]`), a mode changes
-a little more, and JSON overrides given to `--parameters` win over all of those; a name the
-notebook does not have is an error at every level. The runner then injects reserved
+`config/reports.toml` lists only what it changes (`[reports.parameters]`), and JSON overrides
+given to `--parameters` win over both; a name the notebook does not have is an error at either level. The runner then injects reserved
 execution paths. No
 environment variables silently override report parameters. `--input-root`,
 `--output-root`, `--report`, `--config`, and `--timeout` have explicit meanings in
@@ -326,7 +325,7 @@ All snapshot commands live under one executable:
 ```bash
 poetry run poe snapshot help
 poetry run poe snapshot help compare
-poetry run poe snapshot capture          # All reports and modes; update latest
+poetry run poe snapshot capture          # All reports; update latest
 poetry run poe snapshot verify           # Verify latest
 poetry run poe snapshot accept           # Explicitly accept latest after reviewing it
 poetry run poe snapshot repeat --open    # Capture again, compare accepted → latest
@@ -342,7 +341,6 @@ and do not move either pointer.
 poetry run poe snapshot compare                 # accepted → latest, JSON and HTML
 poetry run poe snapshot compare OLD NEW --open  # Two existing snapshots
 poetry run poe snapshot capture --report synthetic-voting
-poetry run poe snapshot capture --report synthetic-voting --mode default
 poetry run poe snapshot cleanup                 # Preview only
 poetry run poe snapshot cleanup --apply --keep 5
 ```
@@ -360,8 +358,9 @@ is not a capture, so it is listed under `without_manifest` and never deleted.
 Reports are registered once in `config/reports.toml`. Parameter defaults live in the
 notebook's `parameters` cell, which may hold only literals; adding a parameter means
 editing only the notebook. A report entry may add `[reports.parameters]` for the values
-that differ from those defaults, so two reports can share one notebook; optional
-`[reports.modes.NAME]` tables contain further overrides. The default mode is implicit.
+that differ from those defaults, so two reports can share one notebook: a variant of a
+report is another report with its own id, slug and artifact names (the example's
+`synthetic-voting-earlier` sets `FOCUS_ELECTION`).
 Adding a notebook and one report entry automatically includes it in snapshots; there is
 no second suite/member list. An interactive session uses the values in the cell, so edit
 them there to try a report's overrides. A snapshot keeps the registry but no code, so

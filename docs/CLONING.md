@@ -65,6 +65,6 @@ Snapshot-manager captures keep only the report config and `poetry.lock` (under
 `project/`, with the kernel spec in `jupyter/`) and record the Git state and the input hashes, rather than the single-report
 runner's manifest above. Get the code from the recorded Git
 revision, and the inputs by their recorded names and hashes; `snapshot verify`
-reports whether the input files on disk still match. Report defaults and modes belong
+reports whether the input files on disk still match. Report parameters belong
 only in `config/reports.toml`; new reports do
 not require a second registration with the snapshot manager. See `poetry run poe snapshot help`.
