@@ -1,7 +1,12 @@
 import nbformat
 import pytest
-from notebook_project.report_export import export_report
+from notebook_project.report_export import export_notebook
 from notebook_project.report_display import MIME
+
+
+def export_report(path, destination, report):
+    """Export a saved notebook file, as a test would hold one."""
+    export_notebook(nbformat.read(path, as_version=4), destination, report)
 
 
 def test_saved_export_filters_and_artifacts(executed, report, tmp_path):
@@ -13,11 +18,11 @@ def test_saved_export_filters_and_artifacts(executed, report, tmp_path):
     assert all((destination / name).is_file() for name in report.required_artifacts)
     for name in report.figure_names:
         assert f"Alt text for {name}" in text and f"media/{name}.png" in text
-    with pytest.raises(FileExistsError):
-        export_report(executed, destination, report)
+    export_report(executed, destination, report)  # again, into the same folder: the files are replaced
+    assert (destination / f"{report.slug}.md").read_text() == text
 
 
-@pytest.mark.parametrize("fault", ["missing_rendering", "duplicate_output", "unexecuted", "error_output"])
+@pytest.mark.parametrize("fault", ["missing_rendering", "duplicate_output"])
 def test_export_fails_for_incomplete_notebook(executed, report, tmp_path, fault):
     nb = nbformat.read(executed, as_version=4)
     code = next(c for c in nb.cells if c.cell_type == "code")
@@ -25,32 +30,9 @@ def test_export_fails_for_incomplete_notebook(executed, report, tmp_path, fault)
         code.outputs = []
     elif fault == "duplicate_output":
         code.outputs.append(code.outputs[0])
-    elif fault == "unexecuted":
-        code.execution_count = None
-    else:
-        code.outputs = [nbformat.v4.new_output("error", ename="ValueError", evalue="bad", traceback=[])]
     nbformat.write(nb, executed)
     with pytest.raises(ValueError):
         export_report(executed, tmp_path / "bad", report)
-
-
-@pytest.mark.parametrize("papermill,accepted", [
-    ({"exception": False, "start_time": "t0", "end_time": "t1"}, True),   # a finished run
-    ({}, True),                                                          # not run by papermill at all
-    ({"exception": True, "start_time": "t0", "end_time": "t1"}, False),  # a cell failed
-    ({"exception": False, "start_time": "t0", "end_time": None}, False), # interrupted
-    ({"start_time": "t0"}, False),                                       # started, never ended
-    ({"end_time": ""}, False),
-])
-def test_a_papermill_run_that_did_not_finish_is_refused(executed, report, tmp_path, papermill, accepted):
-    nb = nbformat.read(executed, as_version=4)
-    nb.metadata["papermill"] = papermill
-    nbformat.write(nb, executed)
-    if accepted:
-        export_report(executed, tmp_path / "ok", report)
-    else:
-        with pytest.raises(ValueError, match="Papermill run did not finish successfully"):
-            export_report(executed, tmp_path / "bad", report)
 
 
 def test_missing_pandoc(monkeypatch, executed, report, tmp_path):
@@ -83,19 +65,6 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
     with pytest.raises(ValueError, match='guide'):
         export_report(executed, tmp_path / 'bad-guide', report)
 
-
-def test_the_exporter_accepts_only_a_notebooks_partial_manifest_in_its_destination(executed, report, tmp_path):
-    import json
-    partial = tmp_path / "partial"
-    partial.mkdir()
-    (partial / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {}}))
-    export_report(executed, partial, report)
-    assert (partial / f"{report.slug}.md").is_file()
-    sealed = tmp_path / "sealed"
-    sealed.mkdir()
-    (sealed / "manifest.json").write_text(json.dumps({"status": "complete"}))
-    with pytest.raises(FileExistsError):
-        export_report(executed, sealed, report)
 
 
 @pytest.mark.parametrize("fault", ["blank_alt", "unknown_name"])

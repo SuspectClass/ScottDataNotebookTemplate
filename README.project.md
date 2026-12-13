@@ -136,7 +136,11 @@ TSV tables, plus the manifest: the effective parameters, the report's registry e
 state the run started from, input hashes, the lockfile hash and whether the installed packages
 matched it, the Python, platform and Pandoc versions, and a hash of every file written. Inputs
 are read in place and nothing is copied. The generated and executed notebooks and the kernel spec
-live in the temporary directory, which is deleted afterwards.
+live in the temporary directory, which is deleted afterwards. The notebook writes its own report:
+its last cell calls `session.write(report, OUTPUT_ROOT)`, which builds the report from what the
+cells displayed in that run (and refuses if a cell failed or did not run), and the runner then
+checks the files exist, seals them with the manifest and publishes them. A notebook that ends
+without writing its report fails the run.
 
 The manifest's `status` says how far to trust the directory:
 
@@ -176,8 +180,8 @@ Automated runs use the Poetry interpreter with a headless plotting backend and b
 network connections, so a report that fetches data fails by design.
 
 **Working interactively.** The example notebook starts an `InteractiveReport` session in its
-setup cell (unless `AUTOMATED_RUN` is true, which `poe execute` and snapshots set) and ends
-with `session.export(report, project_root=project_root)`. Run the cells as usual; the last
+setup cell and ends with `session.export(report, project_root=project_root)` (a run by `poe execute` or a
+snapshot, where `AUTOMATED_RUN` is true, calls `session.write` there instead). Run the cells as usual; the last
 cell writes the report to `exports/<report>/` and previews the Markdown, images included,
 right in the notebook. It refuses when a cell failed, a cell has not run in this session, or
 a cell's saved source differs from what ran (it was edited and saved afterwards). These

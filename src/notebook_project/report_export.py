@@ -1,4 +1,4 @@
-"""Export a saved notebook using only explicitly identified report outputs."""
+"""Write a report from a notebook (its cells with their outputs), using only explicitly identified outputs."""
 import base64
 from copy import deepcopy
 from pathlib import Path
@@ -9,42 +9,11 @@ from .config import Report, relative_path, safe_name
 from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
-from .run_manifest import MANIFEST_FILE, UNSEALED, read_manifest
-
-
-def export_report(executed: Path, destination: Path, report: Report) -> None:
-    """Export a fully executed notebook file; refuses errors and unexecuted cells."""
-    notebook = nbformat.read(executed, as_version=4)
-    nbformat.validate(notebook)
-    validate_execution(notebook)
-    export_notebook(notebook, destination, report)
-
-
-def _is_partial_manifest(path: Path) -> bool:
-    """The partial manifest a notebook leaves in the exports as it reads its inputs."""
-    return path.name == MANIFEST_FILE and (read_manifest(path.parent) or {}).get("status") == UNSEALED
-
-
-def validate_execution(notebook: nbformat.NotebookNode) -> None:
-    """Refuse a notebook that failed, was never fully run, or whose Papermill run did not finish.
-
-    Adapted from FlockData ``validate_saved_execution`` (flock/report_export.py at 507d2c4).
-    """
-    if any(output.output_type == "error" for cell in notebook.cells if cell.cell_type == "code" for output in cell.outputs):
-        raise ValueError("Cannot export a notebook containing execution errors")
-    if any(cell.execution_count is None for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()):
-        raise ValueError("Cannot export an unexecuted notebook")
-    papermill = notebook.metadata.get("papermill", {})
-    # Papermill records the exception flag and the run's start and end; a run that was
-    # interrupted or failed leaves an exception or a start without an end.
-    if papermill.get("exception") or ("end_time" in papermill and not papermill["end_time"]) or (
-            papermill.get("start_time") and not papermill.get("end_time")):
-        raise ValueError("Cannot export a notebook whose Papermill run did not finish successfully")
 
 
 def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
                     partial: bool = False) -> list[str]:
-    """Write the report files for ``notebook`` (cells with their outputs) into an empty directory.
+    """Write the report files for ``notebook`` (cells with their outputs) into ``destination``, replacing files of the same names.
 
     Everything the report declares must be present, or the export fails. With
     ``partial=True`` the missing required pieces are returned (and skipped) instead, so
@@ -54,8 +23,6 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
     if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
         raise ValueError("Required template sources are missing")
     pandoc = find_pandoc("for DOCX export; install it and retry")
-    if destination.exists() and any(p for p in destination.iterdir() if not _is_partial_manifest(p)):
-        raise FileExistsError(f"Export destination must be empty: {destination}")
     destination.mkdir(parents=True, exist_ok=True)
     filtered = deepcopy(notebook)
     filtered.cells = []

@@ -57,6 +57,38 @@ def test_the_session_exports_what_ran_and_previews_the_markdown(session, shell, 
     assert len(shown) == 1 and "Hello **world**" in shown[0].data
 
 
+def test_write_puts_only_the_report_files_in_the_folder_it_is_given(session, shell, tmp_path):
+    report_session, _ = session
+    run(shell, SETUP, "setup")
+    run(shell, INTRO, "intro")
+    destination = tmp_path / "out"
+    assert report_session.write(REPORT, destination) == []
+    assert sorted(path.name for path in destination.iterdir()) == ["demo.docx", "demo.md"]  # no manifest: the runner seals
+
+
+def test_write_may_be_run_again_and_marks_a_complete_run_mixed(session, shell, tmp_path):
+    report_session, _ = session
+    run(shell, SETUP, "setup")
+    run(shell, INTRO, "intro")
+    destination = tmp_path / "out"
+    destination.mkdir()
+    (destination / "manifest.json").write_text(json.dumps({"status": "complete", "artifacts": {}}))
+    (destination / "other.txt").write_text("not the report's")
+    report_session.write(REPORT, destination)
+    report_session.write(REPORT, destination)  # the same cell run again
+    manifest = json.loads((destination / "manifest.json").read_text())
+    assert manifest["status"] == "mixed" and "rewritten" in manifest["mixed_reason"]
+    assert (destination / "other.txt").exists() and (destination / "demo.md").is_file()
+
+
+def test_write_refuses_a_report_with_a_cell_that_has_not_run(session, shell, tmp_path):
+    report_session, _ = session
+    run(shell, SETUP, "setup")
+    with pytest.raises(ValueError, match="Cells not run"):
+        report_session.write(REPORT, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
 def test_cells_that_ran_before_the_session_started_are_not_reported_as_unrun(shell, tmp_path):
     path = tmp_path / "demo.ipynb"
     creator = "session = InteractiveReport(notebook_path)"
