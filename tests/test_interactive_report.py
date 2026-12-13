@@ -5,6 +5,7 @@ from IPython.core.interactiveshell import InteractiveShell
 
 from notebook_project.config import Report
 from notebook_project.interactive_report import InteractiveReport
+from notebook_project.run_manifest import INTERACTIVE, SCHEMA_VERSION
 
 REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"], required_tables=[], required_artifacts=["demo.md", "demo.docx"])
@@ -50,7 +51,7 @@ def test_the_session_exports_what_ran_and_previews_the_markdown(session, shell, 
     assert destination == tmp_path.resolve() / "exports" / "demo"
     assert "Hello **world**" in (destination / "demo.md").read_text() and (destination / "demo.docx").is_file()
     manifest = json.loads((destination / "manifest.json").read_text())
-    assert manifest["status"] == "mixed" and manifest["kind"] == "interactive"
+    assert manifest["status"] == "mixed" and (manifest["kind"], manifest["schema_version"]) == (INTERACTIVE, SCHEMA_VERSION)
     assert "interactive session" in manifest["mixed_reason"] and manifest["missing"] == []
     assert sorted(manifest["artifacts"]) == ["demo.docx", "demo.md"]
     assert len(shown) == 1 and "Hello **world**" in shown[0].data

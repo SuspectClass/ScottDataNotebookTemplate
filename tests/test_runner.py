@@ -5,7 +5,7 @@ from pathlib import Path
 from notebook_project.config import load_report, relative_path
 from notebook_project import baseline_runner, runner
 from notebook_project.input_files import InputFiles
-from notebook_project.run_manifest import read_manifest
+from notebook_project.run_manifest import RUN, SCHEMA_VERSION, read_manifest
 from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.runner import clean_exports, execute, materialize
 
@@ -138,6 +138,7 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     destination = fake_run()
     assert destination == fake_run.out.resolve() / "synthetic-voting"
     manifest = json.loads((destination / "manifest.json").read_text())
+    assert (manifest["schema_version"], manifest["kind"]) == (SCHEMA_VERSION, RUN)
     assert manifest["status"] == "complete" and sorted(manifest["artifacts"]) == ["media/p.png", "synthetic-voting.md", "tables/t.tsv"]
     assert manifest["git"]["note"] == "skipped (--no-git)"
     assert set(manifest["inputs"]) >= {"voters.csv", "participation.csv"}

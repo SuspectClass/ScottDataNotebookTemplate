@@ -24,6 +24,8 @@ import tempfile
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
 COMPLETE, MIXED, FAILED, UNSEALED = "complete", "mixed", "failed", "unsealed"
+SCHEMA_VERSION = 3  # of the manifest; raise it when a field changes meaning
+RUN, INTERACTIVE = "run", "interactive"  # the manifest's ``kind``: a notebook run, or an interactive export
 
 
 def file_digest(path: Path) -> str:
