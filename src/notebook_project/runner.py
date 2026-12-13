@@ -8,7 +8,7 @@ import nbformat
 from pathlib import Path
 from .config import effective_parameters, load_report, load_reports, location_base, output_directory
 from .lockcheck import require_locked_environment
-from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
+from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
 from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
 from .snapshot_adapter import SnapshotAdapter
 
@@ -82,7 +82,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
             # From here the files change. Until the new manifest replaces it, the manifest must not
             # say complete over them, and this marker also covers an interrupt or a kill.
             destination.mkdir(parents=True, exist_ok=True)
-            write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED,
+            write_manifest(destination, {**(previous or {"schema_version": SCHEMA_VERSION, "kind": RUN}), "status": FAILED,
                                          "failure": _failure(run_id, PublishNotFinished(
                                              "a run was replacing the files and did not finish; "
                                              "they may be part old, part new"))})
@@ -121,7 +121,7 @@ def _record_failure(destination: Path, previous: dict | None, run_id: str, error
     if executed.is_file():  # papermill writes it even when a cell fails
         shutil.copyfile(executed, failed / "executed.ipynb")
     # A failed run changes nothing else: its manifest is the earlier run's, marked failed.
-    write_manifest(destination, {**(previous or {"schema_version": 3, "kind": "run"}), "status": FAILED,
+    write_manifest(destination, {**(previous or {"schema_version": SCHEMA_VERSION, "kind": RUN}), "status": FAILED,
                                  "failure": _failure(run_id, error)})
 
 

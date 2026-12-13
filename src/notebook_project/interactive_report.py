@@ -41,7 +41,7 @@ import nbformat
 from .config import Report, output_directory
 from .git_provenance import git_state, warn_if_unclean
 from .report_export import export_notebook
-from .run_manifest import MIXED, publish_files, read_manifest, unlisted_files, write_manifest
+from .run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, publish_files, read_manifest, unlisted_files, write_manifest
 
 _SESSION_ATTRIBUTE = "_notebook_project_report_capture"
 
@@ -205,7 +205,7 @@ class InteractiveReport:
         if extras:
             reason += f"; also holds files this export did not produce: {', '.join(extras)}"
         write_manifest(destination, {
-            "schema_version": 3, "kind": "interactive", "run_id": uuid.uuid4().hex,
+            "schema_version": SCHEMA_VERSION, "kind": INTERACTIVE, "run_id": uuid.uuid4().hex,
             "created_at": datetime.now(timezone.utc).isoformat(), "status": MIXED, "mixed_reason": reason,
             "report_id": report.id, "git": git, "artifacts": produced, "missing": missing,
             "notebook": {"file": self.notebook_path.name, "saved_at": datetime.fromtimestamp(

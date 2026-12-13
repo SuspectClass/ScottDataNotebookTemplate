@@ -344,8 +344,8 @@ documentation, so the description stays next to the calculation that produces th
 
 A report's output folder carries a `manifest.json` that says what produced it and whether it
 is one run's output: `complete`, `mixed` or `failed` (`unsealed` while a run is in progress) (see "Execute and export" in
-`README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files and marks
-a folder `mixed`; `git_provenance.py` records the Git state; `lockcheck.py` compares the
+`README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files, marks
+a folder `mixed`, and holds the manifest's `SCHEMA_VERSION` and kinds (`RUN`, `INTERACTIVE`) so every writer uses the same ones; `git_provenance.py` records the Git state; `lockcheck.py` compares the
 installed packages with `poetry.lock`; `seal.py` writes the manifest into a mode's exports (the
 adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it;
 `input_files.py` is how a notebook says which input files it read: it records their hashes in a

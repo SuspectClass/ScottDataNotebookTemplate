@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from .config import relative_path
 from .lockcheck import require_locked_environment
-from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, UNSEALED, file_digest, read_manifest, write_manifest
+from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, RUN, SCHEMA_VERSION, UNSEALED, file_digest, read_manifest, write_manifest
 from .unredacted import unredacted_inputs
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
@@ -120,7 +120,7 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
     input_files = [inputs / name for name in recorded]
     lock = adapter.root / "poetry.lock"
     manifest = {
-        "schema_version": 3, "kind": "run",
+        "schema_version": SCHEMA_VERSION, "kind": RUN,
         "run_id": new_run_id(),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE,
