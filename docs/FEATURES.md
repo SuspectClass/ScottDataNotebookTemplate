@@ -63,7 +63,7 @@ the baselines feature" means the feature with that ID (or name).
 | `display` | Report display contract | Mark which notebook outputs belong in the report | [4](#4-report-display-contract) |
 | `figures` | Figure manager | Named, described, portable figures | [5](#5-figure-manager) |
 | `templates` | Markdown templates and data guide | Prose that uses computed values; companion guide | [6](#6-markdown-templates-and-data-guide) |
-| `exporter` | Report exporter | Markdown, DOCX, images and tables from an executed notebook | [7](#7-report-exporter) |
+| `exporter` | Report exporter | Markdown, DOCX, images and tables from a notebook's run | [7](#7-report-exporter) |
 | `baselines` | **Repeatable baselines (`snapshot`)** | Capture, compare, review and accept report outputs | [8](#8-repeatable-baselines-snapshot) |
 | `notebook-sync` | Notebook source sync | Jupytext percent source plus working notebooks | [9](#9-notebook-source-sync) |
 | `checks` | Checks, hooks and CI | Static checks, tests, smoke run, hygiene | [10](#10-checks-hooks-and-ci) |
@@ -181,7 +181,8 @@ boundary).
 
 ## 7. Report exporter
 
-Exports a fully executed notebook into Markdown, DOCX (through Pandoc),
+Writes a report from the notebook's cells and what they displayed (the notebook's last cell
+calls `InteractiveReport.write`) as Markdown, DOCX (through Pandoc),
 semantic PNG files and TSV tables, filtering to only the declared outputs and
 failing clearly when a required artifact is missing.
 

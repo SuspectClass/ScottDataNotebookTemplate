@@ -86,7 +86,11 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 - Report outputs are identified explicitly through a versioned MIME payload that
   survives saving and reloading without a live kernel. Identity comes from semantic
   names, never from cell or output position.
-- The exporter works on a copy of the executed notebook. It removes code inputs and
+- The notebook writes its own report: its last cell calls `InteractiveReport.write`, which
+  attaches what each cell displayed in this run to the notebook's cells (read from the source
+  file, so cell order, tags and Markdown come from the source) and gives the result to the
+  exporter. The executed `.ipynb` is a record of the run, kept for diagnosis and capture
+  evidence; the report is never built from it. The exporter removes code inputs and
   internal/template cells, and keeps ordinary report Markdown plus identified
   outputs, in notebook order. Logs, previews, parameters, and diagnostics are
   dropped. Tags do nothing unless the exporter implements and tests them.
