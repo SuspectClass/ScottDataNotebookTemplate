@@ -43,7 +43,7 @@ import nbformat
 from .config import Report, output_directory
 from .git_provenance import git_state, warn_if_unclean
 from .report_export import export_notebook
-from .run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, publish_files, read_manifest, unlisted_files, write_manifest
+from .run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, mark_mixed, publish_files, read_manifest, unlisted_files, write_manifest
 
 _SESSION_ATTRIBUTE = "_notebook_project_report_capture"
 
@@ -178,13 +178,17 @@ class InteractiveReport:
         """Write the report's files into ``destination`` and nothing else: no manifest, no publishing.
 
         This is how a run produces its report: the notebook's last cell calls it with
-        ``OUTPUT_ROOT``, and the runner then seals and publishes what was written. The folder
-        must be empty (the partial manifest ``InputFiles`` leaves there is fine). The same checks
+        ``OUTPUT_ROOT``, and the runner then seals and publishes what was written. Files of the same
+        names already in the folder are replaced, so the cell may be run again; if the folder holds a
+        complete run's manifest it is marked ``mixed``. The same checks
         as ``export`` apply: a failed cell, a cell that has not run, or a missing required part
         refuses the report. Returns what a partial report still lacks (empty when complete).
         """
-        return export_notebook(self.notebook(allow_partial=allow_partial), Path(destination), report,
-                               partial=allow_partial)
+        destination = Path(destination)
+        missing = export_notebook(self.notebook(allow_partial=allow_partial), destination, report, partial=allow_partial)
+        # Files of a sealed run may have just been replaced, so the folder no longer holds exactly that run.
+        mark_mixed(destination, "the report was rewritten by InteractiveReport.write")
+        return missing
 
     def export(self, report: Report, *, project_root, allow_partial: bool = False, preview: bool = True) -> Path:
         """Write the report to ``<output_root>/<report id>/`` and preview its Markdown.

@@ -18,8 +18,8 @@ def test_saved_export_filters_and_artifacts(executed, report, tmp_path):
     assert all((destination / name).is_file() for name in report.required_artifacts)
     for name in report.figure_names:
         assert f"Alt text for {name}" in text and f"media/{name}.png" in text
-    with pytest.raises(FileExistsError):
-        export_report(executed, destination, report)
+    export_report(executed, destination, report)  # again, into the same folder: the files are replaced
+    assert (destination / f"{report.slug}.md").read_text() == text
 
 
 @pytest.mark.parametrize("fault", ["missing_rendering", "duplicate_output"])
@@ -65,19 +65,6 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
     with pytest.raises(ValueError, match='guide'):
         export_report(executed, tmp_path / 'bad-guide', report)
 
-
-def test_the_exporter_accepts_only_a_notebooks_partial_manifest_in_its_destination(executed, report, tmp_path):
-    import json
-    partial = tmp_path / "partial"
-    partial.mkdir()
-    (partial / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {}}))
-    export_report(executed, partial, report)
-    assert (partial / f"{report.slug}.md").is_file()
-    sealed = tmp_path / "sealed"
-    sealed.mkdir()
-    (sealed / "manifest.json").write_text(json.dumps({"status": "complete"}))
-    with pytest.raises(FileExistsError):
-        export_report(executed, sealed, report)
 
 
 @pytest.mark.parametrize("fault", ["blank_alt", "unknown_name"])
