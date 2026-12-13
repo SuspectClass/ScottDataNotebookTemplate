@@ -28,8 +28,8 @@ DETAILS = {
 PATH is a new destination; by default a timestamped directory under the snapshot directory (.snapshots/).
 Destinations must not exist and must be outside every input root. `latest` moves
 only after a complete, verified capture; a failed capture keeps its workspace for
-diagnosis and moves nothing. --report runs one report (all its modes), --mode one
-of its modes. With neither, every report and mode in config/reports.toml runs.
+diagnosis and moves nothing. --report runs one report. Without it, every report in
+config/reports.toml runs.
 The manifest records the Git commit the capture started from, whether the tree was
 clean, and the names of any changed files (a warning is printed if it was not). With
 no Git, or --no-git, that is recorded as unavailable; if Git is present but fails,
@@ -56,7 +56,7 @@ Moves `accepted` to PATH (default `latest`) after verifying it; never executes
 anything. PATH must be inside the snapshot directory. Each acceptance is appended to
 acceptance.jsonl there (time, capture, manifest hash).""",
     "repeat": """\
-Captures again (same --report/--mode selection as capture), updates `latest`, and
+Captures again (same --report selection as capture), updates `latest`, and
 compares with `accepted`, or with --baseline. Verifies the accepted evidence before
 executing. Never accepts. Exit status follows compare.""",
     "cleanup": """\
@@ -76,7 +76,7 @@ EPILOG = """\
 [snapshot] directory in config/reports.toml says otherwise); the literal names also
 work as path arguments. Other paths are relative to the project root.
 The kernel is --kernel-name, else $SNAPSHOT_KERNEL, else the project's snapshot
-kernel. Reports and modes are registered once in config/reports.toml; comparison
+kernel. Reports are registered once in config/reports.toml; comparison
 policy (png = pixels|bytes, tsv = ordered|unordered|bytes) is its [snapshot] table.
 Exit codes: 0 equal outputs/success, 1 changed outputs, membership or policy,
 2 invalid evidence or input, or execution failure.
@@ -100,8 +100,7 @@ def parser_and_commands():
         if name in {"capture", "repeat", "verify", "accept"}:
             sub.add_argument("path", nargs="?", type=Path)
         if name in {"capture", "repeat"}:
-            sub.add_argument("--report", help="Only this report (all its modes)")
-            sub.add_argument("--mode", help="Only this mode; requires --report")
+            sub.add_argument("--report", help="Only this report")
             sub.add_argument("--no-git", action="store_true",
                              help="Do not record Git provenance (for a broken Git); input hashes are still recorded")
         if name == "repeat":
@@ -141,7 +140,7 @@ def main(argv=None):
         commands["compare"].error("Supply either no paths or BASELINE CANDIDATE")
     try:
         root = args.project_root.resolve()
-        adapter = SnapshotAdapter(root, args.config, getattr(args, "report", None), getattr(args, "mode", None))
+        adapter = SnapshotAdapter(root, args.config, getattr(args, "report", None))
         adapter.skip_git = getattr(args, "no_git", False)
         storage = adapter.baseline_root
         def resolve(path, alias):

@@ -4,7 +4,7 @@ import json
 import os
 import tomllib
 
-from .config import configured_parameters, effective_parameters, load_reports, location_base, relative_path, shared_root
+from .config import effective_parameters, load_reports, location_base, relative_path, shared_root
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .report_export import export_report
 from .seal import seal_exports
@@ -18,6 +18,10 @@ class SnapshotAdapter(SnapshotBase):
     _run_git = None  # the Git state a single run started from (see git_at_start)
 
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None, *, read_defaults=True):
+        # `mode` is only here because the shared snapshot code records a selection of {report, mode}
+        # in each capture and passes it back; this project has no modes, so it must be None.
+        if mode is not None:
+            raise ValueError("Modes are retired: register a second report that sets the parameters")
         self.root = root.resolve()
         self.config = str(relative_path(config))
         self.selected_report, self.selected_mode = report, mode
@@ -32,16 +36,12 @@ class SnapshotAdapter(SnapshotBase):
             reports = [r for r in reports if r.id == report]
             if not reports:
                 raise ValueError(f"Unknown report: {report}")
-        if mode is not None and report is None:
-            raise ValueError("--mode requires --report")
         self.reports = reports
         self.sealed_inputs = {}
         self.members = {}
         for r in reports:
-            modes = [mode] if mode else ["default", *r.modes]
-            for m in modes:
-                params = effective_parameters(self.root, r, m) if read_defaults else configured_parameters(r, m)
-                self.members[f"{r.id}/{m}"] = (r, params)
+            # One run per report. The label's "default" is the shared snapshot code's name for a run.
+            self.members[f"{r.id}/default"] = (r, effective_parameters(self.root, r) if read_defaults else dict(r.parameters))
 
     @property
     def baseline_root(self):
@@ -78,11 +78,11 @@ class SnapshotAdapter(SnapshotBase):
     def input_hashes(self):
         """The inputs the capture's runs read, as the notebooks recorded them, named from `base_dir`.
 
-        Each mode's own manifest holds what that mode read. If a file changed between modes, this
-        keeps the hash the first mode saw, which is the state the capture started from.
+        Each run's own manifest holds what that run read. If a file changed between runs, this
+        keeps the hash the first run saw, which is the state the capture started from.
         """
         names: dict[str, str] = {}
-        for label, recorded in self.sealed_inputs.items():  # in the order the modes ran
+        for label, recorded in self.sealed_inputs.items():  # in the order the runs ran
             directory = self.input_directory(self.members[label][0])
             for name, digest in recorded.items():
                 names.setdefault(str((directory / name).relative_to(self.base_dir)), digest)
@@ -122,8 +122,8 @@ class SnapshotAdapter(SnapshotBase):
         return self._run_git
 
     def finalize_exports(self, label, exports):
-        # Every run of a mode ends with its exports sealed: a manifest of what is in them and
-        # what made them. A capture's per-mode folder is then a sealed run folder too.
+        # Every run ends with its exports sealed: a manifest of what is in them and what made
+        # them. A capture's per-report folder is then a sealed run folder too.
         self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
 
     def _artifact_value(self, path):

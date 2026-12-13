@@ -118,7 +118,6 @@ class Report:
     required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
     parameters: dict = field(default_factory=dict)  # this report's differences from the notebook's defaults
-    modes: dict[str, dict] = field(default_factory=dict)
     output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
 
     @property
@@ -153,12 +152,6 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
             relative_path(value)
         for value in report.figure_names + report.required_templates + report.required_tables:
             safe_name(value)
-        for mode, overrides in report.modes.items():
-            safe_name(mode)
-            if mode == "default":
-                raise ValueError("default mode is implicit; set the notebook's defaults or report.parameters instead")
-            if not isinstance(overrides, dict):
-                raise ValueError("A mode is a table of parameter overrides")
         if RESERVED.intersection(report.parameters):
             raise ValueError("Report parameters contain reserved runner paths")
         expected = {f"{report.slug}.md", f"{report.slug}.docx"}
@@ -210,27 +203,19 @@ def notebook_parameters(source: Path) -> dict:
     return values
 
 
-def configured_parameters(report: Report, mode: str = "default") -> dict:
-    """What the registry sets for ``report`` in ``mode``: its parameters, then the mode's overrides."""
-    if mode != "default" and mode not in report.modes:
-        raise ValueError(f"Unknown mode {mode!r} for {report.id}")
-    return {**report.parameters, **report.modes.get(mode, {})}
+def effective_parameters(project_root: Path, report: Report, overrides: dict | None = None) -> dict:
+    """The parameters a run of ``report`` uses.
 
-
-def effective_parameters(project_root: Path, report: Report, mode: str = "default", overrides: dict | None = None) -> dict:
-    """The parameters a run of ``report`` in ``mode`` uses.
-
-    The notebook's own literal defaults come first, then the report's ``parameters``, then the
-    mode's overrides, then ``overrides``. Every name given at any level must be a parameter the
-    notebook has (the runner's reserved names are not configurable), so a typo fails here.
+    The notebook's own literal defaults come first, then the report's ``parameters``, then
+    ``overrides``. Every name given at either level must be a parameter the notebook has (the
+    runner's reserved names are not configurable), so a typo fails here.
     """
-    configured = configured_parameters(report, mode)
     defaults = {name: value for name, value in notebook_parameters(project_root / relative_path(report.source)).items()
                 if name not in RESERVED}
-    levels = (("The report's parameters", report.parameters), (f"Mode {mode!r}", report.modes.get(mode, {})),
+    levels = (("The report's parameters", report.parameters),
               ("Overrides", overrides or {}))  # checked separately so the message says which level is wrong
     for label, values in levels:
         unknown = sorted(set(values) - set(defaults))
         if unknown:
             raise ValueError(f"{label} for {report.id} name parameters the notebook does not have: {', '.join(unknown)}")
-    return {**defaults, **configured, **(overrides or {})}
+    return {**defaults, **report.parameters, **(overrides or {})}
