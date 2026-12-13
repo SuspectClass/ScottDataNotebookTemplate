@@ -6,7 +6,6 @@ import tomllib
 
 from .config import effective_parameters, load_reports, location_base, relative_path, shared_root
 from .git_provenance import git_state as read_git_state, warn_if_unclean
-from .report_export import export_report
 from .seal import seal_exports
 from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory, snapshot_timeout
 
@@ -103,8 +102,18 @@ class SnapshotAdapter(SnapshotBase):
         return type(self)(saved_root, data["config"], read_defaults=False, **data["selection"])
 
     def export_report(self, executed, mirror):
+        """The notebook writes its own report (its last cell calls ``session.write``); check that it did.
+
+        The report's contents were already checked as they were written, so this only catches a
+        notebook that ended without writing it, or wrote something other than the registry declares.
+        """
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
-        export_report(executed, self.exports_directory(mirror), report)
+        exports = self.exports_directory(mirror)
+        absent = [name for name in report.required_artifacts
+                  if not (exports / relative_path(name)).is_file() or not (exports / relative_path(name)).stat().st_size]
+        if absent:
+            raise RuntimeError(f"{report.id}: the notebook did not write the report ({', '.join(absent)} missing or empty). "
+                               "End the notebook with session.write(report, OUTPUT_ROOT).")
 
 
     def git_at_start(self):

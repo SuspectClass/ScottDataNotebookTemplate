@@ -1,7 +1,9 @@
 """Build the report from what you have run in an interactive notebook session.
 
 Create one ``InteractiveReport`` in a setup cell, run the notebook as usual, and call
-``session.export(report, project_root=...)`` in the last cell. The session records what
+``session.export(report, project_root=...)`` in the last cell. (A run by ``poe execute`` ends
+with ``session.write(report, OUTPUT_ROOT)`` instead, which writes only the files; the runner
+seals and publishes them.) The session records what
 each cell displays as it runs (independent of autosave), and the export writes the same
 files ``poe execute`` would, to ``<output_root>/<report id>/``, then previews the report
 Markdown in the notebook. It uses the same exporter, so a report that exports here
@@ -171,6 +173,18 @@ class InteractiveReport:
             raise ValueError("Cells not run in this session: " + ", ".join(repr(name) for name in unrun)
                              + ". Run them, or export with allow_partial=True to preview what exists")
         return notebook
+
+    def write(self, report: Report, destination, *, allow_partial: bool = False) -> list[str]:
+        """Write the report's files into ``destination`` and nothing else: no manifest, no publishing.
+
+        This is how a run produces its report: the notebook's last cell calls it with
+        ``OUTPUT_ROOT``, and the runner then seals and publishes what was written. The folder
+        must be empty (the partial manifest ``InputFiles`` leaves there is fine). The same checks
+        as ``export`` apply: a failed cell, a cell that has not run, or a missing required part
+        refuses the report. Returns what a partial report still lacks (empty when complete).
+        """
+        return export_notebook(self.notebook(allow_partial=allow_partial), Path(destination), report,
+                               partial=allow_partial)
 
     def export(self, report: Report, *, project_root, allow_partial: bool = False, preview: bool = True) -> Path:
         """Write the report to ``<output_root>/<report id>/`` and preview its Markdown.

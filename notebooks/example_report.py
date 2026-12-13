@@ -67,9 +67,8 @@ figman = FigureManager()
 report_display = ReportDisplay()
 
 # %% tags=["report_internal"]
-# In an interactive session, record what each cell displays so the last cell can export the
-# report. Automated runs (poe execute, snapshots) export on their own and skip this.
-session = None if AUTOMATED_RUN else InteractiveReport(notebook_path)
+# Record what each cell displays, so the last cell can write the report.
+session = InteractiveReport(notebook_path)
 
 # %% [markdown] tags=["report_internal"]
 # ### Validate the snapshot
@@ -280,9 +279,12 @@ for section_name, section_text in render_tagged_markdown_cells("data-guide", glo
     emit({"kind": "guide", "name": section_name, "text": section_text}, **{"text/markdown": section_text})
 
 # %% tags=["report_internal"]
-# Interactive sessions: build the report from what has run so far and preview it here. It
-# refuses if a cell failed, has not run or was edited after it ran; pass allow_partial=True
-# to preview work in progress. The manifest says the export came from a session ("mixed");
-# `poe execute` gives a complete run.
-if session is not None:
+# Write the report from what has run. A run (poe execute, a snapshot) writes the files into its
+# own output folder, and the runner then seals and publishes them. In an interactive session,
+# build the report from what has run so far and preview it here: it refuses if a cell failed,
+# has not run or was edited after it ran (pass allow_partial=True to preview work in progress),
+# and its manifest says the export came from a session ("mixed"); `poe execute` gives a complete run.
+if AUTOMATED_RUN:
+    session.write(report, OUTPUT_ROOT)
+else:
     session.export(report, project_root=project_root)

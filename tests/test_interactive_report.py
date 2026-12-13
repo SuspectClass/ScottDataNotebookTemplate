@@ -57,6 +57,23 @@ def test_the_session_exports_what_ran_and_previews_the_markdown(session, shell, 
     assert len(shown) == 1 and "Hello **world**" in shown[0].data
 
 
+def test_write_puts_only_the_report_files_in_the_folder_it_is_given(session, shell, tmp_path):
+    report_session, _ = session
+    run(shell, SETUP, "setup")
+    run(shell, INTRO, "intro")
+    destination = tmp_path / "out"
+    assert report_session.write(REPORT, destination) == []
+    assert sorted(path.name for path in destination.iterdir()) == ["demo.docx", "demo.md"]  # no manifest: the runner seals
+
+
+def test_write_refuses_a_report_with_a_cell_that_has_not_run(session, shell, tmp_path):
+    report_session, _ = session
+    run(shell, SETUP, "setup")
+    with pytest.raises(ValueError, match="Cells not run"):
+        report_session.write(REPORT, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
 def test_cells_that_ran_before_the_session_started_are_not_reported_as_unrun(shell, tmp_path):
     path = tmp_path / "demo.ipynb"
     creator = "session = InteractiveReport(notebook_path)"

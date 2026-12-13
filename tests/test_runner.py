@@ -96,7 +96,7 @@ def test_expand_inputs_handles_names_patterns_and_missing_files(tmp_path):
 
 @pytest.fixture
 def fake_kernel(monkeypatch):
-    """Stand in for the kernel and the exporter: ``state["files"]`` is what the exporter writes."""
+    """Stand in for the kernel and the notebook's last cell: ``state["files"]`` is what the report writes."""
     state = {"files": {"synthetic-voting.md": "report"}, "fail": None, "calls": []}
 
     def run_notebook(source, destination, *, parameters, **kwargs):
@@ -131,6 +131,24 @@ def fake_run(root, inputs, tmp_path, fake_kernel):
 
     run.state, run.out = fake_kernel, out
     return run
+
+
+def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(root, tmp_path):
+    adapter = SnapshotAdapter(root)
+    report = adapter.reports[0]
+    mirror = adapter.make_mirror(tmp_path / "mirror")
+    exports = adapter.exports_directory(mirror)
+    executed = tmp_path / f"{report.id}.ipynb"
+    with pytest.raises(RuntimeError, match="did not write the report.*session.write"):
+        adapter.export_report(executed, mirror)
+    for name in report.required_artifacts:
+        (exports / name).parent.mkdir(parents=True, exist_ok=True)
+        (exports / name).write_text("x")
+    (exports / report.required_artifacts[0]).write_text("")  # present but empty counts as missing
+    with pytest.raises(RuntimeError, match=report.required_artifacts[0]):
+        adapter.export_report(executed, mirror)
+    (exports / report.required_artifacts[0]).write_text("x")
+    adapter.export_report(executed, mirror)
 
 
 def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, inputs):
