@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from flock.storage import LocalStorage, publish
-from flock.storage.base import sha256_hex
-from flock.storage.data import plan_data, publish_data
+from notebook_project.storage import LocalStorage, publish
+from notebook_project.storage.base import sha256_hex
+from notebook_project.storage.data import plan_data, publish_data
 from tests.test_storage_publication import make_folder
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "bootstrap.py"
@@ -34,16 +34,16 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
-HELP = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-folder-that-is-not-shared-publicly"
+HELP = "https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 
 
 @pytest.fixture
 def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m flock.reproduce run"\n')
-    (repo / "flock").mkdir()
-    (repo / "flock" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
+    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m notebook_project.reproduce run"\n')
+    (repo / "src" / "notebook_project").mkdir(parents=True)
+    (repo / "src" / "notebook_project" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the code")
@@ -205,7 +205,7 @@ def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
 
 
 def test_code_whose_reproduce_does_not_print_its_own_result_is_set_up_but_not_rerun(world, capsys):
-    git(world.repo, "rm", "-q", "flock/labels.py")
+    git(world.repo, "rm", "-q", "src/notebook_project/labels.py")
     git(world.repo, "commit", "-q", "-m", "before labelled output")
     manifest = json.loads(world.drive["manifest.json"])
     manifest["git"]["commit"] = git(world.repo, "rev-parse", "HEAD")
@@ -322,7 +322,7 @@ def test_the_code_is_always_cloned_from_this_repository_whatever_the_publication
     assert json.loads(world.drive["publication.json"])["git_remote"] == "https://example.invalid/elsewhere.git"
     main(run_script_args, opener=lambda url, token: io.BytesIO(world.drive[re.search(r"id=([^&]+)", url).group(1)]),
          run=run, which=lambda name: f"/bin/{name}", environment={})
-    assert cloned == [bootstrap_script.REPOSITORY] == ["https://github.com/SuspectClass/FlockAnalysis.git"]
+    assert cloned == [bootstrap_script.REPOSITORY] == ["https://github.com/SuspectClass/ScottDataNotebookTemplate.git"]
 
 
 def test_a_publication_in_a_format_this_script_does_not_read_is_refused(world, capsys):
@@ -341,8 +341,8 @@ def test_a_publication_whose_data_has_no_download_address_says_what_to_do(world,
 
 
 def test_the_script_and_the_tool_agree_about_where_the_code_lives():
-    from flock.storage.bootstrap import REPOSITORY
-    from flock.storage.publication import SCHEMA
+    from notebook_project.storage.bootstrap import REPOSITORY
+    from notebook_project.storage.publication import SCHEMA
 
     assert bootstrap_script.REPOSITORY == f"https://github.com/{REPOSITORY}.git"
     assert bootstrap_script.SCHEMA == SCHEMA
@@ -380,7 +380,7 @@ def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(
     done, log = run_stub(tmp_path, "reproduce-v1", "1AbC", "--no-run")
     assert done.returncode == 0, done.stderr
     assert "ran with ['1AbC', '--no-run']" in done.stdout
-    assert ("https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/reproduce-v1/scripts/bootstrap.py"
+    assert ("https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/reproduce-v1/scripts/bootstrap.py"
             in log.read_text())
 
 
@@ -393,7 +393,7 @@ def test_the_stub_without_python_points_to_the_instructions_instead_of_failing_o
 def test_the_stub_says_which_address_it_could_not_download(tmp_path):
     done, _ = run_stub(tmp_path, "nonesuch", "1AbC", download=False)
     assert done.returncode == 1
-    assert "could not download https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/nonesuch/scripts/bootstrap.py" in done.stderr
+    assert "could not download https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/nonesuch/scripts/bootstrap.py" in done.stderr
 
 
 def test_the_stub_needs_a_ref_and_a_publication(tmp_path):
@@ -406,3 +406,13 @@ def test_an_address_that_was_only_reserved_says_nothing_has_been_published(world
     assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
     assert "Nothing has been published at that address yet" in capsys.readouterr().err
     assert not (world.tmp / "work" / "published").exists()
+
+
+def test_the_input_files_go_where_the_report_reads_them_measured_from_the_clone(tmp_path):
+    code = tmp_path / "work" / "code"
+    folder = bootstrap_script.data_folder
+    assert folder({"report_contract": {"input_root": "../data"}}, code) == tmp_path / "work" / "data"
+    assert folder({"report_contract": {"input_root": "examples/data"}}, code) == code / "examples" / "data"
+    assert folder({}, code) == tmp_path / "work" / "data"  # a manifest that does not say: the usual place
+    with pytest.raises(bootstrap_script.Failure, match="outside the folder"):
+        folder({"report_contract": {"input_root": "../../elsewhere"}}, code)

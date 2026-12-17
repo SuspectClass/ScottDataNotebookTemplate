@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from flock import labels
-from flock.runner import commit_summary
-from flock.run_manifest import MANIFEST_FILE
+from notebook_project import labels
+from notebook_project.runner import commit_summary
+from notebook_project.run_manifest import MANIFEST_FILE
 
 
 def test_rows_are_aligned_folders_are_absolute_and_empty_rows_are_skipped(tmp_path, monkeypatch):

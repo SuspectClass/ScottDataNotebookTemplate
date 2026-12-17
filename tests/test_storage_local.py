@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from flock.storage import InvalidPath, LocalStorage, NotFound, VersioningUnsupported
-from flock.storage.base import Entry, sha256_hex
+from notebook_project.storage import InvalidPath, LocalStorage, NotFound, VersioningUnsupported
+from notebook_project.storage.base import Entry, sha256_hex
 
 
 class Clock:

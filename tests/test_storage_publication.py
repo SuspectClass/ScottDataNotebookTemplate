@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from flock.storage import (
+from notebook_project.storage import (
     MANIFEST,
     PUBLICATION,
     InvalidPath,
@@ -18,7 +18,7 @@ from flock.storage import (
     rollback,
     verify,
 )
-from flock.storage.base import sha256_hex
+from notebook_project.storage.base import sha256_hex
 
 REPORT, TABLE = "report.md", "tables/a.tsv"
 
@@ -33,7 +33,7 @@ class Clock:
 
 
 def make_folder(root, files=None, *, status="complete", clean=True, unredacted_inputs=(), manifest_extra=None):
-    """A folder shaped like `flock.seal` output: the artifacts plus manifest.json."""
+    """A folder shaped like `notebook_project.seal` output: the artifacts plus manifest.json."""
     files = files if files is not None else {REPORT: b"report", TABLE: b"a\t1\n"}
     root.mkdir(parents=True, exist_ok=True)
     for relative, data in files.items():

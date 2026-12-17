@@ -78,5 +78,6 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # tests import helpers from each other as `tests.<module>`
 addopts = "-ra -m 'not integration'"
 markers = ["integration: fresh-kernel execution using explicit local inputs"]

@@ -366,3 +366,33 @@ def test_versions_lists_python_packages_and_tools():
     from notebook_project.cli import versions
     found = versions()
     assert found["python"].count(".") == 2 and found["papermill"] != "not installed" and "pandoc" in found
+
+
+def test_a_run_is_given_the_publication_the_guide_points_at_and_records_it(fake_run, monkeypatch):
+    looked_for = []
+    monkeypatch.setattr(runner, "guide_publication", lambda config, root, report_id: looked_for.append(report_id) or "1AbC")
+    fake_run()
+    assert looked_for == ["synthetic-voting"]
+    assert fake_run.state["calls"][-1]["parameters"]["REPRODUCE_PUBLICATION"] == "1AbC"
+    assert read_manifest(fake_run.out / "synthetic-voting")["parameters"]["REPRODUCE_PUBLICATION"] == "1AbC"
+
+
+def test_a_rerun_is_given_its_original_runs_publication_without_looking_for_one(fake_run, monkeypatch):
+    def refuse(*args):
+        raise AssertionError("a rerun must not look for a publication")
+
+    monkeypatch.setattr(runner, "guide_publication", refuse)
+    fake_run(parameters={"REPRODUCE_PUBLICATION": ""})
+    assert fake_run.state["calls"][-1]["parameters"]["REPRODUCE_PUBLICATION"] == ""
+
+
+def test_a_publication_that_cannot_be_found_stops_the_run_before_it_starts(fake_run, monkeypatch):
+    from notebook_project.storage.base import LocationError
+
+    def refuse(*args):
+        raise LocationError("drive has no publication or reservation yet")
+
+    monkeypatch.setattr(runner, "guide_publication", refuse)
+    with pytest.raises(LocationError, match="no publication or reservation"):
+        fake_run()
+    assert fake_run.state["calls"] == []

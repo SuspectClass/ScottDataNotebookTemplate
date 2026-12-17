@@ -5,13 +5,13 @@ import re
 
 import pytest
 
-from flock.storage import LocalStorage, guide
-from flock.storage.base import LocationError
-from flock.storage.publication import PUBLICATION, PublishError, publish, read_publication, reserve
+from notebook_project.storage import LocalStorage, guide
+from notebook_project.storage.base import LocationError
+from notebook_project.storage.publication import PUBLICATION, PublishError, publish, read_publication, reserve
 from tests.test_storage_cli import OFFICIAL, project, run, with_config  # noqa: F401  (project is a fixture)
 from tests.test_storage_gdrive import FakeDrive
 from tests.test_storage_publication import make_folder
-from flock.storage.gdrive import GDriveStorage
+from notebook_project.storage.gdrive import GDriveStorage
 
 
 def name_guide_location(config, name):
@@ -45,7 +45,7 @@ def test_a_local_folder_needs_no_reserving_because_its_addresses_are_known(tmp_p
 
 
 def test_poe_reserve_says_what_it_did_and_leaves_a_publication_alone(project, monkeypatch, capsys, drive):  # noqa: F811
-    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
     target = f"gdrive:{drive.folder('', 'live')}"
     assert run(project, "reserve", "--to", target) == 0
     out = capsys.readouterr().out
@@ -82,7 +82,7 @@ def test_the_publication_of_a_local_location_is_its_file_url_even_before_anythin
 
 
 def test_the_publication_of_a_drive_location_needs_a_reservation_first(project, monkeypatch, tmp_path, drive):  # noqa: F811
-    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
     top = drive.folder("", "live")
     config = with_config(project, f'[locations.official]\nurl = "gdrive:{top}"\nmode = "update"\n')
     name_guide_location(config, "official")
@@ -100,7 +100,7 @@ def test_a_guide_location_that_is_not_defined_is_refused(project, tmp_path):  # 
 
 
 def test_a_push_warns_when_the_guide_names_another_publication(project, tmp_path):  # noqa: F811
-    from flock.storage import cli
+    from notebook_project.storage import cli
 
     named = make_folder(tmp_path / "named", manifest_extra={"parameters": {"REPRODUCE_PUBLICATION": "1Old"}})
     unnamed = make_folder(tmp_path / "unnamed")

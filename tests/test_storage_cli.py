@@ -8,21 +8,20 @@ from email.message import Message
 
 import pytest
 
-from flock.storage import cli, locations
-from flock.storage.locations import LocationError, load_locations, resolve
+from notebook_project.storage import cli, locations
+from notebook_project.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
 CONFIG = """
 [[reports]]
 id = "demo"
-source = "demo.py"
-slug = "Demo"
+source = "notebooks/demo.py"
+slug = "demo"
 title = "Demo"
 input_root = "../data"
-inputs = ["*.csv"]
-
-[reports.parameters]
-OUTPUT_DIR = "../exports/demo"
+required_templates = []
+required_tables = []
+required_artifacts = ["demo.md", "demo.docx"]
 
 [storage]
 default = "official"
@@ -42,12 +41,12 @@ def project(tmp_path):
     code = tmp_path / "code"
     (code / "config").mkdir(parents=True)
     (code / "config" / "reports.toml").write_text(CONFIG)
-    make_folder(tmp_path / "exports" / "demo")
+    make_folder(code / "exports" / "demo")
     return code
 
 
 def run(project, *argv):
-    return cli.main(list(argv), code_dir=project, project_root=project)
+    return cli.main(["--project-root", str(project), *argv])
 
 
 def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_path):
@@ -57,24 +56,17 @@ def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_pat
 
     assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
     assert "every file matched its published hash" in capsys.readouterr().out
-    assert (tmp_path / "pulled" / REPORT).read_bytes() == (tmp_path / "exports" / "demo" / REPORT).read_bytes()
+    assert (tmp_path / "pulled" / REPORT).read_bytes() == (project / "exports" / "demo" / REPORT).read_bytes()
     assert run(project, "verify") == 0
 
 
-def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(project, capsys, tmp_path):
-    runs = tmp_path / "exports" / "novi-runs"
-    make_folder(runs / "20261201T100000Z-aaaa" / "exports", {REPORT: b"older run", TABLE: b"a\t1\n"})
-    make_folder(runs / "20261202T100000Z-bbbb" / "exports", {REPORT: b"newest run", TABLE: b"a\t1\n"})
-    assert run(project, "push") == 0  # the report's own exports are sealed: they win
+def test_push_without_a_folder_uses_the_reports_sealed_exports(project, capsys, tmp_path):
+    assert run(project, "push") == 0
     out = capsys.readouterr().out
     assert "/exports/demo" in out and "../" not in out
 
-    shutil.rmtree(tmp_path / "exports" / "demo")
-    assert run(project, "push", "--to", "releases") == 0
-    assert "20261202T100000Z-bbbb" in capsys.readouterr().out
-
-    shutil.rmtree(runs)
-    assert run(project, "push", "--to", "releases") == 1
+    shutil.rmtree(project / "exports" / "demo")
+    assert run(project, "push") == 1
     assert "Nothing sealed to publish" in capsys.readouterr().err
 
 
@@ -87,7 +79,7 @@ def test_pushing_again_without_changes_writes_nothing(project, capsys):
 
 def test_versions_and_rollback(project, capsys, tmp_path):
     run(project, "push")
-    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    make_folder(project / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
     run(project, "push")
     capsys.readouterr()
     assert run(project, "list") == 0
@@ -119,7 +111,7 @@ def test_verify_notes_files_the_publication_does_not_list_without_failing(projec
 
 def test_a_publication_can_be_named_by_its_date_and_time(project, capsys, tmp_path):
     run(project, "push")
-    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    make_folder(project / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
     run(project, "push")
     capsys.readouterr()
     run(project, "list")
@@ -141,7 +133,7 @@ def test_snapshots_are_listed_newest_first_and_can_be_pulled_listed_and_verified
     names = iter(["demo-20261129T100000Z", "demo-20261129T110000Z"])
     monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: next(names))
     run(project, "push", "--to", "releases")
-    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    make_folder(project / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
     run(project, "push", "--to", "releases")
     capsys.readouterr()
 
@@ -185,7 +177,7 @@ def test_a_new_location_gets_a_fresh_folder_each_push_and_pull_takes_the_newest(
     names = iter(["demo-20261129T100000Z", "demo-20261129T110000Z"])
     monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: next(names))
     run(project, "push", "--to", "releases")
-    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    make_folder(project / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
     run(project, "push", "--to", "releases")
     base = tmp_path / "published" / "releases"
     assert sorted(p.name for p in base.iterdir()) == ["demo-20261129T100000Z", "demo-20261129T110000Z"]
@@ -226,7 +218,7 @@ def test_a_host_that_is_not_available_yet_is_an_error(project, capsys):
 
 
 def test_publishing_a_dirty_run_is_refused_with_a_message(project, capsys, tmp_path):
-    make_folder(tmp_path / "exports" / "demo", clean=False)
+    make_folder(project / "exports" / "demo", clean=False)
     assert run(project, "push") == 1
     assert "clean Git tree" in capsys.readouterr().err
     assert not (tmp_path / "published").exists()  # nothing was created at the location
@@ -294,12 +286,12 @@ def not_found(request):
 
 def test_a_push_prints_the_one_line_that_reproduces_it_and_writes_no_script_beside_it(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("flock.storage.cli.head_commit", lambda code_dir: "c0ffee1")
-    monkeypatch.setattr("flock.storage.preflight.open_url", readable)
+    monkeypatch.setattr("notebook_project.storage.cli.head_commit", lambda code_dir: "c0ffee1")
+    monkeypatch.setattr("notebook_project.storage.preflight.open_url", readable)
     assert run(project, "push") == 0
     out = capsys.readouterr().out
     published = tmp_path / "published" / "official"
-    assert (f"curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/c0ffee1/scripts/bootstrap.sh' "
+    assert (f"curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/c0ffee1/scripts/bootstrap.sh' "
             f"| sh -s -- c0ffee1 '{published.resolve().as_uri()}/publication.json'") in out
     assert not (published / "bootstrap.sh").exists()
     assert run(project, "push") == 0
@@ -314,15 +306,15 @@ def test_a_push_without_a_git_checkout_prints_no_line(project, capsys):
 
 def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("flock.storage.cli.head_commit", lambda code_dir: "c0ffee1")
-    monkeypatch.setattr("flock.storage.preflight.open_url", not_found)
+    monkeypatch.setattr("notebook_project.storage.cli.head_commit", lambda code_dir: "c0ffee1")
+    monkeypatch.setattr("notebook_project.storage.preflight.open_url", not_found)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out.rstrip().splitlines()
     assert out[-1] == ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
                        "and the commit pushed")
     assert any(line.startswith("  curl -fsSL") for line in out[:-1])
     assert any(line.startswith("Warning:  Commit c0ffee1") for line in out)  # not on a remote branch of this repository
-    monkeypatch.setattr("flock.storage.preflight.open_url", readable)
+    monkeypatch.setattr("notebook_project.storage.preflight.open_url", readable)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out
     assert "(HTTP 404)" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not here either

@@ -1,20 +1,20 @@
-"""A folder sealed by flock.seal is what publishing accepts, and it refuses what the seal would not call complete."""
+"""A folder sealed by notebook_project.seal is what publishing accepts, and it refuses what the seal would not call complete."""
 
 import json
 
 import pytest
 
-from flock.run_manifest import mark_mixed
-from flock.seal import seal_exports
-from flock.storage import LocalStorage, PublishError, publish, verify
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-from tests.test_seal import CONFIG, ON
+from notebook_project.input_files import InputFiles
+from notebook_project.run_manifest import mark_mixed
+from notebook_project.seal import seal_exports
+from notebook_project.storage import LocalStorage, PublishError, publish, verify
+from notebook_project.snapshot_adapter import SnapshotAdapter
+from tests.demo_project import CONFIG, LABEL as ON
 
 
 @pytest.fixture
-def sealed(tmp_path, monkeypatch):
+def sealed(tmp_path):
     """A real sealed folder: the seal writes the manifest, not the test."""
-    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
     root = tmp_path / "code"
     (root / "config").mkdir(parents=True)
     (root / "config" / "reports.toml").write_text(CONFIG)
@@ -24,7 +24,8 @@ def sealed(tmp_path, monkeypatch):
     (out / "sub").mkdir(parents=True)
     (out / "report.md").write_text("hello")
     (out / "sub" / "t.tsv").write_text("t")
-    adapter = SnapshotAdapter(root, "config/reports.toml", "demo")
+    InputFiles(tmp_path / "data", out).file("a.csv")  # the notebook says what it read as it reads it
+    adapter = SnapshotAdapter(root, "config/reports.toml", "demo", read_defaults=False)
     adapter.git_at_start = lambda: {"commit": "abc123", "clean": True, "changed_files": []}  # the tree is not a repository
     seal_exports(adapter, ON, out)
     return out

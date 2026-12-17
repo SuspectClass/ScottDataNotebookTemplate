@@ -5,8 +5,8 @@ import subprocess
 import urllib.error
 from email.message import Message
 
-from flock.storage.cli import reproduce_warnings
-from flock.storage.preflight import (commit_not_pushed, data_differences, head_commit, not_readable_anonymously,
+from notebook_project.storage.cli import reproduce_warnings
+from notebook_project.storage.preflight import (commit_not_pushed, data_differences, head_commit, not_readable_anonymously,
                                      script_not_fetchable)
 
 
@@ -65,10 +65,10 @@ def test_a_file_that_comes_back_as_a_web_page_or_an_error_is_not_readable_anonym
 
 
 def test_the_warnings_for_a_run_say_which_of_its_inputs_the_published_data_lacks(tmp_path):
-    from flock.run_manifest import MANIFEST_FILE
-    from flock.storage import LocalStorage
-    from flock.storage.data import DATA_PUBLICATION
-    from flock.storage.locations import Location
+    from notebook_project.run_manifest import MANIFEST_FILE
+    from notebook_project.storage import LocalStorage
+    from notebook_project.storage.data import DATA_PUBLICATION
+    from notebook_project.storage.locations import Location
 
     (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1", "b.csv": "2"}}')
     store = LocalStorage(tmp_path / "data")

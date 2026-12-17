@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from flock.storage import guide, reservations
-from flock.storage.base import LocationError
-from flock.storage.gdrive import GDriveStorage
-from flock.storage.publication import PUBLICATION, is_reserved
+from notebook_project.storage import guide, reservations
+from notebook_project.storage.base import LocationError
+from notebook_project.storage.gdrive import GDriveStorage
+from notebook_project.storage.publication import PUBLICATION, is_reserved
 from tests.test_guide_publication import name_guide_location
 from tests.test_storage_cli import CONFIG, project, run  # noqa: F401  (project is a fixture)
 from tests.test_storage_gdrive import FakeDrive
@@ -52,7 +52,7 @@ def test_reserving_needs_somewhere_to_record_it(project, capsys):  # noqa: F811
 def test_a_snapshot_on_this_computer_is_reserved_named_by_the_guide_and_published_into(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     config = keep_reservations(project)
     times = iter(f"20261215T0000{n:02d}Z" for n in range(60))
-    monkeypatch.setattr("flock.storage.locations.stamp", lambda now=None: next(times))
+    monkeypatch.setattr("notebook_project.storage.locations.stamp", lambda now=None: next(times))
     assert run(project, "reserve", "--to", "releases") == 0
     reference = reference_printed(capsys)
     folder = next((tmp_path / "published" / "releases").iterdir())
@@ -82,7 +82,7 @@ def test_a_snapshot_on_this_computer_is_reserved_named_by_the_guide_and_publishe
 def test_a_run_whose_guide_names_no_reservation_is_published_to_a_new_folder_as_before(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     keep_reservations(project)
     times = iter(f"20261215T0000{n:02d}Z" for n in range(60))
-    monkeypatch.setattr("flock.storage.locations.stamp", lambda now=None: next(times))
+    monkeypatch.setattr("notebook_project.storage.locations.stamp", lambda now=None: next(times))
     assert run(project, "reserve", "--to", "releases") == 0
     reference = reference_printed(capsys)
     assert run(project, "push", "--to", "releases", "--from", str(link(tmp_path, "other", "somewhere-else"))) == 0
@@ -106,7 +106,7 @@ def test_a_guide_location_that_makes_snapshots_needs_a_reservation_first(project
 
 def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renamed(project, capsys, tmp_path, monkeypatch):  # noqa: F811
     drive = FakeDrive()
-    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
     top = drive.folder("", "snapshots")
     config = project / "config" / "reports.toml"
     config.write_text(CONFIG.replace('url = "../published/releases"', f'url = "gdrive:{top}"').replace(
@@ -129,25 +129,20 @@ def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renam
     assert not is_reserved(drive.download_bytes(reference))
     folder, = GDriveStorage(drive, top).subfolders()
     assert folder.startswith("demo-") and reserved_name != folder  # renamed for the snapshot
-    from flock.storage.locations import load_locations, snapshot_names
+    from notebook_project.storage.locations import load_locations, snapshot_names
     locations, _ = load_locations(config)
     assert snapshot_names(locations["releases"], project, "demo") == [folder]
 
 
-def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_traceback(project, monkeypatch, tmp_path, capsys):  # noqa: F811
-    import importlib.util
+def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_traceback(project, monkeypatch, capsys):  # noqa: F811
     import sys
-    from pathlib import Path
 
-    spec = importlib.util.spec_from_file_location("execute_report", Path(__file__).parent.parent / "scripts" / "execute_report.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    from notebook_project import cli
 
-    def refuse(**kwargs):
+    def refuse(*args, **kwargs):
         raise LocationError("releases has no unused reservation for its next snapshot")
 
-    monkeypatch.setattr(module, "execute", refuse)
-    monkeypatch.setattr(sys, "argv", ["execute_report.py"])
-    with pytest.raises(SystemExit) as stopped:
-        module.main()
-    assert str(stopped.value) == "error: releases has no unused reservation for its next snapshot"
+    monkeypatch.setattr(cli, "execute", refuse)
+    monkeypatch.setattr(sys, "argv", ["notebook-project", "--project-root", str(project), "execute"])
+    assert cli.main() == 2
+    assert capsys.readouterr().err == "error: releases has no unused reservation for its next snapshot\n"

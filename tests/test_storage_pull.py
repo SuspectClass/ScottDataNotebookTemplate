@@ -2,8 +2,8 @@
 
 import pytest
 
-from flock.storage import LocalStorage, PublishError, publish, rollback
-from flock.storage.pull import pull
+from notebook_project.storage import LocalStorage, PublishError, publish, rollback
+from notebook_project.storage.pull import pull
 from tests.test_storage_publication import MANIFEST, REPORT, TABLE, Clock, make_folder
 
 

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from flock.reproduce import Facts, check_checkout, checkout_run, main, reproduce
+from notebook_project.reproduce import Facts, check_checkout, checkout_run, gather_facts, main, reproduce
+from notebook_project.run_manifest import file_digest
 from tests.test_compare import make_folder
 
 COMMIT = "a" * 40
@@ -23,31 +24,43 @@ def manifest(**changes) -> dict:
 
 
 def test_the_right_checkout_has_nothing_wrong_with_it():
-    assert check_checkout(manifest(), matching_facts(), Path("../pulled/novi")) == []
+    assert check_checkout(manifest(), matching_facts(), Path("../pulled/demo")) == []
 
 
 def test_a_different_commit_says_how_to_get_to_the_right_one():
-    problems = check_checkout(manifest(), matching_facts(commit="b" * 40), Path("../pulled/novi"))
+    problems = check_checkout(manifest(), matching_facts(commit="b" * 40), Path("../pulled/demo"))
     assert problems == [f"This checkout is at bbbbbbbb, but the run was made at aaaaaaaa. "
-                        f"Run `poetry run poe checkout-run ../pulled/novi` (or `git checkout {COMMIT}`)."]
+                        f"Run `poetry run poe checkout-run ../pulled/demo` (or `git checkout {COMMIT}`)."]
     assert "not a Git repository" in check_checkout(manifest(), matching_facts(commit=None, clean=None), Path("x"))[0]
 
 
 def test_uncommitted_changes_a_different_lockfile_and_a_drifted_environment_are_each_reported():
-    facts = matching_facts(clean=False, changed=["flock/a.py", "README.md"], lock_sha256="M" * 64,
+    facts = matching_facts(clean=False, changed=["src/a.py", "README.md"], lock_sha256="M" * 64,
                            environment_problem="The installed environment does not match poetry.lock (run `poetry sync`)")
     problems = check_checkout(manifest(), facts, Path("x"))
-    assert any("uncommitted changes (flock/a.py, README.md)" in p for p in problems)
+    assert any("uncommitted changes (src/a.py, README.md)" in p for p in problems)
     assert any("not the run's lockfile (MMMMMMMM here, LLLLLLLL in the run)" in p for p in problems)
     assert any("run `poetry sync`" in p for p in problems)
 
 
 def test_inputs_that_are_not_the_runs_inputs_are_named():
-    facts = matching_facts(inputs={"a.csv": "changed", "c.csv": "3"})
+    facts = matching_facts(inputs={"a.csv": "changed", "b.csv": "2"})
     (problem,) = check_checkout(manifest(), facts, Path("x"))
-    assert "changed: a.csv" in problem and "missing here: b.csv" in problem and "not in the run: c.csv" in problem
-    (missing,) = check_checkout(manifest(), matching_facts(inputs={}, missing_inputs="no files match novi/**/*"), Path("x"))
-    assert "Inputs are missing here: no files match" in missing
+    assert "changed: a.csv" in problem
+    (missing,) = check_checkout(manifest(), matching_facts(inputs={}, missing_inputs="a.csv, b.csv under data"), Path("x"))
+    assert "Inputs are missing here: a.csv, b.csv under data" in missing
+
+
+def test_only_the_inputs_the_manifest_names_are_looked_at(adapter):
+    data = adapter.root.parent / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("a")
+    (data / "unrelated.csv").write_text("not read by the run")
+    (data / "b.csv").write_text("b")
+    wanted = {"a.csv": file_digest(data / "a.csv"), "gone.csv": "0" * 64}
+    facts = gather_facts(adapter, {"inputs": wanted})
+    assert facts.inputs == {"a.csv": wanted["a.csv"]}
+    assert facts.missing_inputs is not None and "gone.csv" in facts.missing_inputs
 
 
 @pytest.fixture
@@ -55,61 +68,59 @@ def pulled(tmp_path):
     return make_folder(tmp_path / "pulled", git={"commit": COMMIT, "clean": True}, lock_sha256=LOCK, inputs=INPUTS)
 
 
+PARAMETERS = {"VALUE": 1}
+
+
 def rerun_folder(tmp_path, **changes):
-    run = tmp_path / "runs" / "20261130T120000Z-x"
-    make_folder(run / "exports", run_id="r2", git={"commit": COMMIT, "clean": True}, lock_sha256=LOCK, inputs=INPUTS, **changes)
-    return run
+    return make_folder(tmp_path / "rerun", run_id="r2", git={"commit": COMMIT, "clean": True}, lock_sha256=LOCK,
+                       inputs=INPUTS, **changes)
 
 
 def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts())
-    monkeypatch.setattr("flock.compare.mode_label", lambda a, commentary: "demo/commentary-on")
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda *_: matching_facts())
     seen = {}
 
-    def fake_run(**kwargs):
+    def fake_run(root, **kwargs):
         seen.update(kwargs)
         return rerun_folder(tmp_path)
 
-    assert reproduce(pulled, adapter=adapter, run=fake_run) == 0
-    assert seen == {"commentary": True, "publication": ""}  # the manifest's own settings
+    assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run) == 0
+    assert (seen["config"], seen["report_id"], seen["parameters"]) == ("config/reports.toml", "demo", PARAMETERS)  # the manifest's own
+    assert seen["output_root"].parent == adapter.root / "exports" / "reproduced"  # not the report's own exports
     output = capsys.readouterr().out
-    assert "Rerunning with the run's settings: {'INCLUDE_COMMENTARY': True}" in output
+    assert "Rerunning with the run's settings: {'VALUE': 1}" in output
     assert output.rstrip().endswith("Result:               identical")
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts())
-    monkeypatch.setattr("flock.compare.mode_label", lambda a, commentary: "demo/commentary-on")
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda *_: matching_facts())
 
-    def fake_run(**kwargs):
-        run = tmp_path / "runs" / "20261130T120000Z-x"
-        make_folder(run / "exports", {"report.md": "a different report", "tables/a.tsv": "a\tb\n1\t2\n"}, run_id="r2")
-        return run
+    def fake_run(root, **kwargs):
+        return make_folder(tmp_path / "rerun", {"report.md": "a different report", "tables/a.tsv": "a\tb\n1\t2\n"}, run_id="r2")
 
-    assert reproduce(pulled, adapter=adapter, run=fake_run) == 1
+    assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run) == 1
     assert re.search(r"Result: +1 different\s*$", capsys.readouterr().out)
 
 
 def test_reproduce_does_not_run_from_the_wrong_checkout_unless_forced(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts(commit="b" * 40))
-    monkeypatch.setattr("flock.compare.mode_label", lambda a, commentary: "demo/commentary-on")
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda *_: matching_facts(commit="b" * 40))
     calls = []
 
-    def fake_run(**kwargs):
-        calls.append(kwargs)
+    def fake_run(root, **kwargs):
+        calls.append(kwargs["parameters"])
         return rerun_folder(tmp_path)
 
-    assert reproduce(pulled, adapter=adapter, run=fake_run) == 2
+    assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run) == 2
     assert calls == []  # nothing was run
     assert "a rerun would prove nothing" in capsys.readouterr().err
-    assert reproduce(pulled, adapter=adapter, run=fake_run, force=True) == 0
-    assert calls == [{"commentary": True, "publication": ""}]
+    assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run, force=True) == 0
+    assert calls == [PARAMETERS]
     assert "Rerunning anyway (--force)" in capsys.readouterr().err
 
 
 def test_the_command_refuses_a_folder_that_is_not_a_sealed_run(tmp_path, capsys):
     (tmp_path / "plain").mkdir()
-    assert main(["run", str(tmp_path / "plain")]) == 2
+    assert main(["--project-root", str(tmp_path), "run", str(tmp_path / "plain")]) == 2
     assert "Not a sealed exports folder" in capsys.readouterr().err
 
 

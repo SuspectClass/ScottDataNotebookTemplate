@@ -4,12 +4,13 @@ import json
 
 import pytest
 
-from flock.storage import LocalStorage
-from flock.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_data
-from flock.storage.data_cli import main
-from flock.storage.base import sha256_hex
-from flock.storage.publication import PublishError
+from notebook_project.storage import LocalStorage
+from notebook_project.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_data
+from notebook_project.storage.data_cli import main
+from notebook_project.storage.base import sha256_hex
+from notebook_project.storage.publication import PublishError
 from tests.test_storage_cli import CONFIG
+from tests.test_storage_publication import make_folder
 
 DATA_CONFIG = CONFIG.replace('[storage]\ndefault = "official"', '[storage]\ndefault = "official"\ndata_default = "source-data"') + """
 [locations.source-data]
@@ -27,12 +28,19 @@ def project(tmp_path):
     data.mkdir()
     (data / "a.csv").write_text("a,1\n")
     (data / "b.csv").write_text("b,2\n")
-    (data / "notes.txt").write_text("not an input: no pattern matches it")
+    (data / "notes.txt").write_text("not an input: the run did not read it")
+    seal_run(code, tmp_path)
     return code
 
 
+def seal_run(project, tmp_path):
+    """The exports of a run that read a.csv and b.csv as they are now."""
+    inputs = {name: sha256_hex((tmp_path / "data" / name).read_bytes()) for name in ("a.csv", "b.csv")}
+    make_folder(project / "exports" / "demo", manifest_extra={"inputs": inputs})
+
+
 def run(project, *argv):
-    return main(list(argv), code_dir=project, project_root=project)
+    return main(["--project-root", str(project), *argv])
 
 
 def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, capsys, tmp_path):
@@ -58,6 +66,7 @@ def test_pushing_again_uploads_only_what_changed(project, capsys, tmp_path):
     run(project, "push", "--yes")
     assert "0 written, 2 unchanged" in capsys.readouterr().out
     (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    seal_run(project, tmp_path)
     run(project, "push", "--yes")
     assert "1 written, 1 unchanged" in capsys.readouterr().out
     store = LocalStorage(tmp_path / "published" / "source-data")
@@ -74,6 +83,7 @@ def test_a_dry_run_says_what_would_be_uploaded_and_writes_nothing(project, capsy
 
     run(project, "push", "--yes")
     (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    seal_run(project, tmp_path)
     capsys.readouterr()
     assert run(project, "push", "--dry-run") == 0
     out = capsys.readouterr().out
@@ -145,7 +155,7 @@ def test_the_location_comes_from_data_default_or_the_command_line(project, capsy
 
 
 def test_no_matching_inputs_is_an_error(tmp_path):
-    with pytest.raises(PublishError, match="match no files"):
+    with pytest.raises(PublishError, match="read no input files"):
         plan_data(tmp_path, [])
 
 
@@ -185,6 +195,7 @@ def corrected_data(project, tmp_path):
     """Two data publications: b.csv as it was, then corrected."""
     run(project, "push", "--yes")
     (tmp_path / "data" / "b.csv").write_text("b,CORRECTED\n")
+    seal_run(project, tmp_path)
     run(project, "push", "--yes")
 
 
@@ -226,3 +237,20 @@ def test_pulling_for_a_publication_finds_the_data_its_manifest_names(project, ca
     assert not (tmp_path / "for-other").exists()
     assert run(project, "pull", "--for-publication", str(tmp_path / "data"), "--to", str(tmp_path / "x")) == 1
     assert "Not a pulled publication" in capsys.readouterr().err
+
+
+def test_data_that_is_not_what_the_run_read_is_refused_and_nothing_is_written(project, capsys, tmp_path):
+    (tmp_path / "data" / "b.csv").write_text("changed after the run\n")
+    assert run(project, "push", "--yes") == 1
+    assert "changed since the run read it: b.csv" in capsys.readouterr().err
+    (tmp_path / "data" / "a.csv").unlink()
+    assert run(project, "push", "--yes") == 1
+    assert "missing: a.csv" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
+def test_the_data_of_another_run_can_be_published_from_its_exports(project, capsys, tmp_path):
+    other = make_folder(tmp_path / "other-run", manifest_extra={"inputs": {"a.csv": sha256_hex(b"a,1\n")}})
+    assert run(project, "push", "--yes", "--from", str(other)) == 0
+    assert "Files:     1 " in capsys.readouterr().out
+    assert not (tmp_path / "published" / "source-data" / "b.csv").exists()
