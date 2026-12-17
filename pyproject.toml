@@ -20,6 +20,13 @@ packages = [{ include = "notebook_project", from = "src" }]
 [tool.poetry.group.notebook.dependencies]
 jupyterlab = ">=4.3,<5"
 
+[tool.poetry.group.storage]
+optional = true  # Google Drive publishing: `poetry install --with storage`
+
+[tool.poetry.group.storage.dependencies]
+google-api-python-client = ">=2,<3"
+google-auth-oauthlib = ">=1,<2"
+
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8,<10"
 mypy = ">=1.13,<2"
@@ -49,6 +56,13 @@ sync = { cmd = "jupytext --sync notebooks/example_report.py", help = "Sync the n
 notebook = { cmd = "jupyter lab notebooks/example_report.ipynb", help = "Open the example notebook in JupyterLab" }
 integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
 enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
+publications = { cmd = "python -m notebook_project.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
+data = { cmd = "python -m notebook_project.storage.data_cli", help = "Publish or fetch the data a run read: data push|pull (--help)" }
+reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]" }
+checkout-run = { cmd = "python -m notebook_project.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
+compare-exports = { cmd = "python -m notebook_project.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
+gdrive-login = { cmd = "python -m notebook_project.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
+gdrive-token = { cmd = "python -m notebook_project.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 snapshot = { cmd = "snapshot", help = "Baseline tool: capture, repeat, compare, accept, verify, cleanup (poe snapshot help)" }
 
 [tool.ruff.lint]
