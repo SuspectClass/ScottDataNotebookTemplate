@@ -1,15 +1,15 @@
 #!/bin/sh
 # Reproduces a published run from nothing. Usage, as printed by `poe publications push`:
 #
-#   curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/<ref>/scripts/bootstrap.sh' \
+#   curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/<ref>/scripts/bootstrap.sh' \
 #       | sh -s -- <ref> '<publication>' [--into FOLDER] [--no-run]
 #
 # This only checks that Python is installed, fetches scripts/bootstrap.py at <ref> (a tag or commit of
-# SuspectClass/FlockAnalysis) and runs it with the rest of the arguments. Read that file first if you like:
-#   https://github.com/SuspectClass/FlockAnalysis/blob/<ref>/scripts/bootstrap.py
+# SuspectClass/ScottDataNotebookTemplate) and runs it with the rest of the arguments. Read that file first if you like:
+#   https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/<ref>/scripts/bootstrap.py
 set -eu
 
-REPOSITORY="SuspectClass/FlockAnalysis"
+REPOSITORY="SuspectClass/ScottDataNotebookTemplate"
 HELP="https://github.com/$REPOSITORY/blob/main/README.md#prerequisites"
 RAW="https://raw.githubusercontent.com/$REPOSITORY"
 

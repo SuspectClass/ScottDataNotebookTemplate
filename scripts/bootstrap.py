@@ -4,8 +4,8 @@ This file is standalone (Python standard library only), because it runs before a
 project is installed. It is run through `scripts/bootstrap.sh`, which checks Python is there, fetches
 this file at the tag or commit it is given, and passes on the rest. A push prints the whole line:
 
-    curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
-    ... | sh -s -- <ref> '<publication>' --into ~/flock-check --no-run
+    curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
+    ... | sh -s -- <ref> '<publication>' --into ~/reproduce-check --no-run
 
 Everything goes in one new folder, by default `./reproduce-<run id>` in the folder it is run from.
 
@@ -39,12 +39,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
-REPOSITORY = "https://github.com/SuspectClass/FlockAnalysis.git"  # the only place code is cloned from
+# The only place code is cloned from. A project made from the template sets this and the same name in
+# scripts/bootstrap.sh and src/notebook_project/storage/bootstrap.py to its own repository.
+REPOSITORY = "https://github.com/SuspectClass/ScottDataNotebookTemplate.git"
 SCHEMA = 1  # the publication.json this script understands
 DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"  # no sign-in
 API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"  # with a token
 SIGN_IN = "Can't read the published data: Google asked for a sign-in."
-HELP_URL = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-folder-that-is-not-shared-publicly"
+HELP_URL = "https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
 
 TOOLS = {
@@ -66,7 +68,7 @@ class NotPublic(Failure):
 
 
 def open_url(url: str, token: str | None = None) -> BinaryIO:
-    headers = {"User-Agent": "flock-bootstrap", **({"Authorization": f"Bearer {token}"} if token else {})}
+    headers = {"User-Agent": "notebook-project-bootstrap", **({"Authorization": f"Bearer {token}"} if token else {})}
     request = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(request, timeout=60)  # type: ignore[no-any-return]
 
@@ -268,6 +270,16 @@ def clone_at(remote: str, commit: str, code_dir: Path, run: Callable[..., Any]) 
         stream.write("\n._*\n.DS_Store\n.cache/\n")
 
 
+def data_folder(manifest: Mapping[str, Any], code: Path) -> Path:
+    """Where the run's input files go: the report's `input_root`, measured from the clone as the project measures it
+    (`../data` is the folder beside the clone). A folder of the repository itself holds the same files already."""
+    root = str((manifest.get("report_contract") or {}).get("input_root") or "../data")
+    folder = Path(os.path.normpath(code / root))
+    if not folder.is_relative_to(code.parent):
+        raise Failure(f"The report reads its inputs from {root}, which is outside the folder this sets up")
+    return folder
+
+
 def tool_environment(into: Path, environment: Mapping[str, str]) -> dict[str, str]:
     """The environment for poetry: its virtualenv and downloads go under `into`, so the folder holds everything
     it made (and a full home disk, or a folder on another drive, does not matter). Settings already made win."""
@@ -335,10 +347,11 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         if not args.into:
             into = Path(f"reproduce-{manifest.get('run_id', 'run')}").resolve()
         check_empty(into)
-        published, data, code = into / "published", into / "data", into / "code"
+        published, code = into / "published", into / "code"
         manifest = pull_publication(publication, published, publication_bytes=publication_bytes, source=source)
-        pull_data(inputs, held, data, source=data_from)
         clone_at(repository, manifest["git"]["commit"], code, run)
+        data = data_folder(manifest, code)  # after the clone: it may be a folder of the repository itself
+        pull_data(inputs, held, data, source=data_from)
         print("Installing the run's locked environment (poetry sync)")
         if run(["poetry", "sync"], cwd=code, env=tool_environment(into, environment)).returncode:
             raise Failure("poetry sync failed; see its output above.")
@@ -354,7 +367,7 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if not (code / "flock" / "labels.py").is_file():
+    if not any((code / "src").glob("*/labels.py")):
         print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
               "its own result), so it was not rerun", file=sys.stderr)
         print(lines(*setup), file=sys.stderr)
