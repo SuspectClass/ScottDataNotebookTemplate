@@ -50,7 +50,7 @@ def test_unsafe_config_paths(path):
 
 def test_duplicate_report_destinations(root, tmp_path):
     config = tmp_path / "reports.toml"
-    original = (root / "config/reports.toml").read_text().split("[snapshot]")[0]
+    original = (root / "config/reports.toml").read_text().split("[storage]")[0]
     config.write_text(original + "\n" + original.replace('id = "synthetic-voting"', 'id = "other"'))
     with pytest.raises(ValueError, match="Duplicate"):
         load_report(root, str(config))
@@ -326,7 +326,7 @@ def test_a_manifest_is_not_written_over_files_that_do_not_match_it(fake_run, mon
 
 def test_clean_exports_removes_only_the_report_directories(root, tmp_path):
     config = (root / "config/reports.toml").read_text()
-    reports = config.split("[snapshot]")[0]
+    reports = config.split("[storage]")[0]
     (tmp_path / "config").mkdir()
     (tmp_path / "config/reports.toml").write_text(reports + "\n" + reports.replace("synthetic-voting", "other"))
     for name in ("synthetic-voting", "other", "keep"):

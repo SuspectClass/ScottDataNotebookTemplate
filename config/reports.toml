@@ -26,6 +26,28 @@ required_artifacts = ["synthetic-voting-earlier-data-and-methods.md", "synthetic
 [reports.parameters]
 FOCUS_ELECTION = "2024-11-05"
 
+# Where `poe publications push` and `poe publications pull` publish. A relative folder is measured
+# from the project root (from the main checkout's when it leaves the project, like `input_root`).
+# A location is a folder, or `gdrive:<folder id>` for a Google Drive folder (`poetry install --with
+# storage`, then `poe gdrive-login --write`). Put folder ids and personal paths in
+# config/reports.local.toml, which is not tracked and overrides this file key by key.
+#   mode = "update": publish in place, keeping the host's version history
+#   mode = "new":    every push creates a <report id>-<time> folder under url
+# `guide_location` names the location whose publication the report's guide tells readers to
+# reproduce (see README, "Preserve and reproduce a run"); leave it out for no such section.
+[storage]
+default = "official"
+# guide_location = "official"
+# reservations_file = "published/reservations.toml"   # only for a "new" guide_location
+
+[locations.official]
+url = "published/official"
+mode = "update"
+
+[locations.releases]
+url = "published/releases"
+mode = "new"
+
 # Comparison settings belong to snapshot review, not notebook calculations.
 [snapshot]
 png = "pixels"
