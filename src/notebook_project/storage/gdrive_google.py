@@ -2,10 +2,10 @@
 
     poe gdrive-login          # once: opens a browser to approve read access to Drive
     poe gdrive-login --write  # to publish to Drive too (needs full Drive access; sign in again)
-    python -m flock.storage.gdrive_google --print-token   # a short-lived access token for the saved sign-in
+    python -m notebook_project.storage.gdrive_google --print-token   # a short-lived access token for the saved sign-in
 
 Each person supplies their own OAuth client (a "Desktop app" client, downloaded as JSON) at
-`~/.config/FlockData/google_client.json`; the sign-in token is kept beside it in
+`~/.config/notebook-project/google_client.json`; the sign-in token is kept beside it in
 `google_token.json`. Neither is ever inside the repository. The libraries are in the optional
 `storage` Poetry group (`poetry install --with storage`) and are imported only when used.
 """
@@ -23,7 +23,7 @@ from typing import Any
 from .base import NotFound, StorageAuthError, StorageError
 from .gdrive import FOLDER_CONTENT_TYPE
 
-CONFIG_DIR = Path("~/.config/FlockData").expanduser()
+CONFIG_DIR = Path(os.environ.get("NOTEBOOK_PROJECT_CONFIG_DIR", "~/.config/notebook-project")).expanduser()  # one sign-in per person, shared by their projects
 CLIENT_FILE = CONFIG_DIR / "google_client.json"
 TOKEN_FILE = CONFIG_DIR / "google_token.json"
 READ_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]

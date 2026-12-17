@@ -10,12 +10,12 @@ Reservations are recorded in a TOML file that `reports.local.toml` names:
     [storage]
     reservations_file = "../published/reservations.toml"   # measured from the project root
 
-    [reservations."novi-analysis"."drive-snapshots"]        # [reservations."<report id>"."<location name>"]
+    [reservations."synthetic-voting"."drive-snapshots"]        # [reservations."<report id>"."<location name>"]
     publication = "1AbC..."                                 # what the reproduce script is given
     folder = "1XyZ..."                                      # the reserved folder (a Drive id, or a folder name)
     url = "gdrive:161j..."                                  # the location, when it was reserved
     reserved_at = "2026-12-15T04:00:00Z"
-    used = "novi-analysis-20261215T050000Z"                 # once a push has filled it in
+    used = "synthetic-voting-20261215T050000Z"                 # once a push has filled it in
 
 There is one reservation for each report and location: the next snapshot's.
 """
@@ -72,7 +72,7 @@ def load(path: Path) -> dict[tuple[str, str], Reservation]:
 
 
 def save(path: Path, entries: dict[tuple[str, str], Reservation]) -> None:
-    lines = ["# Snapshot reservations (see flock/storage/reservations.py). Written by `poe publications reserve`.\n"]
+    lines = ["# Snapshot reservations (see notebook_project/storage/reservations.py). Written by `poe publications reserve`.\n"]
     for (report, location), reservation in sorted(entries.items()):
         lines.append(f"\n[reservations.{json.dumps(report)}.{json.dumps(location)}]\n")
         for field in fields(Reservation):

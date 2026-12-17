@@ -1,13 +1,13 @@
 """Check that a published run can be reproduced: rerun it from the code and lockfile it names and compare.
 
-    poe publications pull --from official --to ../pulled/novi   # the published run
-    poe checkout-run ../pulled/novi                             # the commit and lockfile its manifest names
-    poe reproduce ../pulled/novi                                # rerun with its settings, then compare
+    poe publications pull --from official --to ../pulled/synthetic-voting   # the published run
+    poe checkout-run ../pulled/synthetic-voting                             # the commit and lockfile its manifest names
+    poe reproduce ../pulled/synthetic-voting                                # rerun with its settings, then compare
 
 `reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
 tree, lockfile, environment built from it, inputs), because a rerun from anything else proves
 nothing; with `--force` it runs anyway and the comparison reports what differed. It then reruns the
-report with the manifest's own settings (`poe execute-isolated`) and compares the rerun's sealed
+report with the manifest's own settings (`poe execute`, into `exports/reproduced/`) and compares the rerun's sealed
 exports with the pulled ones (`poe compare-exports`). `checkout-run` moves to the commit the
 manifest names, if the working tree is clean, and brings the environment in line with its lockfile.
 """
@@ -17,18 +17,18 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .compare import CompareError, compare_exports, report, sealed_manifest
-from .config import CODE_DIR
 from .git_provenance import git_state
+from .lockcheck import require_locked_environment
 from .run_manifest import file_digest
-from .runner import REPORT_ID, execute
-from .seal import require_locked_environment
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .runner import execute
+from .snapshot_adapter import SnapshotAdapter
 
 
 @dataclass(frozen=True)
@@ -44,15 +44,17 @@ class Facts:
     environment_problem: str | None = None
 
 
-def gather_facts(adapter: SnapshotAdapter) -> Facts:
+def gather_facts(adapter: SnapshotAdapter, manifest: dict[str, Any]) -> Facts:
+    """What this checkout is. Only the inputs the manifest names are read: which files a notebook reads is known
+    only from a run, so a file here that the run did not read cannot be found out."""
     git = git_state(adapter.root)
     lock = adapter.root / "poetry.lock"
-    inputs: dict[str, str] = {}
-    missing = None
-    try:
-        inputs = {p.relative_to(adapter.data_dir).as_posix(): file_digest(p) for p in adapter.inputs_in(adapter.data_dir)}
-    except FileNotFoundError as error:
-        missing = str(error)
+    data_dir = adapter.input_directory(adapter.reports[0])
+    present = {name: data_dir / name for name in manifest["inputs"] if (data_dir / name).is_file()}
+    inputs = {name: file_digest(path) for name, path in present.items()}
+    absent = sorted(manifest["inputs"].keys() - present.keys())
+    missing = (f"{', '.join(absent[:6])}" + (f" (+{len(absent) - 6} more)" if len(absent) > 6 else "")
+               + f" under {data_dir}") if absent else None
     problem = None
     try:
         require_locked_environment(adapter.root)
@@ -84,20 +86,17 @@ def check_checkout(manifest: dict[str, Any], facts: Facts, baseline: Path) -> li
     else:
         wanted_inputs = manifest["inputs"]
         changed = sorted(n for n in facts.inputs.keys() & wanted_inputs.keys() if facts.inputs[n] != wanted_inputs[n])
-        only_run, only_here = sorted(wanted_inputs.keys() - facts.inputs.keys()), sorted(facts.inputs.keys() - wanted_inputs.keys())
-        if changed or only_run or only_here:
-            detail = [f"changed: {n}" for n in changed] + [f"missing here: {n}" for n in only_run] \
-                + [f"not in the run: {n}" for n in only_here]
-            problems.append("The inputs here are not the run's inputs (" + "; ".join(detail[:6]) + ").")
+        if changed:
+            problems.append("The inputs here are not the run's inputs (changed: " + "; ".join(changed[:6]) + ").")
     return problems
 
 
-def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False,
+def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None, force: bool = False,
               adapter: SnapshotAdapter | None = None, run: Callable[..., Path] = execute) -> int:
     """Rerun the published run `baseline` and compare; 0 identical, 1 differs, 2 could not be tried."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
-    adapter = adapter or SnapshotAdapter(CODE_DIR, report=REPORT_ID)
-    problems = check_checkout(manifest, gather_facts(adapter), baseline)
+    adapter = adapter or SnapshotAdapter(project_root, manifest["report_config"], manifest["report_id"])
+    problems = check_checkout(manifest, gather_facts(adapter, manifest), baseline)
     if problems and not force:
         print("This checkout is not what the run was made from, so a rerun would prove nothing:", file=sys.stderr)
         for problem in problems:
@@ -108,11 +107,14 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
         print("Rerunning anyway (--force); this checkout differs from the run:", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
-    commentary = bool(manifest["parameters"].get("INCLUDE_COMMENTARY"))
     print(f"Rerunning with the run's settings: {manifest['parameters']}", flush=True)
-    rerun = run(commentary=commentary, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", ""))) / "exports"
+    reruns = adapter.root / "exports" / "reproduced"  # beside the report's own exports, which a rerun must not replace
+    reruns.mkdir(parents=True, exist_ok=True)
+    rerun = run(adapter.root, config=manifest["report_config"], report_id=manifest["report_id"],
+                output_root=Path(tempfile.mkdtemp(prefix=f"{manifest['run_id']}-", dir=reruns)),
+                parameters=manifest["parameters"])
     print()
-    comparison = compare_exports(baseline, rerun, adapter=adapter, review=review)
+    comparison = compare_exports(baseline, rerun, project_root=adapter.root, adapter=adapter, review=review)
     print(report(comparison, review=review, names=("published", "rerun")))
     return 0 if comparison.identical else 1
 
@@ -125,7 +127,7 @@ def poetry_sync(root: Path) -> None:
     subprocess.run(["poetry", "sync"], cwd=root, check=True)
 
 
-def checkout_run(baseline: Path, *, root: Path = CODE_DIR,
+def checkout_run(baseline: Path, *, root: Path,
                  sync: Callable[[Path], None] = poetry_sync) -> int:
     """Move this checkout to the commit the run's manifest names, and its environment to the lockfile."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
@@ -156,6 +158,8 @@ def checkout_run(baseline: Path, *, root: Path = CODE_DIR,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="reproduce", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--project-root", type=Path, default=Path.cwd(),
+                        help="Explicit project root; defaults to the invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
     rerun = commands.add_parser("run", help="Rerun a pulled run and compare")
     rerun.add_argument("baseline", type=Path, help="The pulled run (a sealed exports folder)")
@@ -164,10 +168,11 @@ def main(argv: list[str] | None = None) -> int:
     checkout = commands.add_parser("checkout", help="Move to the commit and lockfile a pulled run names")
     checkout.add_argument("baseline", type=Path, help="The pulled run (a sealed exports folder)")
     args = parser.parse_args(argv)
+    root = args.project_root.resolve()
     try:
         if args.command == "checkout":
-            return checkout_run(args.baseline)
-        return reproduce(args.baseline, review=args.review, force=args.force)
+            return checkout_run(args.baseline, root=root)
+        return reproduce(args.baseline, project_root=root, review=args.review, force=args.force)
     except CompareError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

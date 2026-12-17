@@ -1,11 +1,11 @@
 """Compare a published run's exports with a rerun's, with the snapshot tool's comparison engine.
 
-    poe compare-exports ../pulled/novi                      # against the newest run under ../exports/novi-runs
-    poe compare-exports ../pulled/novi ../exports/novi-runs/<run>/exports --review review.html
+    poe compare-exports ../pulled/synthetic-voting                       # against the report's own exports
+    poe compare-exports ../pulled/synthetic-voting exports/other/synthetic-voting --review review.html
 
 Both arguments are sealed exports folders: one a `poe publications pull` fetched, the other a run's own
-(`poe execute-isolated` leaves one under `exports/` in its run folder). A snapshot compares
-captures, and a sealed folder is one mode's exports, so each is wrapped as a one-mode capture (a
+(`poe execute` leaves one in `exports/<report id>/`). A snapshot compares
+captures, and a sealed folder is one report's exports, so each is wrapped as a one-report capture (a
 copy, in a temporary folder) and compared with the same engine: Word and PowerPoint packages by
 content (their creation times ignored), TSV files without regard to row order, images by pixels, and
 the sealed `manifest.json` by what was asked of the run.
@@ -27,14 +27,12 @@ from pathlib import Path
 from typing import Any
 
 from . import labels
-from .config import BASE_DIR, CODE_DIR
+from .baseline_runner import BaselineRunner
+from .config import load_report, output_directory
 from .run_manifest import MANIFEST_FILE, read_manifest
-from .runner import REPORT_ID, mode_label
-from .template_snapshot.baseline_runner import BaselineRunner
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter
 
 NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
-DEFAULT_RUNS = BASE_DIR / "exports" / "novi-runs"
 
 
 class CompareError(Exception):
@@ -65,12 +63,13 @@ class ExportComparison:
         return not self.differences
 
 
-def latest_run_exports(runs: Path = DEFAULT_RUNS) -> Path:
-    """The sealed exports of the newest run folder under `runs`."""
-    found = sorted(p.parent for p in runs.glob(f"*/exports/{MANIFEST_FILE}")) if runs.is_dir() else []
-    if not found:
-        raise CompareError(f"No run with a sealed exports folder under {runs}; run `poe execute-isolated` first")
-    return found[-1]
+def report_exports(project_root: Path, baseline: Path) -> Path:
+    """The sealed exports the report `baseline` is a run of writes by default (`<output_root>/<report id>`)."""
+    manifest = sealed_manifest(baseline)
+    found = output_directory(project_root, load_report(project_root, manifest["report_config"], manifest["report_id"]))
+    if not (found / MANIFEST_FILE).is_file():
+        raise CompareError(f"Nothing sealed to compare with: no {MANIFEST_FILE} in {found}; run `poe execute` first")
+    return found
 
 
 def wrap_as_capture(folder: Path, destination: Path, label: str) -> Path:
@@ -112,14 +111,14 @@ def sealed_manifest(folder: Path) -> dict[str, Any]:
     return manifest
 
 
-def compare_exports(baseline: Path, candidate: Path, *, adapter: SnapshotAdapter | None = None,
+def compare_exports(baseline: Path, candidate: Path, *, project_root: Path, adapter: SnapshotAdapter | None = None,
                     review: Path | None = None) -> ExportComparison:
     """Compare two sealed exports folders; write an HTML review of any differences to `review`."""
     baseline, candidate = baseline.expanduser().resolve(), candidate.expanduser().resolve()
     manifest_a, manifest_b = sealed_manifest(baseline), sealed_manifest(candidate)
-    adapter = adapter or SnapshotAdapter(CODE_DIR, report=REPORT_ID)
-    label = mode_label(adapter, bool(manifest_a["parameters"].get("INCLUDE_COMMENTARY")))
-    with tempfile.TemporaryDirectory(prefix="flock-compare-") as scratch:
+    adapter = adapter or SnapshotAdapter(project_root, manifest_a["report_config"], manifest_a["report_id"])
+    label = f"{manifest_a['report_id']}/default"  # the snapshot code's name for a report's one run
+    with tempfile.TemporaryDirectory(prefix="compare-exports-") as scratch:
         wrapped_a = wrap_as_capture(baseline, Path(scratch) / "baseline", label)
         wrapped_b = wrap_as_capture(candidate, Path(scratch) / "candidate", label)
         # The engine itself: SnapshotBase.compare first verifies both sides are complete captures,
@@ -166,14 +165,17 @@ def report(comparison: ExportComparison, *, review: Path | None, names: tuple[st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="compare-exports", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--project-root", type=Path, default=Path.cwd(),
+                        help="Explicit project root; defaults to the invocation directory")
     parser.add_argument("baseline", type=Path, help="Sealed exports folder to compare against, e.g. a pulled run")
     parser.add_argument("candidate", type=Path, nargs="?",
-                        help="Sealed exports folder to check (default: the newest run under ../exports/novi-runs)")
+                        help="Sealed exports folder to check (default: the report's exports, <output_root>/<report id>)")
     parser.add_argument("--review", type=Path, help="Write an HTML review of the differences here")
     args = parser.parse_args(argv)
     try:
-        candidate = args.candidate or latest_run_exports()
-        comparison = compare_exports(args.baseline, candidate, review=args.review)
+        root = args.project_root.resolve()
+        candidate = args.candidate or report_exports(root, args.baseline.expanduser().resolve())
+        comparison = compare_exports(args.baseline, candidate, project_root=root, review=args.review)
     except CompareError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

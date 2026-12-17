@@ -6,7 +6,7 @@ it came from. It is given that same ref (to fetch `scripts/bootstrap.py` at) and
 
 from __future__ import annotations
 
-REPOSITORY = "SuspectClass/FlockAnalysis"
+REPOSITORY = "SuspectClass/ScottDataNotebookTemplate"  # a project made from the template changes this to its own, and in scripts/bootstrap.sh
 RAW = f"https://raw.githubusercontent.com/{REPOSITORY}"
 
 

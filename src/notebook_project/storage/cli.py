@@ -2,11 +2,11 @@
 
     poe publications push                          # the default location, from the report's exports
     poe publications push --to official           # a named location (see config/reports.toml)
-    poe publications pull --from official --to ../pulled/novi-analysis
+    poe publications pull --from official --to ../pulled/synthetic-voting
     poe publications list --at official            # its publications, newest first (also the default)
     poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
     poe publications verify --at official          # check it against its publication.json (and note extra files)
-    poe publications verify --at releases --snapshot novi-analysis-20261205T170205Z
+    poe publications verify --at releases --snapshot synthetic-voting-20261205T170205Z
     poe publications rollback v2 --at official     # a version from `list`, or the start of its date and time
 """
 
@@ -16,12 +16,11 @@ import argparse
 import re
 import subprocess
 import sys
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
 from .. import labels
-from ..config import CODE_DIR, PROJECT_ROOT
+from ..config import load_reports, output_directory
 from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
@@ -47,37 +46,33 @@ def git_remote(code_dir: Path) -> str | None:
     return url
 
 
-def report_settings(config: Path, report: str | None) -> tuple[str, str]:
-    """The report id and its OUTPUT_DIR from the config."""
-    with config.open("rb") as stream:
-        reports = tomllib.load(stream).get("reports", [])
-    chosen = [entry for entry in reports if report in (None, entry["id"])]
-    if not chosen:
+def report_settings(project_root: Path, config: Path, report: str | None) -> tuple[str, Path]:
+    """The report id and the folder its runs write their exports to (`<output_root>/<report id>`)."""
+    reports = [entry for entry in load_reports(project_root, str(config)) if report in (None, entry.id)]
+    if not reports:
         raise StorageError(f"Unknown report: {report}")
-    return chosen[0]["id"], chosen[0]["parameters"]["OUTPUT_DIR"]
+    return reports[0].id, output_directory(project_root, reports[0])
 
 
 def default_source(exports: Path) -> Path:
-    """The report's exports folder if it is sealed, else the sealed exports of the newest run beside it."""
-    if (exports / MANIFEST).is_file():
-        return exports
-    runs = exports.parent / "novi-runs"
-    sealed = sorted(runs.glob(f"*/exports/{MANIFEST}"))
-    if not sealed:
-        raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports} or in a run under {runs}; "
-                           "run `poe execute` first")
-    return sealed[-1].parent
+    """The report's exports folder, if a run sealed it."""
+    if not (exports / MANIFEST).is_file():
+        raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports}; run `poe execute` first")
+    return exports
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="publications", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
-    root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
+    root.add_argument("--project-root", type=Path, default=Path.cwd(),
+                      help="Explicit project root; defaults to the invocation directory")
+    root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
+                      help="Report config, relative to the project root (default: config/reports.toml)")
     root.add_argument("--report", help="Report id (default: the first report)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
-                      help="Sealed export folder (default: the report's OUTPUT_DIR if sealed, else the newest run)")
+                      help="Sealed export folder (default: the report's exports, <output_root>/<report id>)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     push.add_argument("--allow-dirty", action="store_true", help="Publish a run made from an unclean Git tree")
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
@@ -106,11 +101,12 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
-def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_root: Path = PROJECT_ROOT) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    config = args.config or code_dir / "config" / "reports.toml"
+    project_root = code_dir = args.project_root.resolve()  # the code and the project are one folder here
+    config = project_root / args.config
     try:
-        report_id, output_dir = report_settings(config, args.report)
+        report_id, output_dir = report_settings(project_root, args.config, args.report)
         locations, default = load_locations(config)
         command = args.command or "list"  # no subcommand: list the default location
         if command == "push":

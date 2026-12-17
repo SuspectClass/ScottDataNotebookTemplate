@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..project_root import shared_file
+from ..config import shared_root
 from . import gdrive, local
 from .base import LocationError, Storage
 
@@ -39,8 +39,16 @@ LOCAL_OVERRIDES = "reports.local.toml"
 
 
 def local_overrides(config: Path) -> Path:
-    """The untracked overrides beside `config`: a worktree's own, else the main checkout's."""
-    return shared_file(config.with_name(LOCAL_OVERRIDES))
+    """The untracked overrides beside `config`: a worktree's own, else the main checkout's.
+
+    `config` is `<project root>/config/reports.toml`; an untracked file is not copied into a new worktree.
+    """
+    path = config.with_name(LOCAL_OVERRIDES)
+    if path.exists():
+        return path
+    root = config.resolve().parent.parent
+    other = shared_root(root) / path.resolve().relative_to(root)
+    return other if other.exists() else path
 
 
 @dataclass(frozen=True)

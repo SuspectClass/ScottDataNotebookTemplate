@@ -45,13 +45,36 @@ def plan_data(data_dir: Path, files: Iterable[Path]) -> list[DataFile]:
     """The input files to publish. Refuses before anything is written if there are none, or any is unredacted."""
     found = sorted(set(files))
     if not found:
-        raise PublishError(f"The report's inputs match no files under {data_dir}")
+        raise PublishError(f"The run read no input files under {data_dir}")
     marked = unredacted_inputs(found, relative_to=data_dir)
     if marked:
         raise PublishError(f"Cannot publish data under a folder marked {MARKER}: " + ", ".join(marked[:10])
                            + (f" (+{len(marked) - 10} more)" if len(marked) > 10 else ""))
     return [DataFile(normalize_path(path.relative_to(data_dir).as_posix()), path, file_digest(path), path.stat().st_size)
             for path in found]
+
+
+def files_of_run(manifest: dict[str, Any], data_dir: Path) -> list[Path]:
+    """The input files a run's manifest names, found under `data_dir`, each checked against the sha256 the run recorded.
+
+    A notebook records the files it reads as it reads them (`InputFiles`), so the manifest, not a pattern, says which
+    files make up the data. Refuses before anything is written if one is missing or is no longer what the run read.
+    """
+    recorded: dict[str, str] = manifest.get("inputs") or {}
+    problems = []
+    found = []
+    for name, digest in sorted(recorded.items()):
+        path = data_dir / normalize_path(name)
+        if not path.is_file():
+            problems.append(f"missing: {name}")
+        elif file_digest(path) != digest:
+            problems.append(f"changed since the run read it: {name}")
+        else:
+            found.append(path)
+    if problems:
+        raise PublishError(f"The data under {data_dir} is not what the run read ("
+                           + "; ".join(problems[:10]) + (f"; +{len(problems) - 10} more" if len(problems) > 10 else "") + ")")
+    return found
 
 
 @dataclass

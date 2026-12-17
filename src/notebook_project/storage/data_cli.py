@@ -3,7 +3,7 @@
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
     poe data push --dry-run                   # what would be uploaded; nothing is written
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
-    poe data pull --for-publication ../pulled/novi   # the data that pulled publication was made from
+    poe data pull --for-publication ../pulled/synthetic-voting   # the data that pulled publication was made from
 
 `[storage] data_default` in config/reports.toml (or reports.local.toml) names the location used when
 --to / --from is not given.
@@ -16,11 +16,10 @@ import sys
 from pathlib import Path
 
 from .. import labels
-from ..config import CODE_DIR, PROJECT_ROOT
 from ..run_manifest import read_manifest
 from .base import StorageError
-from .cli import report_settings
-from .data import DATA_PUBLICATION, plan_data, preview_data, publish_data, pull_data, version_matching
+from .cli import default_source, report_settings
+from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching
 from .locations import data_location, load_locations, open_for_pull, open_for_push, storage_setting
 from .publication import MANIFEST, PublishError, resolve_version
 
@@ -28,10 +27,15 @@ from .publication import MANIFEST, PublishError, resolve_version
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="data", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
-    root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
+    root.add_argument("--project-root", type=Path, default=Path.cwd(),
+                      help="Explicit project root; defaults to the invocation directory")
+    root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
+                      help="Report config, relative to the project root (default: config/reports.toml)")
     root.add_argument("--report", help="Report id (default: the first report)")
     commands = root.add_subparsers(dest="command", required=True)
-    push = commands.add_parser("push", help="Publish the report's input files")
+    push = commands.add_parser("push", help="Publish the input files a run read")
+    push.add_argument("--from", dest="source", type=Path,
+                      help="Sealed export folder of the run (default: the report's exports, <output_root>/<report id>)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] data_default)")
     push.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     push.add_argument("--dry-run", action="store_true",
@@ -56,19 +60,25 @@ def confirmed(question: str) -> bool:
     return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
 
-def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_root: Path = PROJECT_ROOT) -> int:
-    from ..template_snapshot.snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
+def main(argv: list[str] | None = None) -> int:
+    from ..snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
 
     args = parser().parse_args(argv)
-    config = args.config or code_dir / "config" / "reports.toml"
+    project_root = args.project_root.resolve()
+    config = project_root / args.config
     try:
-        report_id, _ = report_settings(config, args.report)
+        report_id, exports = report_settings(project_root, args.config, args.report)
         locations, _default = load_locations(config)
         location = data_location(args.to if args.command == "push" else args.source, locations,
                                  storage_setting(config, "data_default"))
-        adapter = SnapshotAdapter(code_dir, config.relative_to(code_dir) if config.is_absolute() else config, report_id)
+        adapter = SnapshotAdapter(project_root, str(args.config), report_id)
+        data_dir = adapter.input_directory(adapter.reports[0])
         if args.command == "push":
-            files = plan_data(adapter.data_dir, adapter.inputs_in(adapter.data_dir))
+            run = args.source or default_source(exports)
+            manifest = read_manifest(run)
+            if manifest is None:
+                raise PublishError(f"Not a sealed export folder (no {MANIFEST}): {run}")
+            files = plan_data(data_dir, files_of_run(manifest, data_dir))
             megabytes = sum(f.size for f in files) / 1_000_000
             if args.dry_run:
                 storage, label = open_for_push(location, project_root, report_id)
@@ -76,24 +86,24 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
                 for path in result.written:
                     print(f"would write: {path}")
                 print("\nDry run: nothing was published")
-                labels.show(("Data", adapter.data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+                labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
                             ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} would be written, "
                                       f"{len(result.unchanged)} unchanged)"),
                             ("Not in this data", ", ".join(result.orphaned) if result.orphaned else None))
                 return 0
             if not args.yes and not confirmed(f"Publish {len(files)} data file(s) ({megabytes:,.1f} MB) from "
-                                              f"{adapter.data_dir.resolve()} to {location.name or location.url}?"):
+                                              f"{data_dir.resolve()} to {location.name or location.url}?"):
                 print("Nothing was published.")
                 return 1
             storage, label = open_for_push(location, project_root, report_id)
             result = publish_data(files, storage, report=report_id, pin=args.pin)
-            labels.show(("Data", adapter.data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+            labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
                         ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} written, "
                                   f"{len(result.unchanged)} unchanged)"),
                         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
             return 0
         storage, label = open_for_pull(location, project_root, report_id, record=DATA_PUBLICATION)
-        destination = args.destination or adapter.data_dir
+        destination = args.destination or data_dir
         version = resolve_version(storage, args.version, record=DATA_PUBLICATION) if args.version else None
         if args.publication:
             manifest = read_manifest(args.publication)

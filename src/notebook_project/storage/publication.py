@@ -1,6 +1,6 @@
 """Publish a sealed export folder to a storage location, and manage its history.
 
-The folder is the one `flock.seal` writes a run manifest into (the report's exports).
+The folder is the one `notebook_project.seal` writes a run manifest into (the report's exports).
 A location mirrors it, so a file's path in the location is its path in the folder:
 
     publication.json                       small; about THIS publication only
@@ -36,7 +36,7 @@ PUBLICATION = "publication.json"
 BOOTSTRAP = "bootstrap.sh"  # older pushes wrote this beside a publication; it was the tool's, not part of what is published
 SCHEMA = 1
 RESERVED_BYTES = (json.dumps({"schema": 1, "reserved": True}) + "\n").encode("utf-8")  # see `reserve`
-GENERATOR = "flock.storage/1"
+GENERATOR = "notebook_project.storage/1"
 
 
 class PublishError(StorageError):
@@ -101,7 +101,7 @@ def plan_folder(folder: Path, *, allow_dirty: bool = False, strict: bool = False
     """Decide exactly what would be published; raise before anything is written.
 
     The manifest is trusted only as far as the folder agrees with it right now: the folder is read
-    again and compared with the manifest's `artifacts` (`flock.seal.compare_folder`).
+    again and compared with the manifest's `artifacts` (`notebook_project.seal.compare_folder`).
     """
     folder = folder.resolve()
     manifest_file = folder / MANIFEST

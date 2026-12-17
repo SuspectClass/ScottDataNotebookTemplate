@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from ..config import location_base
 from .base import (
     VERSIONS_DIR,
     Entry,
@@ -201,8 +202,10 @@ def parse_url(url: str) -> str | None:
 
 
 def _folder(ref: str, project_root: Path) -> Path:
-    """A relative folder is measured from the project root, like the report's `../data`."""
-    return (project_root / Path(ref).expanduser()).resolve()
+    """A relative folder is measured from the project root like a report's `input_root`: from the main checkout's
+    when it leaves the project (`../published`), so a worktree shares it."""
+    folder = Path(ref).expanduser()
+    return (location_base(project_root, folder) / folder).resolve()
 
 
 def open_for_push(ref: str, mode: str, project_root: Path, new_folder: str) -> tuple[Storage, str]:
