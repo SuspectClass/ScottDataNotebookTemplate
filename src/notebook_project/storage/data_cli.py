@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         locations, _default = load_locations(config)
         location = data_location(args.to if args.command == "push" else args.source, locations,
                                  storage_setting(config, "data_default"))
-        adapter = SnapshotAdapter(project_root, str(args.config), report_id)
+        adapter = SnapshotAdapter(project_root, str(args.config), report_id, read_defaults=False)  # only its folders are needed
         data_dir = adapter.input_directory(adapter.reports[0])
         if args.command == "push":
             run = args.source or default_source(exports)

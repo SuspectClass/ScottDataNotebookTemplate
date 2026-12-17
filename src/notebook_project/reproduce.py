@@ -95,7 +95,7 @@ def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None,
               adapter: SnapshotAdapter | None = None, run: Callable[..., Path] = execute) -> int:
     """Rerun the published run `baseline` and compare; 0 identical, 1 differs, 2 could not be tried."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
-    adapter = adapter or SnapshotAdapter(project_root, manifest["report_config"], manifest["report_id"])
+    adapter = adapter or SnapshotAdapter(project_root, manifest["report_config"], manifest["report_id"], read_defaults=False)
     problems = check_checkout(manifest, gather_facts(adapter, manifest), baseline)
     if problems and not force:
         print("This checkout is not what the run was made from, so a rerun would prove nothing:", file=sys.stderr)

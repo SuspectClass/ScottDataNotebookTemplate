@@ -5,8 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from . import labels
 from .config import load_report
-from .runner import clean_exports, execute, materialize
+from .storage.base import StorageError
+from .runner import clean_exports, commit_summary, execute, materialize
 
 
 def hygiene(root: Path) -> None:
@@ -114,12 +116,17 @@ def main() -> int:
             materialize(root / report.source, root / args.destination)
             print(root / args.destination)
         elif args.command == "execute":
-            print(execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
-                          output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
-                          skip_git=args.no_git, check_lock=not args.no_lock_check))
+            exports = execute(root, config=args.config, report_id=args.report, input_root=args.input_root,
+                              output_root=args.output_root, parameters=json.loads(args.parameters), timeout=args.timeout,
+                              skip_git=args.no_git, check_lock=not args.no_lock_check)
+            print("\nRun successful")
+            labels.show(("Commit", commit_summary(exports)), ("Exports", exports))
         elif args.command == "clean-exports":
             removed = clean_exports(root, config=args.config, report_id=args.report)
             print("\n".join(f"Removed {path}" for path in removed) or "Nothing to remove.")
+    except StorageError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2

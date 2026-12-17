@@ -6,11 +6,12 @@ import tempfile
 import jupytext
 import nbformat
 from pathlib import Path
-from .config import effective_parameters, load_report, load_reports, location_base, output_directory
+from .config import effective_parameters, load_report, load_reports, location_base, notebook_parameters, output_directory, relative_path
 from .lockcheck import require_locked_environment
 from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
 from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
 from .snapshot_adapter import SnapshotAdapter
+from .storage.guide import PARAMETER, guide_publication
 
 
 # The kernel is not stored in the tracked .py (see jupytext.toml), so a fresh notebook names it
@@ -64,6 +65,10 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     adapter.timeout, adapter.skip_git, adapter.check_lock = timeout, skip_git, check_lock
     adapter.log_output = False  # a single run reports progress, not the notebook's printed output
     label = f"{report.id}/default"
+    if PARAMETER in notebook_parameters(root / relative_path(report.source)) and PARAMETER not in (parameters or {}):
+        # What the guide tells readers to reproduce, found now so that a missing address stops the run before it
+        # starts. A rerun is given the one its original run recorded (see `reproduce`), so it never looks.
+        parameters = {**(parameters or {}), PARAMETER: guide_publication(root / config, root, report.id)}
     adapter.members[label] = (report, effective_parameters(root, report, parameters))
     adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     run_id = new_run_id()
@@ -105,6 +110,13 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
                       file=sys.stderr)
             raise
     return destination
+
+
+def commit_summary(exports: Path) -> str | None:
+    """The commit a sealed exports folder was made from, and whether the tree was clean, for the closing lines."""
+    git = (read_manifest(exports) or {}).get("git") or {}
+    commit = git.get("commit")
+    return f"{str(commit)[:7]} ({'clean' if git.get('clean') else 'unclean'})" if commit else None
 
 
 def _failure(run_id: str, error: BaseException) -> dict:

@@ -20,6 +20,9 @@ from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION
 
 
+PARAMETER = "REPRODUCE_PUBLICATION"  # the notebook parameter that holds `guide_publication`
+
+
 def guide_location(config: Path) -> str | None:
     """The name of the location the guide's reproduce command points at, if the report has one."""
     return storage_setting(config, "guide_location")
