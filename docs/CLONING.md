@@ -35,6 +35,10 @@ The optional package/notebook renaming that an experienced maintainer might choo
 is a separate refactor, not a setup requirement. Cloud publication and remote Git
 configuration are separate actions as well.
 
+The hosted reproduce scripts name the template's repository. Change it to your own in
+`scripts/bootstrap.sh`, `scripts/bootstrap.py` and `src/notebook_project/storage/bootstrap.py`
+before you publish a run, and create the tag the guide uses (`reproduce-v1`) in a public repository.
+
 Clone into `<name>/code` if you keep data, snapshots and exports beside the repository
 (see the README, "Where data, outputs and snapshots live").
 
@@ -57,7 +61,7 @@ record and review the difference. A copied snapshot alone does not recreate an O
 Local baselines are write-once by convention, not protected storage. Back them up
 and restrict access appropriately when real inputs are used. A publication can link
 a source commit/tag, input manifest, and version-specific Zenodo DOI through one run
-ID; private inputs need a separate authorized retrieval path. No cloud upload or
+ID; private inputs need a separate authorized retrieval path. `poe publications` can publish a run and `poe reproduce` check it (README, "Publish and reproduce a run"). No cloud upload or
 publication happens automatically.
 
 

@@ -3,8 +3,7 @@
 A directory that holds unredacted data carries a marker file named ``.unredacted``
 (its content is only a note to people). A run records which of its inputs sit in or
 below a marked directory, following symlinks, as ``unredacted_inputs`` in its manifest.
-This template has no publishing step: whatever publishes a run should refuse one whose
-list is not empty. Directories without a marker are not checked, so the marker must be
+Publishing (`storage/publication.py`) refuses a run whose list is not empty. Directories without a marker are not checked, so the marker must be
 placed deliberately; reports with no unredacted data need nothing.
 """
 

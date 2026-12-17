@@ -29,6 +29,8 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | See whether a change altered any results | `poetry run poe snapshot repeat --open` |
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
 | Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
+| Publish a finished run to a folder or Google Drive | `poetry run poe publications push` ([details](#publish-and-reproduce-a-run)) |
+| Rerun a published run on another computer and check it matches | `poetry run poe publications pull --to ../pulled/run`, then `poetry run poe reproduce ../pulled/run` |
 | Update a template feature this project took | [the feature list](docs/FEATURES.md), [what this project vendored](docs/VENDORED_FEATURES.md) |
 
 `snapshot` is also an installed command, so `poetry run snapshot ...` is identical to
@@ -162,8 +164,8 @@ timestamps, so compare the Markdown, tables and PNGs.
 To keep reports built from unredacted data from being shared by mistake, put a file named
 `.unredacted` (its content is a note to people) in the directory that holds that data. The
 manifest's `unredacted_inputs` lists the inputs that sit in or below a directory with the
-marker, in any directory above them and following symlinks. This template does not publish:
-anything that publishes a run should refuse one whose list is not empty. A directory with no
+marker, in any directory above them and following symlinks. Publishing a run
+(`poe publications push`) refuses one whose list is not empty. A directory with no
 marker is not checked, so the marker has to be placed on purpose.
 
 A run prints a warning when the working tree differs from HEAD (listing the changed
@@ -408,12 +410,124 @@ or establish analytical correctness. The snapshot core is a copied BaselineRunne
 with a registry adapter. Mutation/self-tests live in `tests/` and run as part of
 `poetry run poe check`; there is no self-test CLI command.
 
-## Preserve and reproduce a run
+## Publish and reproduce a run
+
+Publishing is optional and only on request. `poe publications push` copies a finished run's
+exports (`exports/<report id>/`, sealed by its `manifest.json`) to a **location**: a folder, or
+a Google Drive folder. It refuses a run whose manifest is not `complete`, was made from an unclean
+Git tree or a drifted environment, or read inputs under a directory marked `.unredacted`.
+
+```bash
+poetry run poe execute                                  # make the run
+poetry run poe publications push                        # to [storage] default
+poetry run poe publications push --to releases          # a named location
+poetry run poe publications list --at official          # its publications, newest first
+poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications rollback v1 --at official   # restore an earlier version as a new one
+poetry run poe publications pull --from official --to ../pulled/run
+poetry run poe publications snapshots --at releases     # a "new" location's folders
+```
+
+Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, and `mode`:
+`update` publishes in place and keeps the host's version history, `new` makes a
+`<report id>-<time>` folder per push). `url` is a folder (relative folders are measured like
+`input_root`) or `gdrive:<folder id>`. `config/reports.local.toml` is not tracked and overrides
+the tracked file key by key, so folder ids and personal paths stay out of Git.
+`publication.json` is written last and records each file's id, version and sha256; `pull` checks
+every file against it before keeping any.
+
+### The input data
+
+`poe data push` publishes the input files the run read (the files its manifest names, each checked
+against the hash the run recorded) to the location named by `data = "<name>"` on a location, or
+`[storage] data_default`. A publication then records where its data is. `poe data pull --for-publication
+../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
+`.unredacted` directory is never published.
+
+### Reproduce a run
+
+```bash
+poetry run poe publications pull --from official --to ../pulled/run   # the published run
+poetry run poe checkout-run ../pulled/run     # the commit and lockfile its manifest names
+poetry run poe reproduce ../pulled/run        # rerun with its settings, then compare
+poetry run poe compare-exports ../pulled/run  # compare it with the report's own exports
+```
+
+`reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
+tree, lockfile, environment, and the input files the manifest names), because a rerun from anything
+else proves nothing. It cannot see an input file the run did not read. It reruns into
+`exports/reproduced/` and ends with `Result: identical` or the differences (DOCX and PPTX
+files differing only in embedded timestamps count as equivalent).
+
+#### From nothing, with one command
+
+A push prints a line that reproduces what it published, for a folder on Google Drive or on a
+computer:
+
+```bash
+curl -fsSL 'https://raw.githubusercontent.com/<owner>/<repository>/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
+```
+
+`<ref>` is the commit the line was printed from and `<publication>` the Drive id of
+`publication.json`, or its `file:///…/publication.json` URL. The script downloads the publication
+(each file checked against `publication.json`), clones the repository at the manifest's commit,
+installs from its lockfile, downloads the input files the manifest names (each checked against its
+hash) into the report's `input_root`, and runs `poe reproduce`. Everything goes in one new folder,
+`./reproduce-<run id>`; `--into FOLDER --no-run` chooses the folder and stops after setup. The push
+then warns, without failing, about what would stop the line working for someone else: the commit is
+not pushed, the script cannot be fetched (the repository must be public), or a Drive file is not
+readable without signing in.
+
+**This names the template's repository.** A project made from the template changes it, in
+`scripts/bootstrap.sh`, `scripts/bootstrap.py` and `src/notebook_project/storage/bootstrap.py`,
+to its own, and creates the tag the guide uses (`git tag reproduce-v1 && git push origin reproduce-v1`).
+
+#### Prerequisites
+
+To reproduce a report you need Python 3.9 or newer (only for the setup script), Git, Poetry 2.x and
+Pandoc, as for [setup](docs/CLONING.md).
+
+#### The guide's reproducibility check
+
+The Data and Methods Guide can tell readers how to reproduce the report. Name the location whose
+publication the guide points at, in `config/reports.local.toml`:
+
+```toml
+[storage]
+guide_location = "official"
+```
+
+The runner looks up that publication's address before the run starts and gives it to the notebook
+as the parameter `REPRODUCE_PUBLICATION`, which the manifest records so a rerun reuses it. The
+example notebook turns it into a "Reproducibility check" section (wording to adapt). Without
+`guide_location` the section is empty. A `new` location has no address until it is published, so
+`poe publications reserve --to <location>` creates one first (set `reservations_file` under
+`[storage]` to say where reservations are recorded); the next push into that location fills it in.
+
+### Google Drive
+
+```bash
+poetry install --with storage     # the Google libraries (optional)
+poetry run poe gdrive-login --write
+```
+
+Each person supplies their own OAuth "Desktop app" client, downloaded as JSON, at
+`~/.config/notebook-project/google_client.json` (`NOTEBOOK_PROJECT_CONFIG_DIR` changes the folder);
+the sign-in is kept beside it, never in the repository. Drive keeps history for a file written in
+place, so a location with `mode = "update"` keeps stable ids. The Drive code is tested against a
+fake of the API; try a real push and pull before relying on it.
+
+#### A folder that is not shared publicly
+
+The one-line script reads a Drive folder shared with "anyone with the link". For a folder that is
+not, `poetry run poe gdrive-token` prints a short-lived access token for an account that can read it;
+put it in `GOOGLE_ACCESS_TOKEN` before running the line.
+
+### Keeping what a run needs
 
 See [snapshot reconstruction](docs/CLONING.md#reconstruct-a-preserved-run). Keep code/configuration/lockfiles in
 Git, private originals and frozen local snapshots outside Git, and publish suitable
-frozen releases only when requested. Optional storage can use Drive and Zenodo;
-neither is required for this workflow. A hash is an identifier, not an archive.
+frozen releases only when requested. Zenodo releases are not built in. A hash is an identifier, not an archive.
 Keep the original input files (identified by the hashes in the manifest) and the
 source snapshot with the manifest. Synthetic fixtures
 are intentionally committed. Private data, executed notebooks, outputs, credentials,
