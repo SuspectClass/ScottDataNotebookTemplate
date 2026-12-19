@@ -258,6 +258,8 @@ def history(storage: Storage) -> list[dict[str, Any]]:
     """Publications, newest first: version, created, published_at, manifest_sha256, files."""
     rows = []
     for version in reversed(storage.versions(PUBLICATION)):
+        if is_reserved(storage.read(PUBLICATION, version.id)):
+            continue  # the placeholder `reserve` wrote: an earlier version, but not a publication
         publication = read_publication(storage, version.id)
         rows.append({"version": version.id, "created": version.created, "pinned": version.pinned,
                      "published_at": publication["published_at"],
@@ -273,7 +275,8 @@ def resolve_version(storage: Storage, text: str, *, record: str = PUBLICATION) -
     versions = [version.id for version in storage.versions(record)]
     if text in versions:
         return text
-    published = [(version, json.loads(storage.read(record, version))["published_at"]) for version in versions]
+    published = [(version, json.loads(raw)["published_at"]) for version in versions
+                 if not is_reserved(raw := storage.read(record, version))]
     matches = [(version, when) for version, when in published if when.startswith(text)]
     if not matches:
         raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")

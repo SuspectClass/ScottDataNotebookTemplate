@@ -265,6 +265,19 @@ def test_publishing_to_drive_creates_no_revisions_for_unchanged_files_and_can_ro
     assert (tmp_path / "pulled" / REPORT).read_bytes() == b"report"
 
 
+def test_a_reserved_place_is_not_a_version_of_the_publication(tmp_path, drive):
+    from notebook_project.storage.publication import reserve, resolve_version
+
+    storage = GDriveStorage(drive, drive.folder("", "official"))
+    assert reserve(storage) is not None and history(storage) == []
+    source = tmp_path / "source"
+    make_folder(source)
+    publish_to(source, storage, now=Clock())
+    assert len(history(storage)) == 1  # the placeholder before it is skipped, not an error
+    assert resolve_version(storage, history(storage)[0]["version"]) == history(storage)[0]["version"]
+    assert resolve_version(storage, "20") == history(storage)[0]["version"]
+
+
 def mirror(source: Path, drive: FakeDrive, parent: str) -> None:
     """Copy a local folder (what `publish` wrote, minus its history) into the fake Drive."""
     for path in sorted(source.rglob("*")):
