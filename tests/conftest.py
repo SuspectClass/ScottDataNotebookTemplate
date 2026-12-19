@@ -8,6 +8,13 @@ from notebook_project.config import load_report
 from notebook_project.report_display import MIME
 
 
+@pytest.fixture(autouse=True)
+def _no_inherited_guide_location(monkeypatch):
+    """A run looks up the guide's publication in the checkout's config, which may name a Google Drive folder; tests
+    that run the report give it themselves (or test the lookup directly)."""
+    monkeypatch.setattr("notebook_project.runner.guide_publication", lambda *args: "")
+
+
 @pytest.fixture
 def root():
     return Path(__file__).resolve().parents[1]
@@ -60,3 +67,15 @@ def executed(tmp_path, report):
     path = tmp_path / "saved notebook.ipynb"
     nbformat.write(nbformat.v4.new_notebook(cells=cells), path)
     return path
+
+
+@pytest.fixture
+def adapter(tmp_path):
+    """A snapshot adapter for a small throwaway project with one report, "demo"."""
+    from notebook_project.snapshot_adapter import SnapshotAdapter
+    from tests.demo_project import CONFIG
+
+    root = tmp_path / "code"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "reports.toml").write_text(CONFIG)
+    return SnapshotAdapter(root, "config/reports.toml", "demo", read_defaults=False)

@@ -10,6 +10,8 @@ __pycache__/
 *.ipynb
 /data/
 /exports/
+/published/
+/config/reports.local.toml
 /.runs/
 /.notebook-baselines/
 .env

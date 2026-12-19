@@ -72,6 +72,7 @@ the baselines feature" means the feature with that ID (or name).
 | `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
 | `project-readme` | Project README | How to run and maintain a project from the template | [14](#14-project-readme) |
 | `manifest` | Run manifest and output status | Record what produced an output folder and whether it is one run's output | [15](#15-run-manifest-and-output-status) |
+| `publish` | Publish and reproduce a run | Publish a run to a folder or Google Drive, fetch it, and reproduce it from nothing | [16](#16-publish-and-reproduce-a-run) |
 
 The synthetic voting example (`src/notebook_project/analysis.py`,
 `notebooks/example_report.py`, `examples/data/`) is a demonstration, not a feature to
@@ -352,7 +353,7 @@ adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folde
 `input_files.py` is how a notebook says which input files it read: it records their hashes in a
 partial manifest (status `unsealed`) in the exports as they are read, and the seal takes `inputs` from
 that (and nothing else) when it writes the real manifest. `unredacted.py` finds the inputs that sit under a directory marked `.unredacted`, which the
-manifest lists as `unredacted_inputs` (nothing here refuses to publish them; there is no publishing step).
+manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run that lists any).
 
 | Role | Files |
 | --- | --- |
@@ -366,6 +367,29 @@ With a project's own runner: run the mode with `run_mode` (the adapter seals it)
 folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
 copy the manifest in last, and have any later writer into the folder call `mark_mixed`. Treat
 only `complete` as one run's output.
+
+## 16. Publish and reproduce a run
+
+`poe publications` publishes a sealed run folder to a location (a folder, or Google Drive) with
+version history, fetches it back checked against `publication.json`, verifies and rolls back.
+`poe data` publishes and fetches the input files a run read. `poe reproduce` and `poe checkout-run`
+rerun a pulled run from the commit and lockfile its manifest names and compare the result
+(`poe compare-exports`, which uses the snapshot comparison engine). `scripts/bootstrap.sh` and
+`scripts/bootstrap.py` do all of it from nothing with one `curl` line. A report's guide can carry that
+line: the runner resolves `[storage] guide_location` into the notebook parameter `REPRODUCE_PUBLICATION`,
+and reservations (`poe publications reserve`) let a snapshot's guide name its own address.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]` and `[locations.*]` in `config/reports.toml` |
+| Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py` (the `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
+| Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
+| Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
+
+The Google libraries are imported only when a Drive location is used; the code is tested against a
+fake of the Drive API.
 
 ---
 

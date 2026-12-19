@@ -15,7 +15,7 @@ here by copying, then generalizing them ([IMPORTING.md](IMPORTING.md)).
 
 These are deferred until a concrete report needs them: migrating existing projects,
 a separately versioned shared package, a template generator, live API adapters,
-redaction, remote baseline storage, statistical/modeling stacks, PDF output,
+redaction, remote storage of baselines (publishing a run is built in: README), Zenodo releases, statistical/modeling stacks, PDF output,
 strict typing or schema frameworks, and formatter adoption.
 
 ## What "reproducible" means
