@@ -76,6 +76,13 @@ A clone keeps everything except these, which describe the template itself:
 - `README.md` (this file) and `AGENTS.md`: replaced by `README.project.md` and `AGENTS.project.md`.
 - [`docs/DESIGN.md`](docs/DESIGN.md): the lasting design decisions and the release acceptance test.
 
+## Releasing
+
+Besides the acceptance test in [`docs/DESIGN.md`](docs/DESIGN.md), check whether the hosted reproduce script changed
+since the latest `reproduce-v*` tag (`git diff <tag> -- scripts/bootstrap.sh scripts/bootstrap.py`). If it did, create the
+next tag and point `GUIDE_REPRODUCE_REF` in `notebooks/example_report.py` at it. Published guides name the script by that
+tag, so a tag is never moved once a guide uses it.
+
 ## Development references
 
 - [AGENTS.md](AGENTS.md) for maintaining the template, and [AGENTS.project.md](AGENTS.project.md) for the rules that apply to every project.

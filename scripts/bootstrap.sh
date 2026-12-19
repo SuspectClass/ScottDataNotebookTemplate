@@ -7,6 +7,9 @@
 # This only checks that Python is installed, fetches scripts/bootstrap.py at <ref> (a tag or commit of
 # SuspectClass/ScottDataNotebookTemplate) and runs it with the rest of the arguments. Read that file first if you like:
 #   https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/<ref>/scripts/bootstrap.py
+# IF YOU CHANGE THIS FILE OR bootstrap.py: published guides name this script by tag (reproduce-v1; see
+# GUIDE_REPRODUCE_REF in notebooks/example_report.py). Make the next tag (reproduce-v2), point the constant at it,
+# and do not move a tag a published guide uses. Readers of old guides keep the script they were published with.
 set -eu
 
 REPOSITORY="SuspectClass/ScottDataNotebookTemplate"
