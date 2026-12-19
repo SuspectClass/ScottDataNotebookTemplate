@@ -513,7 +513,19 @@ poetry run poe gdrive-login --write
 
 Each person supplies their own OAuth "Desktop app" client, downloaded as JSON, at
 `~/.config/notebook-project/google_client.json` (`NOTEBOOK_PROJECT_CONFIG_DIR` changes the folder);
-the sign-in is kept beside it, never in the repository. Drive keeps history for a file written in
+the sign-in is kept beside it, never in the repository. To make a client (Google renames these
+pages from time to time, and there is no API for the last steps):
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or choose a project.
+2. Enable the **Google Drive API** for it (APIs & Services, Library).
+3. Set up the **OAuth consent screen** (External, or Internal on a Workspace account) and add
+   yourself as a test user. While the app is in Testing, Google warns that it is unverified and
+   the sign-in expires after 7 days; run `gdrive-login` again.
+4. Credentials, Create credentials, **OAuth client ID**, application type **Desktop app**; download
+   the JSON and save it at the path above. One client can serve all your projects.
+5. `poetry run poe gdrive-login --write` opens a browser to approve access.
+
+The commands print these steps when the client or the libraries are missing. Drive keeps history for a file written in
 place, so a location with `mode = "update"` keeps stable ids. The Drive code is tested against a
 fake of the API; try a real push and pull before relying on it.
 
