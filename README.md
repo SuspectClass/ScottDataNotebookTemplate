@@ -44,6 +44,25 @@ poetry run poe check     # lint, types, tests and a smoke run
 [README.project.md](README.project.md) is the full guide to running and maintaining a project from this
 template, and becomes your README.md when you run setup.
 
+## Reproduce or publish a run
+
+The example can publish a run to a folder or Google Drive and reproduce it with one command (the guide's
+"Reproducibility check"). The full instructions are in [README.project.md](README.project.md#publish-and-reproduce-a-run).
+Links printed by the tools point at the two sections below, which are the same in a project's README.md.
+
+### Prerequisites
+
+Python 3.9 or newer (only for the setup script), Git, Poetry 2.x and Pandoc:
+[README.project.md](README.project.md#prerequisites).
+
+### Google Drive
+
+Publishing to Drive needs your own OAuth client: [README.project.md](README.project.md#google-drive).
+
+### A folder that is not shared publicly
+
+[README.project.md](README.project.md#a-folder-that-is-not-shared-publicly).
+
 ## Take a single feature
 
 To take or update one feature (for example the repeatable baseline tool) in an existing project, see
