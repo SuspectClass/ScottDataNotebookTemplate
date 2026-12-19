@@ -15,6 +15,7 @@ import pytest
 
 from notebook_project.storage import LocalStorage, publish
 from notebook_project.storage.base import sha256_hex
+from notebook_project.storage.bootstrap import REPOSITORY
 from notebook_project.storage.data import plan_data, publish_data
 from tests.test_storage_publication import make_folder
 
@@ -35,7 +36,7 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
-HELP = "https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/main/README.md#a-folder-that-is-not-shared-publicly"
+HELP = f"https://github.com/{REPOSITORY}/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 
 
 @pytest.fixture
@@ -323,7 +324,7 @@ def test_the_code_is_always_cloned_from_this_repository_whatever_the_publication
     assert json.loads(world.drive["publication.json"])["git_remote"] == "https://example.invalid/elsewhere.git"
     main(run_script_args, opener=lambda url, token: io.BytesIO(world.drive[re.search(r"id=([^&]+)", url).group(1)]),
          run=run, which=lambda name: f"/bin/{name}", environment={})
-    assert cloned == [bootstrap_script.REPOSITORY] == ["https://github.com/SuspectClass/ScottDataNotebookTemplate.git"]
+    assert cloned == [bootstrap_script.REPOSITORY] == [f"https://github.com/{REPOSITORY}.git"]
 
 
 def test_a_publication_in_a_format_this_script_does_not_read_is_refused(world, capsys):
@@ -342,7 +343,6 @@ def test_a_publication_whose_data_has_no_download_address_says_what_to_do(world,
 
 
 def test_the_script_and_the_tool_agree_about_where_the_code_lives():
-    from notebook_project.storage.bootstrap import REPOSITORY
     from notebook_project.storage.publication import SCHEMA
 
     assert bootstrap_script.REPOSITORY == f"https://github.com/{REPOSITORY}.git"
@@ -382,7 +382,7 @@ def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(
     done, log = run_stub(tmp_path, "reproduce-v1", "1AbC", "--no-run")
     assert done.returncode == 0, done.stderr
     assert "ran with ['1AbC', '--no-run']" in done.stdout
-    assert ("https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/reproduce-v1/scripts/bootstrap.py"
+    assert (f"https://raw.githubusercontent.com/{REPOSITORY}/reproduce-v1/scripts/bootstrap.py"
             in log.read_text())
 
 
@@ -401,7 +401,7 @@ def test_the_stub_without_python_points_to_the_instructions_instead_of_failing_o
 def test_the_stub_says_which_address_it_could_not_download(tmp_path):
     done, _ = run_stub(tmp_path, "nonesuch", "1AbC", download=False)
     assert done.returncode == 1
-    assert "could not download https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/nonesuch/scripts/bootstrap.py" in done.stderr
+    assert f"could not download https://raw.githubusercontent.com/{REPOSITORY}/nonesuch/scripts/bootstrap.py" in done.stderr
 
 
 def test_the_stub_needs_a_ref_and_a_publication(tmp_path):

@@ -8,25 +8,29 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/setup_project.py"
 ROOT = SCRIPT.parents[1]
 
 
-def clone(tmp_path):
+HOSTED = ("scripts/bootstrap.sh", "scripts/bootstrap.py", "src/notebook_project/storage/bootstrap.py")
+
+
+def clone(tmp_path, remote="https://example.invalid/template.git"):
     project = tmp_path / "project"
     (project / "scripts").mkdir(parents=True)
     (project / "docs").mkdir()
+    (project / "src/notebook_project/storage").mkdir(parents=True)
     shutil.copy(SCRIPT, project / "scripts/setup_project.py")
     for name in ("pyproject.toml", "README.md", "README.project.md", "AGENTS.md", "AGENTS.project.md",
-                 "docs/FEATURES.md"):
+                 "docs/FEATURES.md", *HOSTED):
         shutil.copy(ROOT / name, project / name)
     env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com", "PATH": "/usr/bin:/bin"}
     for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "template"],
-                    ["remote", "add", "origin", "https://example.invalid/template.git"]):
+                    ["remote", "add", "origin", remote]):
         subprocess.run(["git", *command], cwd=project, check=True, env=env)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=project, check=True, capture_output=True, text=True).stdout.strip()
     return project, commit
 
 
-def run_setup(project):
-    return subprocess.run([sys.executable, "scripts/setup_project.py", "--no-install", "--name", "My Analysis"],
+def run_setup(project, *extra):
+    return subprocess.run([sys.executable, "scripts/setup_project.py", "--no-install", "--name", "My Analysis", *extra],
                           cwd=project, capture_output=True, text=True)
 
 
@@ -104,3 +108,31 @@ def test_setup_refuses_a_clone_in_a_path_with_a_space(tmp_path):
     assert result.returncode != 0 and "path with a space" in result.stderr
     assert not (spaced / ".project-setup.json").exists()
     assert (spaced / "README.project.md").exists()  # nothing was changed
+
+
+TEMPLATE = "SuspectClass/ScottDataNotebookTemplate"
+
+
+def test_setup_points_the_hosted_scripts_at_the_clones_github_origin(tmp_path):
+    for remote in ("https://github.com/me/analysis.git", "git@github.com:me/analysis.git"):
+        project, _ = clone(tmp_path / remote.split(":")[0].replace("/", ""), remote)
+        result = run_setup(project)
+        assert result.returncode == 0, result.stderr
+        for name in HOSTED:
+            text = (project / name).read_text()
+            assert "me/analysis" in text and TEMPLATE not in text, name
+        assert "git tag reproduce-v1" in result.stdout
+
+
+def test_setup_without_a_github_origin_leaves_the_scripts_and_says_so(tmp_path):
+    project, _ = clone(tmp_path)  # origin is https://example.invalid/template.git
+    result = run_setup(project)
+    assert result.returncode == 0, result.stderr
+    assert all(TEMPLATE in (project / name).read_text() for name in HOSTED)
+    assert "still name the template" in result.stdout and "--repository" in result.stdout
+
+
+def test_setup_takes_the_repository_from_the_option(tmp_path):
+    project, _ = clone(tmp_path)
+    assert run_setup(project, "--repository", "me/analysis").returncode == 0
+    assert all("me/analysis" in (project / name).read_text() for name in HOSTED)

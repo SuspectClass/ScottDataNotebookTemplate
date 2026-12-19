@@ -9,6 +9,7 @@ from email.message import Message
 import pytest
 
 from notebook_project.storage import cli, locations
+from notebook_project.storage.bootstrap import REPOSITORY
 from notebook_project.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
@@ -291,7 +292,7 @@ def test_a_push_prints_the_one_line_that_reproduces_it_and_writes_no_script_besi
     assert run(project, "push") == 0
     out = capsys.readouterr().out
     published = tmp_path / "published" / "official"
-    assert (f"curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/c0ffee1/scripts/bootstrap.sh' "
+    assert (f"curl -fsSL 'https://raw.githubusercontent.com/{REPOSITORY}/c0ffee1/scripts/bootstrap.sh' "
             f"| sh -s -- c0ffee1 '{published.resolve().as_uri()}/publication.json'") in out
     assert not (published / "bootstrap.sh").exists()
     assert run(project, "push") == 0

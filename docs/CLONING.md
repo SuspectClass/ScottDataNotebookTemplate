@@ -35,9 +35,10 @@ The optional package/notebook renaming that an experienced maintainer might choo
 is a separate refactor, not a setup requirement. Cloud publication and remote Git
 configuration are separate actions as well.
 
-The hosted reproduce scripts name the template's repository. Change it to your own in
-`scripts/bootstrap.sh`, `scripts/bootstrap.py` and `src/notebook_project/storage/bootstrap.py`
-before you publish a run, and create the tag the guide uses (`reproduce-v1`) in a public repository.
+The hosted reproduce scripts name the repository they are fetched from. Setup sets it to the clone's GitHub
+`origin` (or `--repository OWNER/NAME`) in `scripts/bootstrap.sh`, `scripts/bootstrap.py` and
+`src/notebook_project/storage/bootstrap.py`, and tells you when it found none. Once the repository is pushed (and
+public, or readers use a token), create the tag the guide uses: `git tag reproduce-v1 && git push origin reproduce-v1`.
 
 Clone into `<name>/code` if you keep data, snapshots and exports beside the repository
 (see the README, "Where data, outputs and snapshots live").
