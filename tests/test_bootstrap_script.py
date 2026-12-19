@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -353,7 +354,7 @@ def test_the_script_and_the_tool_agree_about_where_the_code_lives():
 STUB = SCRIPT.with_name("bootstrap.sh")
 
 
-def run_stub(tmp_path, *argv, python=True, download=True):
+def run_stub(tmp_path, *argv, python=True, download=True, shell="sh"):
     """The stub with fake `curl` (which copies a stand-in script) and, optionally, no python3 at all."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -366,14 +367,15 @@ def run_stub(tmp_path, *argv, python=True, download=True):
     for tool in ("sh", "mktemp", "rm", "dirname", "cat"):
         link = bin_dir / tool
         if not link.exists():
-            link.symlink_to(subprocess.run(["which", tool], capture_output=True, text=True).stdout.strip())
+            link.symlink_to(subprocess.run(["which", shell if tool == "sh" else tool], capture_output=True, text=True).stdout.strip())
     if python:
         link = bin_dir / "python3"
         if not link.exists():
             link.symlink_to(sys.executable)
     log = tmp_path / "curl.log"
     return subprocess.run([str(bin_dir / "sh"), str(STUB), *argv], capture_output=True, text=True,
-                          env={"PATH": str(bin_dir), "FAKE_LOG": str(log)}, stdin=subprocess.DEVNULL), log
+                          env={"PATH": str(bin_dir), "FAKE_LOG": str(log)}, stdin=subprocess.DEVNULL,
+                          start_new_session=True), log  # no controlling terminal, as under cron or CI
 
 
 def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(tmp_path):
@@ -382,6 +384,12 @@ def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(
     assert "ran with ['1AbC', '--no-run']" in done.stdout
     assert ("https://raw.githubusercontent.com/SuspectClass/ScottDataNotebookTemplate/reproduce-v1/scripts/bootstrap.py"
             in log.read_text())
+
+
+@pytest.mark.skipif(shutil.which("dash") is None, reason="dash is not installed")
+def test_the_stub_runs_under_dash_without_a_terminal(tmp_path):
+    done, _ = run_stub(tmp_path, "reproduce-v1", "1AbC", "--no-run", shell="dash")
+    assert done.returncode == 0 and "ran with ['1AbC', '--no-run']" in done.stdout, done.stderr
 
 
 def test_the_stub_without_python_points_to_the_instructions_instead_of_failing_obscurely(tmp_path):

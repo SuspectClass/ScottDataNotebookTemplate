@@ -37,7 +37,9 @@ fi
 
 # Run with the terminal as input (when there is one): this script itself arrives on stdin, so the Python
 # must not read it, and git or poetry may need to ask something.
-if { : </dev/tty; } 2>/dev/null; then
+# (A subshell, so that a missing terminal is only a failed test: where `sh` is dash, a failed redirection on `:`
+# ends the whole script, silently.)
+if (: </dev/tty) 2>/dev/null; then
     python3 "$folder/bootstrap.py" "$@" </dev/tty
 else
     python3 "$folder/bootstrap.py" "$@" </dev/null
