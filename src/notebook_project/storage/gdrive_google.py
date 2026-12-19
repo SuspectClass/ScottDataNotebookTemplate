@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import NotFound, StorageAuthError, StorageError
+from .bootstrap import REPOSITORY
 from .gdrive import FOLDER_CONTENT_TYPE
 
 CONFIG_DIR = Path(os.environ.get("NOTEBOOK_PROJECT_CONFIG_DIR", "~/.config/notebook-project")).expanduser()  # one sign-in per person, shared by their projects
@@ -35,20 +36,29 @@ FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId"
 REVISION_FIELDS = "id,modifiedTime,size,md5Checksum,keepForever"
 
 
+SETUP_HELP = (
+    "To make one, in Google Cloud Console (https://console.cloud.google.com/): create or choose a project; enable the "
+    "Google Drive API; set up the OAuth consent screen and add yourself as a test user; then Credentials > Create "
+    "credentials > OAuth client ID, type 'Desktop app'; download its JSON. Details: "
+    f"https://github.com/{REPOSITORY}#google-drive"
+)
+
+
 def _libraries() -> None:
     try:
         import google_auth_oauthlib  # noqa: F401
         import googleapiclient  # noqa: F401
     except ImportError as error:
-        raise StorageAuthError("Google Drive needs the optional libraries: run `poetry install --with storage`") from error
+        raise StorageAuthError("Google Drive needs the optional libraries: run `poetry install --with storage`. "
+                               f"Setup steps: https://github.com/{REPOSITORY}#google-drive") from error
 
 
 def login(client_file: Path = CLIENT_FILE, token_file: Path = TOKEN_FILE, scopes: list[str] = READ_SCOPES) -> Path:
     """Open a browser to approve access and save the token. Needs a person at the machine."""
     _libraries()
     if not client_file.is_file():
-        raise StorageAuthError(f"No Google OAuth client at {client_file}. Create a 'Desktop app' OAuth client in "
-                               "Google Cloud Console and save its JSON there.")
+        raise StorageAuthError(f"No Google OAuth client at {client_file}. Save a 'Desktop app' OAuth client's JSON "
+                               f"there. {SETUP_HELP}")
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     credentials = InstalledAppFlow.from_client_secrets_file(str(client_file), scopes).run_local_server(port=0)

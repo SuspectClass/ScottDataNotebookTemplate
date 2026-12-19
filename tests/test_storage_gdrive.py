@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -446,8 +447,18 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
 
     with pytest.raises(StorageAuthError, match="poe gdrive-login"):
         credentials(tmp_path / "no_token.json")
-    with pytest.raises(StorageAuthError, match="Desktop app"):
+    with pytest.raises(StorageAuthError, match="Desktop app") as error:
         login(tmp_path / "no_client.json", tmp_path / "token.json")
+    assert "Google Drive API" in str(error.value) and "github.com/" in str(error.value)
+
+
+def test_missing_google_libraries_say_how_to_install_them(monkeypatch):
+    from notebook_project.storage import gdrive_google
+    from notebook_project.storage.base import StorageAuthError
+
+    monkeypatch.setitem(sys.modules, "googleapiclient", None)  # an import of None raises ImportError
+    with pytest.raises(StorageAuthError, match="poetry install --with storage.*github.com/"):
+        gdrive_google._libraries()
 
 
 def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch, capsys):
