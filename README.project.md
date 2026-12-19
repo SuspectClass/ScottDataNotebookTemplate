@@ -461,6 +461,11 @@ files differing only in embedded timestamps count as equivalent).
 
 #### From nothing, with one command
 
+Publish the input data first (`poe data push --to <data location>`, with `--yes` when there is no
+terminal), and name that location with `data = "<name>"` on the one the report is published to. The
+publication then records where its data is; without that the line stops, because it has nothing to
+fetch the inputs from.
+
 A push prints a line that reproduces what it published, for a folder on Google Drive or on a
 computer:
 
@@ -475,8 +480,9 @@ installs from its lockfile, downloads the input files the manifest names (each c
 hash) into the report's `input_root`, and runs `poe reproduce`. Everything goes in one new folder,
 `./reproduce-<run id>`; `--into FOLDER --no-run` chooses the folder and stops after setup. The push
 then warns, without failing, about what would stop the line working for someone else: the commit is
-not pushed, the script cannot be fetched (the repository must be public), or a Drive file is not
-readable without signing in.
+not pushed, the script cannot be fetched (the repository must be public), the run's input data is not
+published, or a Drive file is not readable without signing in (share the folders with "anyone with the
+link", or set `GOOGLE_ACCESS_TOKEN` from `poe gdrive-token`).
 
 **This names the template's repository.** A project made from the template changes it, in
 `scripts/bootstrap.sh`, `scripts/bootstrap.py` and `src/notebook_project/storage/bootstrap.py`,

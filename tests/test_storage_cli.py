@@ -310,8 +310,9 @@ def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others
     monkeypatch.setattr("notebook_project.storage.preflight.open_url", not_found)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out.rstrip().splitlines()
-    assert out[-1] == ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
-                       "and the commit pushed")
+    assert ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
+            "and the commit pushed") in out
+    assert out[-1].startswith("Warning:  The run read input files but no data is published")  # the demo has no data
     assert any(line.startswith("  curl -fsSL") for line in out[:-1])
     assert any(line.startswith("Warning:  Commit c0ffee1") for line in out)  # not on a remote branch of this repository
     monkeypatch.setattr("notebook_project.storage.preflight.open_url", readable)

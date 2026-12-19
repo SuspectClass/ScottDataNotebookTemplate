@@ -168,6 +168,9 @@ def reproduce_warnings(source: Path, ref: str, data: tuple[Location, Storage, En
         notes.append(f"the report's guide tells readers to reproduce {named}, which is not the publication just "
                      f"pushed ({reference})")
     urls: dict[str, str] = {}
+    if data is None and manifest.get("inputs"):
+        notes.append("the run read input files but no data is published for it, so the line cannot fetch them "
+                     "(publish them with `poe data push`, and name that location with `data = \"<name>\"` on this one)")
     if data is not None:
         _, storage, record = data
         notes += data_differences(manifest.get("inputs", {}), record_of(storage.read(DATA_PUBLICATION)))
