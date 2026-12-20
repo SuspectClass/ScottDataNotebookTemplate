@@ -254,12 +254,16 @@ def read_publication(storage: Storage, version: str | None = None) -> dict[str, 
     return publication
 
 
+def published_versions(storage: Storage, record: str = PUBLICATION) -> list[Version]:
+    """The versions of `record` that are publications. On Google Drive a reserved place (`reserve`) is the file's
+    first revision, and it is not one."""
+    return [version for version in storage.versions(record) if not is_reserved(storage.read(record, version.id))]
+
+
 def history(storage: Storage) -> list[dict[str, Any]]:
     """Publications, newest first: version, created, published_at, manifest_sha256, files."""
     rows = []
-    for version in reversed(storage.versions(PUBLICATION)):
-        if is_reserved(storage.read(PUBLICATION, version.id)):
-            continue  # the placeholder `reserve` wrote: an earlier version, but not a publication
+    for version in reversed(published_versions(storage)):
         publication = read_publication(storage, version.id)
         rows.append({"version": version.id, "created": version.created, "pinned": version.pinned,
                      "published_at": publication["published_at"],
@@ -272,11 +276,10 @@ def history(storage: Storage) -> list[dict[str, Any]]:
 def resolve_version(storage: Storage, text: str, *, record: str = PUBLICATION) -> str:
     """The version of `record` (publication.json unless told otherwise) that `text` names: its id, or the start
     of the date and time it was published."""
-    versions = [version.id for version in storage.versions(record)]
+    versions = [version.id for version in published_versions(storage, record)]
     if text in versions:
         return text
-    published = [(version, json.loads(raw)["published_at"]) for version in versions
-                 if not is_reserved(raw := storage.read(record, version))]
+    published = [(version, json.loads(storage.read(record, version))["published_at"]) for version in versions]
     matches = [(version, when) for version, when in published if when.startswith(text)]
     if not matches:
         raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")

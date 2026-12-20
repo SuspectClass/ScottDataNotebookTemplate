@@ -105,6 +105,13 @@ def test_the_provenance_of_two_equal_manifests_is_all_the_same():
     assert all(row.same for row in compare_provenance(manifest(), manifest(run_id="r2")))
 
 
+def test_runs_of_two_different_reports_are_refused(tmp_path, adapter):
+    one = make_folder(tmp_path / "one")
+    two = make_folder(tmp_path / "two", report_id="other")
+    with pytest.raises(CompareError, match="These are different reports: .*one is demo, .*two is other"):
+        compare_exports(one, two, project_root=adapter.root, adapter=adapter)
+
+
 def test_a_folder_that_is_not_sealed_is_refused(tmp_path, adapter):
     sealed = make_folder(tmp_path / "sealed")
     (tmp_path / "plain").mkdir()

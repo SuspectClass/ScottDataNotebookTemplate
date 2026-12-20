@@ -209,6 +209,10 @@ def test_resolving_a_location(project):
     assert resolve(None, found, default).name == "official"
     assert resolve("releases", found, default).mode == "new"
     assert resolve("/some/folder", found, default).url == "/some/folder"
+    assert resolve("./folder", found, default).url == "./folder" and resolve("../x", found, default).mode == "update"
+    assert resolve("gdrive:abc", found, default).url == "gdrive:abc"
+    with pytest.raises(LocationError, match=r"Unknown location 'offical' \(defined: official, releases\).*\./offical"):
+        resolve("offical", found, default)
     with pytest.raises(LocationError, match="no .storage. default"):
         resolve(None, found, None)
 
@@ -216,6 +220,15 @@ def test_resolving_a_location(project):
 def test_a_host_that_is_not_available_yet_is_an_error(project, capsys):
     assert run(project, "push", "--to", "s3:abc123") == 1
     assert "not available yet" in capsys.readouterr().err
+
+
+def test_a_run_made_by_another_report_is_not_published_as_this_one(project, capsys, tmp_path):
+    make_folder(project / "exports" / "demo", manifest_extra={"report_id": "other"})
+    assert run(project, "push") == 1
+    assert "was made by the report 'other', not 'demo'" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()  # nothing was created at the location
+    make_folder(project / "exports" / "demo", manifest_extra={"report_id": "demo"})
+    assert run(project, "push") == 0
 
 
 def test_publishing_a_dirty_run_is_refused_with_a_message(project, capsys, tmp_path):

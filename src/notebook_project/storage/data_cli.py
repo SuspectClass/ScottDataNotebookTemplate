@@ -78,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
             manifest = read_manifest(run)
             if manifest is None:
                 raise PublishError(f"Not a sealed export folder (no {MANIFEST}): {run}")
+            if manifest.get("report_id") not in (None, report_id):
+                raise PublishError(f"{run} was made by the report {manifest['report_id']!r}, not {report_id!r}")
             files = plan_data(data_dir, files_of_run(manifest, data_dir))
             megabytes = sum(f.size for f in files) / 1_000_000
             if args.dry_run:

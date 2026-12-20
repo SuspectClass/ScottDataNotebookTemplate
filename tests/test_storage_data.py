@@ -43,6 +43,13 @@ def run(project, *argv):
     return main(["--project-root", str(project), *argv])
 
 
+def test_data_is_not_published_for_a_run_made_by_another_report(project, capsys, tmp_path):
+    make_folder(project / "exports" / "demo", manifest_extra={"report_id": "other", "inputs": {"a.csv": "00"}})
+    assert run(project, "push", "--yes") == 1
+    assert "was made by the report 'other', not 'demo'" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
 def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, capsys, tmp_path):
     assert run(project, "push", "--yes") == 0
     out = capsys.readouterr().out

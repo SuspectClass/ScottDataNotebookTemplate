@@ -97,13 +97,20 @@ def storage_setting(config: Path, key: str) -> str | None:
 
 
 def resolve(choice: str | None, locations: dict[str, Location], default: str | None) -> Location:
-    """A named location, the default one, or a folder given directly (published in place)."""
+    """A named location, the default one, or a folder given directly (published in place).
+
+    A bare word that names no location is an error, not a folder: a misspelled name would otherwise
+    publish into a new folder of that name. Give a folder as a path (`./name`, `../name`, `/name`).
+    """
     if choice is None:
         if default is None:
             raise LocationError("No location given and no [storage] default is configured")
         return locations[default]
     if choice in locations:
         return locations[choice]
+    if not any(mark in choice for mark in "/:") and not choice.startswith((".", "~")):
+        defined = ", ".join(sorted(locations)) or "none"
+        raise LocationError(f"Unknown location {choice!r} (defined: {defined}); to use a folder, give a path such as ./{choice}")
     return Location(choice, "update")
 
 

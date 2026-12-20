@@ -118,6 +118,9 @@ def compare_exports(baseline: Path, candidate: Path, *, project_root: Path, adap
     manifest_a, manifest_b = sealed_manifest(baseline), sealed_manifest(candidate)
     adapter = adapter or SnapshotAdapter(project_root, manifest_a["report_config"], manifest_a["report_id"], read_defaults=False)
     label = f"{manifest_a['report_id']}/default"  # the snapshot code's name for a report's one run
+    if manifest_b["report_id"] != manifest_a["report_id"]:
+        raise CompareError(f"These are different reports: {baseline} is {manifest_a['report_id']}, "
+                           f"{candidate} is {manifest_b['report_id']}")
     with tempfile.TemporaryDirectory(prefix="compare-exports-") as scratch:
         wrapped_a = wrap_as_capture(baseline, Path(scratch) / "baseline", label)
         wrapped_b = wrap_as_capture(candidate, Path(scratch) / "candidate", label)
