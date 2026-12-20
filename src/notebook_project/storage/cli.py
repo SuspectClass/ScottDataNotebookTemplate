@@ -197,6 +197,10 @@ def reserved_for(source: Path, location: Location, config: Path, project_root: P
 
 def run_push(args, location, locations, project_root, report_id, output_dir, code_dir, config) -> int:
     source = args.source or default_source(project_root / output_dir)
+    made_by = (read_manifest(source) or {}).get("report_id")
+    if made_by not in (None, report_id):  # e.g. the newest run is another report's: refuse rather than publish it as this one
+        raise PublishError(f"{source} was made by the report {made_by!r}, not {report_id!r}; "
+                           f"name the report with --report, or the run's exports with --from")
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     found = published_data(location, locations, project_root, report_id)  # refuses before anything is written
     data = data_pointer(*found) if found else None
