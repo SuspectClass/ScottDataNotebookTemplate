@@ -15,7 +15,7 @@ from .snapshot_base import describe_input_changes
 
 # Long help text lives here: `snapshot help [command]` is the command reference.
 SUMMARIES = {
-    "capture": "Run every report/mode and save a new snapshot; update latest.",
+    "capture": "Run every report and save a new snapshot; update latest.",
     "verify": "Verify a snapshot (default: latest).",
     "compare": "Compare accepted → latest by default; always write JSON and HTML.",
     "accept": "Accept a reviewed snapshot (default: latest).",
@@ -38,7 +38,7 @@ re-checked afterwards: the manifest describes the state at the start, and does n
 prove that nothing changed while the notebooks ran.""",
     "verify": """\
 Checks the saved config and lockfile, notebook and artifact hashes, expected
-report/mode coverage, parameters, notebook errors and required artifacts. PATH
+report coverage, parameters, notebook errors and required artifacts. PATH
 defaults to `latest`. If the input files on disk no longer match the recorded hashes,
 a boxed "INPUT FILES DIFFER" warning is printed to stderr (verification itself still
 succeeds). `repeat` and `compare` print the same warning, and the HTML review shows

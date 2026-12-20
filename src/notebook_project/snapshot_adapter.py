@@ -7,7 +7,7 @@ import tomllib
 from .config import effective_parameters, load_reports, location_base, relative_path, shared_root
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 from .seal import seal_exports
-from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, snapshot_directory, snapshot_timeout
+from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, saved_selection, snapshot_directory, snapshot_timeout
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -16,14 +16,10 @@ class SnapshotAdapter(SnapshotBase):
     check_lock = True  # a run refuses to seal unless the installed packages match poetry.lock
     _run_git = None  # the Git state a single run started from (see git_at_start)
 
-    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None, *, read_defaults=True):
-        # `mode` is only here because the shared snapshot code records a selection of {report, mode}
-        # in each capture and passes it back; this project has no modes, so it must be None.
-        if mode is not None:
-            raise ValueError("Modes are retired: register a second report that sets the parameters")
+    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True):
         self.root = root.resolve()
         self.config = str(relative_path(config))
-        self.selected_report, self.selected_mode = report, mode
+        self.selected_report = report
         with (self.root / self.config).open("rb") as stream:
             settings = tomllib.load(stream).get("snapshot", {})
         self.comparison_policy, self.cleanup_enabled, self.cleanup_keep = parse_snapshot_settings(settings)
@@ -99,7 +95,7 @@ class SnapshotAdapter(SnapshotBase):
         # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults.
         # So verification expects only what the registry itself sets; each run's manifest and the
         # executed notebook record the full parameters it used.
-        return type(self)(saved_root, data["config"], read_defaults=False, **data["selection"])
+        return type(self)(saved_root, data["config"], read_defaults=False, **saved_selection(data))
 
     def export_report(self, executed, mirror):
         """The notebook writes its own report (its last cell calls ``session.write``); check that it did.

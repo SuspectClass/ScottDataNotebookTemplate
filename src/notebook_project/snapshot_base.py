@@ -143,6 +143,12 @@ def parse_snapshot_settings(table):
     return policy, retention.get("enabled", False), keep
 
 
+def saved_selection(data):
+    """The constructor arguments a capture recorded. Captures made when reports had modes also recorded
+    `"mode": None`; it is ignored."""
+    return {"report": data["selection"].get("report")}
+
+
 def describe_input_changes(before, after):
     """One line per input whose recorded hash differs between two captures."""
     before, after = before or {}, after or {}
@@ -154,9 +160,9 @@ class SnapshotBase(BaselineRunner):
     """Shared snapshot behavior. A project subclass must provide:
 
     * attributes ``root``, ``config`` (relative path of its config file),
-      ``selected_report``, ``selected_mode``, ``comparison_policy``,
+      ``selected_report``, ``comparison_policy``,
       ``cleanup_enabled``, ``cleanup_keep`` (see ``parse_snapshot_settings``);
-    * a constructor ``(root, config, report=None, mode=None)``, which
+    * a constructor ``(root, config, report=None)``, which
       ``saved_adapter`` uses to rebuild the adapter from a capture's saved config;
     * ``self.reports`` and ``self.members`` (see "Defaults driven by the project's
       reports"), which give the notebook, mode and required-export members;
@@ -178,14 +184,13 @@ class SnapshotBase(BaselineRunner):
     skip_git: bool = False  # set by --no-git: record that Git provenance was skipped
 
     selected_report: str | None
-    selected_mode: str | None
     comparison_policy: dict
     cleanup_enabled: bool
     cleanup_keep: int
     config: str
     root: Path
 
-    def __init__(self, root: Path, config: str, report: str | None = None, mode: str | None = None) -> None:
+    def __init__(self, root: Path, config: str, report: str | None = None) -> None:
         raise NotImplementedError("A snapshot adapter defines its own constructor with this signature")
 
     @property
@@ -367,12 +372,12 @@ class SnapshotBase(BaselineRunner):
         # changed while the notebooks ran.
         return {"snapshot_format": FORMAT_PROJECT_DIR, "config": self.config,
                 "comparison_policy": self.comparison_policy,
-                "selection": {"report": self.selected_report, "mode": self.selected_mode},
+                "selection": {"report": self.selected_report},
                 "saved_files": self._saved_files}
 
     def saved_adapter(self, saved_root, data):
         """The adapter rebuilt from the configuration a capture was made with."""
-        return type(self)(saved_root, data["config"], **data["selection"])
+        return type(self)(saved_root, data["config"], **saved_selection(data))
 
     @staticmethod
     def saved_root(capture, data):

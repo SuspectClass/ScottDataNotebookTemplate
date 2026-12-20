@@ -178,13 +178,23 @@ def test_adding_report_requires_only_registration_and_notebook(project):
 def test_selection_and_invalid_configuration(project):
     adapter,run=capture(project,report='example')
     assert list(adapter.verify(run)['modes'])==['example/default']
-    with pytest.raises(ValueError):
-        SnapshotAdapter(project,mode='default')
+    with pytest.raises(TypeError):
+        SnapshotAdapter(project,mode='default')  # modes are retired
     with pytest.raises(ValueError):
         SnapshotAdapter(project,report='missing')
     (project/'config/reports.toml').write_text(CONFIG+'\n'+VARIANT.replace('VALUE = 41','TYPO = 41'))
     with pytest.raises(ValueError):
         SnapshotAdapter(project)
+
+
+def test_a_capture_made_when_reports_had_modes_still_loads(project):
+    adapter,run=capture(project,report='example')
+    data=json.loads((run/'manifest.json').read_text())
+    assert data['selection']=={'report':'example'}
+    data['selection']['mode']=None  # as older captures recorded it
+    (run/'manifest.json').write_text(json.dumps(data))
+    assert list(adapter.verify(run)['modes'])==['example/default']
+    assert adapter.saved_adapter(run/'project',data).selected_report=='example'
 
 
 @pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
