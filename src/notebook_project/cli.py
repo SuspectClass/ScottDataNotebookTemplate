@@ -8,6 +8,7 @@ import tempfile
 from . import labels
 from .config import load_report
 from .storage.base import StorageError
+from .storage.guide import PARAMETER
 from .runner import clean_exports, commit_summary, execute, materialize
 
 
@@ -41,9 +42,10 @@ def versions() -> dict[str, str]:
 
 
 def smoke(root: Path) -> Path:
-    # Outputs go to a throwaway directory so a check does not touch your real exports.
+    # Outputs go to a throwaway directory so a check does not touch your real exports. No publication is looked up
+    # (the guide's address is given as empty), so a developer's config/reports.local.toml cannot change the check.
     with tempfile.TemporaryDirectory(prefix="notebook-smoke-") as scratch:
-        return _smoke(root, execute(root, output_root=Path(scratch)))
+        return _smoke(root, execute(root, output_root=Path(scratch), parameters={PARAMETER: ""}))
 
 
 def _smoke(root: Path, run: Path) -> Path:
