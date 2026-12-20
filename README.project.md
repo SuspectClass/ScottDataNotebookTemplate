@@ -534,8 +534,7 @@ pages from time to time, and there is no API for the last steps):
 5. `poetry run poe gdrive-login --write` opens a browser to approve access.
 
 The commands print these steps when the client or the libraries are missing. Drive keeps history for a file written in
-place, so a location with `mode = "update"` keeps stable ids. The Drive code is tested against a
-fake of the API; try a real push and pull before relying on it.
+place, so a location with `mode = "update"` keeps stable ids.
 
 #### A folder that is not shared publicly
 
