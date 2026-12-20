@@ -10,6 +10,11 @@ import subprocess
 import sys
 
 
+TEMPLATE_REPOSITORY = 'SuspectClass/ScottDataNotebookTemplate'
+# The files that name the repository the one-line "reproduce from nothing" command fetches its script from.
+HOSTED_FILES = ('scripts/bootstrap.sh', 'scripts/bootstrap.py', 'src/notebook_project/storage/bootstrap.py')
+
+
 def git_output(root, *args):
     try:
         result = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, check=True)
@@ -42,6 +47,20 @@ def write_vendored_features(root):
     )
 
 
+def github_repository(url):
+    """OWNER/NAME for a GitHub remote URL (https or ssh), else None."""
+    match = re.fullmatch(r'(?:https://|git@|ssh://git@)github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?', url or '')
+    return match.group(1) if match else None
+
+
+def adopt_repository(root, repository):
+    """Make the hosted reproduce scripts name this project's repository instead of the template's."""
+    for name in HOSTED_FILES:
+        path = root / name
+        if path.is_file():
+            path.write_text(path.read_text().replace(TEMPLATE_REPOSITORY, repository))
+
+
 def adopt_project_files(root, name):
     """A clone's README.md and AGENTS.md come from the template's *.project.md files.
 
@@ -69,6 +88,9 @@ def remove_template_tests(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--name', help='Project name; prompted when omitted')
+    parser.add_argument('--repository', metavar='OWNER/NAME',
+                        help="The project's GitHub repository, which the one-line reproduce command fetches its "
+                             "script from; default: the origin remote")
     parser.add_argument('--no-install', action='store_true', help='Configure files only; defer environment and hook installation')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
@@ -99,6 +121,9 @@ def main():
     # These are reusable infrastructure, not a list of names users must replace.
     pyproject.write_text(updated)
     adopt_project_files(root, name.replace('\n', ' '))
+    repository = args.repository or github_repository(git_output(root, 'remote', 'get-url', 'origin'))
+    if repository and repository != TEMPLATE_REPOSITORY:
+        adopt_repository(root, repository)
     remove_template_tests(root)
     if not args.no_install:
         commands = [
@@ -116,6 +141,12 @@ def main():
             subprocess.run(command, cwd=root, check=True)
     state.write_text(json.dumps({'name': name, 'distribution': slug, 'environment_installed': not args.no_install}, indent=2) + '\n')
     print(f'Configured {name}.')
+    if repository and repository != TEMPLATE_REPOSITORY:
+        print(f'The reproduce scripts now fetch from github.com/{repository}. Once it is pushed, create the tag the')
+        print('guide uses: git tag reproduce-v1 && git push origin reproduce-v1')
+    else:
+        print('No GitHub origin of its own was found, so the reproduce scripts still name the template. Set the')
+        print('repository (see "Reproduce a run" in README.md), or rerun with --repository OWNER/NAME on a new clone.')
     print('Next: poetry run poe execute (generate the sample report)')
     print('      poetry run poe notebook (open and edit the sample)')
     if args.no_install:

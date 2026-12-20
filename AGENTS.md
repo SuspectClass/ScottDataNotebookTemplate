@@ -24,3 +24,4 @@ and contracts in `docs/DESIGN.md`.
 - Update `docs/FEATURES.md` in the same commit as any change that moves a feature's files, changes module imports, or adds, removes or changes the interface of a feature.
 - Keep `AGENTS.project.md` and `README.project.md` free of template-maintainer rules and template history: they become a clone's `AGENTS.md` and `README.md`. Rules about the template belong here and in `README.md`.
 - For a new template release, rerun twice from preserved synthetic inputs in independent directories without network access, test comparator change detection, and verify a renamed copy works.
+- For a new template release, also check the hosted reproduce script: `git diff $(git tag --list 'reproduce-v*' --sort=-v:refname | head -1) -- scripts/bootstrap.sh scripts/bootstrap.py`. If it changed, cut the next tag (`reproduce-v2`) and update `GUIDE_REPRODUCE_REF` in `notebooks/example_report.py`. Never move a tag a published guide uses.

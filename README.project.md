@@ -484,9 +484,11 @@ not pushed, the script cannot be fetched (the repository must be public), the ru
 published, or a Drive file is not readable without signing in (share the folders with "anyone with the
 link", or set `GOOGLE_ACCESS_TOKEN` from `poe gdrive-token`).
 
-**This names the template's repository.** A project made from the template changes it, in
-`scripts/bootstrap.sh`, `scripts/bootstrap.py` and `src/notebook_project/storage/bootstrap.py`,
-to its own, and creates the tag the guide uses (`git tag reproduce-v1 && git push origin reproduce-v1`).
+**This names the repository the script is fetched from.** Setup sets it to the clone's GitHub
+`origin` (or `--repository OWNER/NAME`) in `scripts/bootstrap.sh`, `scripts/bootstrap.py` and
+`src/notebook_project/storage/bootstrap.py`. If there was no GitHub origin then, or the repository moves,
+change it in those three files by hand. Once the repository is pushed, create the tag the guide uses
+(`git tag reproduce-v1 && git push origin reproduce-v1`).
 
 #### Prerequisites
 

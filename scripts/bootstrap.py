@@ -22,6 +22,10 @@ manifest lists (each checked against the manifest's hash), and runs `poetry run 
 report and compares the outputs with the published ones.
 """
 
+# IF YOU CHANGE THIS FILE OR bootstrap.sh: published guides name this script by tag (reproduce-v1; see
+# GUIDE_REPRODUCE_REF in notebooks/example_report.py). Make the next tag (reproduce-v2), point the constant at it,
+# and do not move a tag a published guide uses. Readers of old guides keep the script they were published with.
+
 from __future__ import annotations
 
 import argparse
