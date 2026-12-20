@@ -388,8 +388,8 @@ and reservations (`poe publications reserve`) let a snapshot's guide name its ow
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
-The Google libraries are imported only when a Drive location is used; the code is tested against a
-fake of the Drive API.
+The Google libraries are imported only when a Drive location is used; its tests use an in-memory
+stand-in for the Drive API (`tests/test_storage_gdrive.py`).
 
 ---
 
