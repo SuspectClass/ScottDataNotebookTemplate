@@ -40,15 +40,15 @@ IGNORED_ZIP_XML_FIELDS: dict[str, dict[str, str]] = {
 
 
 @dataclass(frozen=True)
-class ModeRun:
-    """What one mode's run left in its scratch area."""
+class RunOutcome:
+    """What one run left in its scratch area."""
 
     exports: Path  # the export tree the report step wrote
-    executed: list[tuple[str, Path]]  # (notebook name, executed notebook) for each notebook of the mode
+    executed: list[tuple[str, Path]]  # (notebook name, executed notebook) for each notebook of the run
 
 
 class ReviewEntry(TypedDict):
-    mode: str
+    run: str
     status: str
     reason: str
     members: NotRequired[dict[str, list[str]]]
@@ -155,7 +155,7 @@ class BaselineRunner(ABC):
 
     @property
     @abstractmethod
-    def run_modes(self) -> dict: ...
+    def run_settings(self) -> dict: ...
 
     @property
     @abstractmethod
@@ -199,15 +199,15 @@ class BaselineRunner(ABC):
         """Allow project adapters to select a parallel input tree."""
         raise NotImplementedError("This baseline adapter does not support input-directory overrides")
 
-    def notebooks_for_mode(self, label: str) -> tuple[tuple[Path, str], ...]:
+    def notebooks_for_run(self, label: str) -> tuple[tuple[Path, str], ...]:
         """Notebooks executed for one run label (default: all configured notebooks)."""
         return self.notebook_sources
 
-    def required_exports_for_mode(self, label: str) -> tuple[str, ...]:
+    def required_exports_for_run(self, label: str) -> tuple[str, ...]:
         return self.required_exports
 
     def notebook_parameters(self, label: str, notebook_path: Path, mirror: Path) -> dict:
-        return {**self.run_modes[label].get("parameters", {}), "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
+        return {**self.run_settings[label].get("parameters", {}), "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
     def execution_environment(self, mirror: Path) -> dict[str, str]:
         return {}
@@ -309,14 +309,14 @@ class BaselineRunner(ABC):
         entries = []
         ignored = []
         equivalent = []
-        left_modes, right_modes = set(expected["runs"]), set(actual["runs"])
-        mode_changes = {"added": sorted(right_modes - left_modes), "removed": sorted(left_modes - right_modes)}
-        for mode in sorted(left_modes | right_modes):
-            left, right = baseline / mode, candidate / mode
-            left_files = self._review_files(left) if mode in left_modes else set()
-            right_files = self._review_files(right) if mode in right_modes else set()
+        left_runs, right_runs = set(expected["runs"]), set(actual["runs"])
+        run_changes = {"added": sorted(right_runs - left_runs), "removed": sorted(left_runs - right_runs)}
+        for label in sorted(left_runs | right_runs):
+            left, right = baseline / label, candidate / label
+            left_files = self._review_files(left) if label in left_runs else set()
+            right_files = self._review_files(right) if label in right_runs else set()
             for name in sorted(left_files | right_files):
-                entry = {"mode": mode, "path": name}
+                entry = {"run": label, "path": name}
                 a, b = left / name, right / name
                 if name not in left_files:
                     entries.append({**entry, "status": "added", "reason": "missing from baseline"})
@@ -343,9 +343,9 @@ class BaselineRunner(ABC):
                             entries.append({**entry, "status": "changed", "reason": reason})
                     except Exception as exc:
                         entries.append({**entry, "status": "changed", "reason": f"could not compare ({exc})"})
-        differences = [f"{item['mode']}/{item['path']}: {item['reason']}" for item in entries]
-        if any(mode_changes.values()):
-            differences.insert(0, "manifest.json: run modes differ")
+        differences = [f"{item['run']}/{item['path']}: {item['reason']}" for item in entries]
+        if any(run_changes.values()):
+            differences.insert(0, "manifest.json: the runs differ")
         provenance = {
             key: {"baseline": expected.get(key), "candidate": actual.get(key)}
             for key in ("source", "source_sha256", "git", "python", "papermill", "kernel_name", "software", "inputs")
@@ -353,7 +353,7 @@ class BaselineRunner(ABC):
         }
         return {
             "equal": not differences, "difference_count": len(differences), "differences": differences,
-            "entries": entries, "mode_changes": mode_changes, "ignored_package_metadata": ignored,
+            "entries": entries, "run_changes": run_changes, "ignored_package_metadata": ignored,
             "equivalent_packages": equivalent, "provenance_equal": not provenance, "provenance": provenance,
         }
 
@@ -382,13 +382,13 @@ class BaselineRunner(ABC):
         }
 
 
-    def run_mode(self, label: str, kernel_name: str, workspace: Path) -> ModeRun:
-        """Run one mode's notebooks in a scratch area and export the report from each.
+    def execute_run(self, label: str, kernel_name: str, workspace: Path) -> RunOutcome:
+        """Run the notebooks of run `label` in a scratch area and export the report from each.
 
         Everything is created under `workspace`; nothing is copied anywhere else. A capture
-        calls this once per mode, and a single run calls it for the one mode it wants.
+        calls this once per run, and `poe execute` calls it for the one run it wants.
         """
-        mode_config = self.run_modes[label]
+        run_config = self.run_settings[label]
         mirror = self.make_mirror(workspace / f"{label}-workspace")
         exports = self.exports_directory(mirror)
         # The exports must start empty: whatever describes the run (see finalize_exports) says the
@@ -397,15 +397,15 @@ class BaselineRunner(ABC):
         if stale := sorted(p.relative_to(exports).as_posix() for p in exports.rglob("*") if p.is_file()):
             raise FileExistsError(f"The exports must be empty before a run, but hold: {', '.join(stale[:10])}")
         executed_notebooks: list[tuple[str, Path]] = []
-        for notebook_source, notebook_name in self.notebooks_for_mode(label):
+        for notebook_source, notebook_name in self.notebooks_for_run(label):
             notebook_path = workspace / f"{label}-materialized" / notebook_name
             notebook_path.parent.mkdir(parents=True, exist_ok=True)
             jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
             executed = workspace / f"{label}-executed" / notebook_name
             executed.parent.mkdir(parents=True, exist_ok=True)
-            mode_environment = {**mode_config.get("environment", {}), **self.execution_environment(mirror)}
-            prior_values = {key: os.environ.get(key) for key in mode_environment}
-            os.environ.update({str(key): str(value) for key, value in mode_environment.items()})
+            run_environment = {**run_config.get("environment", {}), **self.execution_environment(mirror)}
+            prior_values = {key: os.environ.get(key) for key in run_environment}
+            os.environ.update({str(key): str(value) for key, value in run_environment.items()})
             parameters = self.notebook_parameters(label, notebook_path, mirror)
             try:
                 pm.execute_notebook(
@@ -440,13 +440,13 @@ class BaselineRunner(ABC):
                 raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
             executed_notebooks.append((notebook_name, executed))
         self.finalize_exports(label, exports)
-        return ModeRun(exports, executed_notebooks)
+        return RunOutcome(exports, executed_notebooks)
 
     def finalize_exports(self, label: str, exports: Path) -> None:
-        """Called once a mode's report is exported and its notebooks are checked.
+        """Called once a run's report is exported and its notebooks are checked.
 
         An adapter can add what describes the run (for example a manifest of what is in
-        `exports`) here, so every use of `run_mode` produces it. `run_mode` has already refused
+        `exports`) here, so every use of `execute_run` produces it. `execute_run` has already refused
         to start unless `exports` was empty, so the folder holds exactly this run's output.
         The default does nothing.
         """
@@ -480,10 +480,10 @@ class BaselineRunner(ABC):
                 }
                 for source, name in self.notebook_sources
             ]
-            for label in self.run_modes:
+            for label in self.run_settings:
                 run_dir = temp_root / label
                 run_dir.mkdir(parents=True)
-                ran = self.run_mode(label, kernel_name, temp_root)
+                ran = self.execute_run(label, kernel_name, temp_root)
                 executed_notebooks = []
                 for notebook_name, executed in ran.executed:
                     # Keep both executed notebooks; their report artifacts share
@@ -537,30 +537,30 @@ class BaselineRunner(ABC):
         """Validate configured notebook executions, capture metadata, and required exports."""
         destination = destination.expanduser().resolve()
         manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
-        expected_modes = self.run_modes
-        if set(manifest.get("runs", {})) != set(expected_modes):
-            raise RuntimeError(f"Expected configured run modes, found {sorted(manifest.get('runs', {}))}")
+        expected_runs = self.run_settings
+        if set(manifest.get("runs", {})) != set(expected_runs):
+            raise RuntimeError(f"Expected the configured runs, found {sorted(manifest.get('runs', {}))}")
         verified = {}
-        for mode, mode_config in expected_modes.items():
-            run = destination / mode
-            run_record = manifest["runs"][mode]
+        for label, run_config in expected_runs.items():
+            run = destination / label
+            run_record = manifest["runs"][label]
             notebook_paths = run_record.get("executed_notebooks")
             if notebook_paths is None:
                 notebook_paths = [run_record.get("executed_notebook", "executed.ipynb")]
             if not notebook_paths:
-                raise RuntimeError(f"{mode}: capture does not list an executed notebook")
+                raise RuntimeError(f"{label}: capture does not list an executed notebook")
             notebook_parameters = []
             for notebook_relative in notebook_paths:
                 notebook_path = run / notebook_relative
                 if not notebook_path.is_file():
-                    raise RuntimeError(f"{mode}: executed notebook is missing: {notebook_relative}")
+                    raise RuntimeError(f"{label}: executed notebook is missing: {notebook_relative}")
                 notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
                 parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
                 notebook_parameters.append(parameters)
-                expected_parameters = mode_config.get("parameters", {})
+                expected_parameters = run_config.get("parameters", {})
                 if any(parameters.get(key) != value for key, value in expected_parameters.items()):
                     raise RuntimeError(
-                        f"{mode}/{notebook_relative}: Papermill parameters recorded as {parameters!r}; "
+                        f"{label}/{notebook_relative}: Papermill parameters recorded as {parameters!r}; "
                         f"expected {expected_parameters!r}"
                     )
                 errors = [
@@ -570,19 +570,19 @@ class BaselineRunner(ABC):
                 ]
                 if errors:
                     raise RuntimeError(
-                        f"{mode}/{notebook_relative}: notebook has error outputs in {', '.join(errors)}"
+                        f"{label}/{notebook_relative}: notebook has error outputs in {', '.join(errors)}"
                     )
             exports = run / "exports"
-            missing = [name for name in self.required_exports_for_mode(mode) if not (exports / name).is_file()]
+            missing = [name for name in self.required_exports_for_run(label) if not (exports / name).is_file()]
             if missing:
-                raise RuntimeError(f"{mode}: required exports missing: {', '.join(missing)}")
-            verified[mode] = {
+                raise RuntimeError(f"{label}: required exports missing: {', '.join(missing)}")
+            verified[label] = {
                 "executed_notebooks": notebook_paths,
                 **self.verification_summary(notebook_parameters[-1]),
                 "error_outputs": 0,
                 "export_files": sum(path.is_file() for path in exports.rglob("*")),
             }
-        return {"verified": True, "modes": verified}
+        return {"verified": True, "runs": verified}
 
 
     def ignored_tsv_columns(self, path: Path) -> set[str]:
@@ -696,7 +696,7 @@ class BaselineRunner(ABC):
         counts = dict.fromkeys(("added", "removed", "changed"), 0)
         for entry in result["entries"]:
             counts[entry["status"]] += 1
-            grouped.setdefault(entry["path"], {})[entry["mode"]] = entry.copy()
+            grouped.setdefault(entry["path"], {})[entry["run"]] = entry.copy()
         total = sum(counts.values())
         output.parent.mkdir(parents=True, exist_ok=True)
         cards = []
@@ -709,16 +709,16 @@ class BaselineRunner(ABC):
             diff_payload[diff_id] = preview
             return f'<div class="diff2html" id="{diff_id}"></div>'
 
-        for relative, mode_entries in sorted(grouped.items()):
-            entries = list(mode_entries.values())
+        for relative, run_entries in sorted(grouped.items()):
+            entries = list(run_entries.values())
             suffix = Path(relative).suffix.lower()
             statuses = {entry["status"] for entry in entries}
             overall = next(iter(statuses)) if len(statuses) == 1 else "changed"
-            mode_fragments = []
+            run_fragments = []
             for entry in entries:
-                mode, status = entry["mode"], entry["status"]
+                label, status = entry["run"], entry["status"]
                 side = {"added": "Candidate only", "removed": "Baseline only"}.get(status, "Baseline → Candidate")
-                left, right = baseline / mode / relative, candidate / mode / relative
+                left, right = baseline / label / relative, candidate / label / relative
                 if suffix == ".png" and not entry["reason"].startswith("could not compare"):
                     body = self._image_compare_html(
                         left if status != "added" else None, right if status != "removed" else None,
@@ -744,18 +744,18 @@ class BaselineRunner(ABC):
                     ))
                 else:
                     body = f"<pre>{html.escape(entry['reason'])}</pre>"
-                mode_fragments.append(
-                    f'<details class="mode {status}"><summary>{html.escape(mode)} <span class="badge">{status}</span> <span>{side}</span></summary>{body}</details>'
+                run_fragments.append(
+                    f'<details class="run {status}"><summary>{html.escape(label)} <span class="badge">{status}</span> <span>{side}</span></summary>{body}</details>'
                 )
-            mode_details = "".join(mode_fragments)
+            run_details = "".join(run_fragments)
             cards.append(
                 f'<details class="change {overall}" open><summary><span class="badge">{overall}</span> '
-                f'<code>{html.escape(relative)}</code> <small>({len(entries)} mode(s))</small></summary>{mode_details}</details>'
+                f'<code>{html.escape(relative)}</code> <small>({len(entries)} run(s))</small></summary>{run_details}</details>'
             )
         # "Close enough": packages whose only differences are configured incidental
         # fields (default: core.xml created/modified). Shown, but not counted as changes.
-        for item in sorted(result["ignored_package_metadata"], key=lambda i: (i["path"], i["mode"])):
-            left, right = baseline / item["mode"] / item["path"], candidate / item["mode"] / item["path"]
+        for item in sorted(result["ignored_package_metadata"], key=lambda i: (i["path"], i["run"])):
+            left, right = baseline / item["run"] / item["path"], candidate / item["run"] / item["path"]
             field_items = "".join(
                 f"<li><code>{html.escape(member)}</code>: {', '.join(f'<code>{html.escape(f)}</code>' for f in names)}</li>"
                 for member, names in item["fields"].items()
@@ -769,7 +769,7 @@ class BaselineRunner(ABC):
                                  f"{render_diff(_office_member_diff(name, before, after))}</details>")
             cards.append(
                 '<details class="change close-enough"><summary><span class="badge">CLOSE ENOUGH</span> '
-                f'<code>{html.escape(item["path"])}</code> <small>{html.escape(item["mode"])}: only configured '
+                f'<code>{html.escape(item["path"])}</code> <small>{html.escape(item["run"])}: only configured '
                 'fields differ; not counted as a change</small></summary>'
                 f'<p>Fields shown but not counted:</p><ul>{field_items}</ul>{"".join(parts)}</details>'
             )
@@ -781,7 +781,7 @@ class BaselineRunner(ABC):
             warning_html = (f'<div class="warning" role="alert"><strong>{html.escape(message)}</strong><ul>'
                            + "".join(f"<li><code>{html.escape(item)}</code></li>" for item in items) + "</ul></div>")
         for label, value in (
-            ("Run modes", result["mode_changes"] if any(result["mode_changes"].values()) else {}),
+            ("Runs", result["run_changes"] if any(result["run_changes"].values()) else {}),
             ("Provenance changes", result["provenance"]),
             ("Equivalent Office packages with different ZIP metadata", result["equivalent_packages"]),
         ):
@@ -803,8 +803,8 @@ class BaselineRunner(ABC):
     .close-enough .badge{{background:#dff5e5;color:#137333}}
     .warning{{border:3px solid #b42318;background:#fee4e2;color:#7a271a;padding:.8rem 1rem;margin:1rem 0;border-radius:6px}}
     .warning strong{{font-size:1.1em}}
-    .mode.removed .badge{{background:#ffe1df}} .mode.added .badge{{background:#dff5e5}} .mode.changed .badge{{background:#fff0c2}}
-    details.mode{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.mode summary{{background:white;font-size:.92rem}}
+    .run.removed .badge{{background:#ffe1df}} .run.added .badge{{background:#dff5e5}} .run.changed .badge{{background:#fff0c2}}
+    details.run{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.run summary{{background:white;font-size:.92rem}}
     summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;padding:.8rem;margin:0;font:12px/1.45 ui-monospace,monospace;background:#fbfcfd}}
     .diff2html{{max-height:36rem;max-width:100%;overflow:auto;min-width:0}} .d2h-wrapper{{font-size:12px;max-width:100%;overflow-wrap:anywhere}}
     .d2h-file-wrapper{{max-width:100%;overflow:hidden}} .d2h-diff-table{{width:100%}}
@@ -820,9 +820,9 @@ class BaselineRunner(ABC):
     <h1>Notebook baseline review</h1>
     <p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
     {warning_html}
-    <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span><span class="pill">{len(result["ignored_package_metadata"])} CLOSE ENOUGH metadata difference(s)</span></div>
+    <div class="counts"><span class="pill">{total} run/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span><span class="pill">{len(result["ignored_package_metadata"])} CLOSE ENOUGH metadata difference(s)</span></div>
     {diagnostics}
-    <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
+    <label for="filter">Filter changes by run, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
     <div class="format-toggle"><span>View diffs:</span>
       <label><input type="radio" name="format" value="line-by-line" checked> Line-by-line</label>
       <label><input type="radio" name="format" value="side-by-side"> Side-by-side</label></div>
@@ -835,7 +835,7 @@ class BaselineRunner(ABC):
     document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
     </html>'''
         output.write_text(content, encoding="utf-8")
-        return {"html": str(output), "mode_file_changes": total, **counts}
+        return {"html": str(output), "run_file_changes": total, **counts}
 
 
     def _baseline_root(self) -> Path:
@@ -869,7 +869,7 @@ class BaselineRunner(ABC):
         selected = run.expanduser().resolve() if run is not None else latest.resolve()
         if not selected.is_relative_to(root):
             raise ValueError(f"Refusing to accept a capture outside {root}: {selected}")
-        # A completed capture must carry its manifest and both report modes.
+        # A completed capture must carry its manifest and both report runs.
         self.verify(selected)
         link = self._set_link("accepted", selected)
         # Append-only audit trail of acceptances (idea from NoviElectionResults2026).

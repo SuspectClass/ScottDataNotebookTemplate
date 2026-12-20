@@ -77,11 +77,11 @@ def test_report_driven_defaults_follow_reports_and_members(tmp_path):
     project = _Project(tmp_path)
     assert project.notebook_sources == ((tmp_path / "nb/r1.py", "r1.ipynb"), (tmp_path / "nb/r2.py", "r2.ipynb"))
     assert (project.notebook_source, project.notebook_name) == (tmp_path / "nb/r1.py", "r1.ipynb")
-    assert project.notebooks_for_mode("r2/default") == ((tmp_path / "nb/r2.py", "r2.ipynb"),)
-    assert project.run_modes == {"r1/default": {"parameters": {"A": 1}}, "r1/fast": {"parameters": {"A": 2}},
+    assert project.notebooks_for_run("r2/default") == ((tmp_path / "nb/r2.py", "r2.ipynb"),)
+    assert project.run_settings == {"r1/default": {"parameters": {"A": 1}}, "r1/fast": {"parameters": {"A": 2}},
                                  "r2/default": {"parameters": {}}}
     assert project.required_exports == ("R1.md", "R1.docx", "R2.md")  # unique, in order
-    assert project.required_exports_for_mode("r2/default") == ("R1.md", "R2.md")
+    assert project.required_exports_for_run("r2/default") == ("R1.md", "R2.md")
     assert project.self_test_report == Path("r1/default/exports/R1.md")
 
 
@@ -90,13 +90,13 @@ def test_report_driven_defaults_can_be_adjusted_with_small_hooks(tmp_path):
         def notebook_name_for(self, report):
             return Path(report.source).with_suffix(".ipynb").name
 
-        def mode_parameters(self, label):
-            return {k: v for k, v in super().mode_parameters(label).items() if k != "A"}
+        def run_parameters(self, label):
+            return {k: v for k, v in super().run_parameters(label).items() if k != "A"}
 
-        def mode_environment(self, label):
+        def run_environment(self, label):
             return {"FAST": "1"} if label.endswith("/fast") else {}
 
     project = Custom(tmp_path)
     assert project.notebook_name == "r1.ipynb" and project.notebook_sources[1][1] == "r2.ipynb"
-    assert project.run_modes["r1/fast"] == {"parameters": {}, "environment": {"FAST": "1"}}
-    assert "environment" not in project.run_modes["r1/default"]
+    assert project.run_settings["r1/fast"] == {"parameters": {}, "environment": {"FAST": "1"}}
+    assert "environment" not in project.run_settings["r1/default"]
