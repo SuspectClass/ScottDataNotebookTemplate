@@ -1,7 +1,7 @@
-"""Seal a mode's exports: write the manifest that says what is in them and what made them.
+"""Seal a run's exports: write the manifest that says what is in them and what made them.
 
-`run_mode` calls `seal_exports` through the adapter's `finalize_exports` hook, so every run of
-a mode (`poe execute` and each mode of a snapshot capture) produces a sealed folder. The manifest
+`execute_run` calls `seal_exports` through the adapter's `finalize_exports` hook, so every run of
+a run (`poe execute` and each run of a snapshot capture) produces a sealed folder. The manifest
 is written last, over what the run left in the exports, and lists every file with its hash. It
 holds no absolute paths, so it describes the run, not the machine: with the commit, lockfile,
 interpreter, Pandoc, parameters and input hashes another person can rerun it.
@@ -102,14 +102,14 @@ def _recorded_inputs(exports: Path) -> dict[str, str]:
 
 
 def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
-    """Write ``manifest.json`` into `exports`, the exports of the mode `label` that just ran.
+    """Write ``manifest.json`` into `exports`, the exports of the run `label` that just ran.
 
-    Call this only from `run_mode` (through the adapter's `finalize_exports`). The settings are
-    the mode's own: what `run_mode` injected into the notebook. The inputs are the files the
+    Call this only from `execute_run` (through the adapter's `finalize_exports`). The settings are
+    the run's own: what `execute_run` injected into the notebook. The inputs are the files the
     notebook recorded as it read them (`input_files.InputFiles`), found in the partial manifest it
     left in `exports`; nothing else is taken from that file. Returns the manifest.
 
-    The status is `complete` because `run_mode` refuses to start unless the exports are empty, so
+    The status is `complete` because `execute_run` refuses to start unless the exports are empty, so
     the folder holds exactly this run's files. It does not stay `complete` for the folder's life:
     `execute` writes `mixed` when it publishes into a folder that holds other files, a later
     writer calls `mark_mixed`, and a failed or interrupted run marks the manifest failed.

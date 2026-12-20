@@ -103,7 +103,7 @@ needed, including for snapshots.
 
 ## 2. Notebook runner
 
-Runs a report in a temporary directory through `BaselineRunner.run_mode` (the code a snapshot
+Runs a report in a temporary directory through `BaselineRunner.execute_run` (the code a snapshot
 capture uses), which executes the tracked Jupytext source with Papermill in a temporary kernel
 spec, exports the report and seals the exports with a manifest (`pkg/seal.py`). Only when the run
 has succeeded are its files copied into `<output_root>/<report id>/` and the manifest copied in
@@ -116,7 +116,7 @@ packages differ from `poetry.lock`.
 | Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`run_mode` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
 Commands: `poetry run poe execute | clean-exports | materialize | smoke | hygiene | versions`
@@ -214,12 +214,12 @@ poetry run poe snapshot accept           # when you are happy
 Commands and behavior: `poetry run poe snapshot help` and the "Snapshots and baseline
 review" section of the README.
 
-A capture runs each mode through `BaselineRunner.run_mode`, which runs one mode's notebooks in a
+A capture executes each run through `BaselineRunner.execute_run`, which runs the notebooks of one run in a
 scratch directory and exports the report; `prepare_kernel` writes the kernel spec it uses. A
-project can call both to run a single mode (set `adapter.log_output = False` to silence the
-notebook's own output) with the same code the snapshots use. `run_mode` refuses to start unless
-the mode's exports are empty, and then calls `finalize_exports(label, exports)`, a hook an adapter
-may override to add what describes the run (such as a manifest) so every run of a mode has it.
+project can call both to execute a single run (set `adapter.log_output = False` to silence the
+notebook's own output) with the same code the snapshots use. `execute_run` refuses to start unless
+the run's exports are empty, and then calls `finalize_exports(label, exports)`, a hook an adapter
+may override to add what describes the run (such as a manifest) so every run has it.
 
 | Role | Files |
 | --- | --- |
@@ -348,8 +348,8 @@ A report's output folder carries a `manifest.json` that says what produced it an
 is one run's output: `complete`, `mixed` or `failed` (`unsealed` while a run is in progress) (see "Execute and export" in
 `README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files, marks
 a folder `mixed`, and holds the manifest's `SCHEMA_VERSION` and kinds (`RUN`, `INTERACTIVE`) so every writer uses the same ones; `git_provenance.py` records the Git state; `lockcheck.py` compares the
-installed packages with `poetry.lock`; `seal.py` writes the manifest into a mode's exports (the
-adapter calls it from `run_mode`'s `finalize_exports` hook) and compares a folder with it;
+installed packages with `poetry.lock`; `seal.py` writes the manifest into a run's exports (the
+adapter calls it from `execute_run`'s `finalize_exports` hook) and compares a folder with it;
 `input_files.py` is how a notebook says which input files it read: it records their hashes in a
 partial manifest (status `unsealed`) in the exports as they are read, and the seal takes `inputs` from
 that (and nothing else) when it writes the real manifest. `unredacted.py` finds the inputs that sit under a directory marked `.unredacted`, which the
@@ -363,7 +363,7 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
 
-With a project's own runner: run the mode with `run_mode` (the adapter seals it), mark the
+With a project's own runner: run the report with `execute_run` (the adapter seals it), mark the
 folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
 copy the manifest in last, and have any later writer into the folder call `mark_mixed`. Treat
 only `complete` as one run's output.

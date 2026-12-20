@@ -73,7 +73,7 @@ def report_exports(project_root: Path, baseline: Path) -> Path:
 
 
 def wrap_as_capture(folder: Path, destination: Path, label: str) -> Path:
-    """Copy a sealed folder into `destination` as a one-mode capture, which is what the engine reads."""
+    """Copy a sealed folder into `destination` as a one-run capture, which is what the engine reads."""
     shutil.copytree(folder, destination / label / "exports",
                     ignore=shutil.ignore_patterns(*NOT_COMPARED, "failed-run"))
     (destination / MANIFEST_FILE).write_text(json.dumps({"runs": {label: {"exports_directory": "exports"}}}))

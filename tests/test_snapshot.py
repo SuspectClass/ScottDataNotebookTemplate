@@ -83,15 +83,15 @@ def capture(root, name='first', **selection):
 
 def refresh(path):
     data=json.loads((path/'manifest.json').read_text())
-    for mode,record in data['runs'].items():
-        record['artifact_sha256']={p.relative_to(path/mode).as_posix(): SnapshotAdapter.sha256(None,p) for p in (path/mode).rglob('*') if p.is_file()}
+    for label,record in data['runs'].items():
+        record['artifact_sha256']={p.relative_to(path/label).as_posix(): SnapshotAdapter.sha256(None,p) for p in (path/label).rglob('*') if p.is_file()}
     (path/'manifest.json').write_text(json.dumps(data))
 
 
 def test_core_is_copied_and_inherited():
-    for method in ('capture','run_mode','accept','repeat','cleanup','_review_files','_review_diff','_image_compare_html'):
+    for method in ('capture','execute_run','accept','repeat','cleanup','_review_files','_review_diff','_image_compare_html'):
         assert getattr(SnapshotAdapter,method) is getattr(BaselineRunner,method)
-    assert 'self.run_mode(label, kernel_name, temp_root)' in inspect.getsource(BaselineRunner.capture)
+    assert 'self.execute_run(label, kernel_name, temp_root)' in inspect.getsource(BaselineRunner.capture)
 
 
 def test_run_mode_runs_one_mode_in_a_workspace_and_returns_what_it_left(project, tmp_path):
@@ -100,7 +100,7 @@ def test_run_mode_runs_one_mode_in_a_workspace_and_returns_what_it_left(project,
     workspace.mkdir()
     adapter.prepare_kernel(workspace/'jupyter')
     assert (workspace/'jupyter/kernels'/adapter.default_kernel_name/'kernel.json').is_file()
-    ran=adapter.run_mode('earlier/default',adapter.default_kernel_name,workspace)
+    ran=adapter.execute_run('earlier/default',adapter.default_kernel_name,workspace)
     assert [name for name,_ in ran.executed]==['earlier.ipynb'] and ran.executed[0][1].is_file()
     assert ran.exports.is_relative_to(workspace) and (ran.exports/'earlier.md').is_file()
     assert 'Count: 41' in (ran.exports/'earlier.md').read_text()  # the report's own parameters
@@ -123,7 +123,7 @@ def test_a_run_whose_exports_did_not_start_empty_is_refused(project, tmp_path, m
 
     monkeypatch.setattr(SnapshotAdapter,'make_mirror',stale_mirror)
     with pytest.raises(FileExistsError,match='must be empty before a run, but hold: stale.tsv'):
-        adapter.run_mode('example/default',adapter.default_kernel_name,workspace)
+        adapter.execute_run('example/default',adapter.default_kernel_name,workspace)
     assert not list(workspace.glob('*-executed'))  # refused before any notebook ran
 
 
@@ -139,7 +139,7 @@ def test_finalize_exports_runs_once_the_report_is_exported_and_its_files_stay_in
     workspace=tmp_path/'scratch'
     workspace.mkdir()
     adapter.prepare_kernel(workspace/'jupyter')
-    ran=adapter.run_mode('example/default',adapter.default_kernel_name,workspace)
+    ran=adapter.execute_run('example/default',adapter.default_kernel_name,workspace)
     assert seen==[('example/default',['example.docx','example.md','manifest.json','media','tables'])]  # the notebook's partial manifest is there
     assert (ran.exports/'record.json').is_file()
 
@@ -156,7 +156,7 @@ def test_registry_and_defaults(project):
     assert effective_parameters(project,report)=={'VALUE':40}
     assert effective_parameters(project,load_reports(project)[1])=={'VALUE':41}
     adapter,run=capture(project)
-    assert set(adapter.verify(run)['modes'])=={'example/default','earlier/default'}
+    assert set(adapter.verify(run)['runs'])=={'example/default','earlier/default'}
     assert not (run/'preserved').exists()  # only config and lockfile are kept; inputs and code are hashes
     assert sorted(p.relative_to(run/'project').as_posix() for p in (run/'project').rglob('*') if p.is_file())==['config/reports.toml','poetry.lock']
     assert json.loads((run/'manifest.json').read_text())['inputs']=={'inputs/data.csv':SnapshotAdapter.sha256(None,project/'inputs/data.csv')}
@@ -172,12 +172,12 @@ def test_adding_report_requires_only_registration_and_notebook(project):
     (project/'config/reports.toml').write_text(CONFIG+'\n'+VARIANT+'\n'+second)
     shutil.copyfile(project/'notebooks/example.py',project/'notebooks/second.py')
     adapter,run=capture(project)
-    assert set(adapter.verify(run)['modes'])=={'example/default','earlier/default','second/default'}
+    assert set(adapter.verify(run)['runs'])=={'example/default','earlier/default','second/default'}
 
 
 def test_selection_and_invalid_configuration(project):
     adapter,run=capture(project,report='example')
-    assert list(adapter.verify(run)['modes'])==['example/default']
+    assert list(adapter.verify(run)['runs'])==['example/default']
     with pytest.raises(TypeError):
         SnapshotAdapter(project,mode='default')  # modes are retired
     with pytest.raises(ValueError):
@@ -193,7 +193,7 @@ def test_a_capture_made_when_reports_had_modes_still_loads(project):
     assert data['selection']=={'report':'example'}
     data['selection']['mode']=None  # as older captures recorded it
     (run/'manifest.json').write_text(json.dumps(data))
-    assert list(adapter.verify(run)['modes'])==['example/default']
+    assert list(adapter.verify(run)['runs'])==['example/default']
     assert adapter.saved_adapter(run/'project',data).selected_report=='example'
 
 
@@ -479,7 +479,7 @@ def test_docx_timestamp_difference_is_reported_as_ignored_not_changed(project):
     result = adapter.compare(a, b)
     assert result['equal'] and not result['entries']
     ignored = result['ignored_package_metadata']
-    assert [(i['mode'], i['path'], i['members']) for i in ignored] == [
+    assert [(i['run'], i['path'], i['members']) for i in ignored] == [
         ('example/default', 'exports/example.docx', ['docProps/core.xml'])]
     text = (b / 'review.html')
     adapter.html_report(a, b, text, result=result)
@@ -488,7 +488,7 @@ def test_docx_timestamp_difference_is_reported_as_ignored_not_changed(project):
 
 # --- Comparison result structure -----------------------------------------------------
 
-def test_structured_entries_and_mode_changes(project):
+def test_structured_entries_and_run_changes(project):
     adapter, a = capture(project)
     _, b = capture(project, 'second')
     (b / 'example/default/exports/example.md').write_text('different')
@@ -499,21 +499,21 @@ def test_structured_entries_and_mode_changes(project):
     statuses = {(e['path'], e['status']) for e in result['entries']}
     assert {('exports/example.md', 'changed'), ('exports/extra.md', 'added'),
             ('exports/only-baseline.md', 'removed')} <= statuses
-    assert all({'mode', 'path', 'status', 'reason'} <= set(e) for e in result['entries'])
+    assert all({'run', 'path', 'status', 'reason'} <= set(e) for e in result['entries'])
     assert result['difference_count'] == len(result['differences']) == len(result['entries'])
-    assert not any(result['mode_changes'].values())
+    assert not any(result['run_changes'].values())
 
 
-def test_mode_added_and_removed_are_reported(project):
+def test_run_added_and_removed_are_reported(project):
     full_adapter, full = capture(project, 'full')
     _, one = capture(project, 'one', report='earlier')
     result = full_adapter.compare(one, full)
     assert not result['equal']
-    assert result['mode_changes']['added'] and not result['mode_changes']['removed']
-    assert 'manifest.json: run modes differ' in result['differences']
+    assert result['run_changes']['added'] and not result['run_changes']['removed']
+    assert 'manifest.json: the runs differ' in result['differences']
     assert one.exists()
     reverse = full_adapter.compare(full, one)
-    assert reverse['mode_changes']['removed']
+    assert reverse['run_changes']['removed']
 
 
 # --- Acceptance, self-test, CLI additions --------------------------------------------
@@ -607,7 +607,7 @@ def test_close_enough_card_names_ignored_fields_and_is_counted_separately(projec
     refresh(a); refresh(b)
     result = adapter.html_report(a, b, b / 'review.html')
     text = (b / 'review.html').read_text()
-    assert result['changed'] == 0 and result['mode_file_changes'] == 0
+    assert result['changed'] == 0 and result['run_file_changes'] == 0
     assert 'CLOSE ENOUGH' in text and '1 CLOSE ENOUGH metadata difference(s)' in text
     assert '<code>created</code>' in text and '<code>modified</code>' in text
     assert 'docProps/core.xml' in text and 'not counted as a change' in text
@@ -1072,12 +1072,12 @@ def test_ignore_tsv_columns_must_map_file_names_to_column_lists(project,value):
         SnapshotAdapter(project)
 
 
-# --- sealing: every run of a mode ends with a manifest of what is in its exports --------------
+# --- sealing: every run ends with a manifest of what is in its exports --------------
 
 def test_a_capture_seals_each_reports_exports(project):
     adapter,run=capture(project)
-    for mode,report_id,value in (('example/default','example',40),('earlier/default','earlier',41)):
-        exports=run/mode/'exports'
+    for label,report_id,value in (('example/default','example',40),('earlier/default','earlier',41)):
+        exports=run/label/'exports'
         manifest=json.loads((exports/'manifest.json').read_text())
         assert manifest['status']=='complete' and manifest['kind']=='run' and manifest['report_id']==report_id
         assert manifest['parameters']=={'VALUE':value}  # the report's own settings
@@ -1092,8 +1092,8 @@ def test_inputs_under_an_unredacted_directory_are_recorded(project):
     assert json.loads((run/'example/default/exports/manifest.json').read_text())['unredacted_inputs']==[]
     (project/'inputs/.unredacted').write_text('do not publish')
     _,run=capture(project,'second')
-    for mode in ('example/default','earlier/default'):
-        assert json.loads((run/mode/'exports/manifest.json').read_text())['unredacted_inputs']==['data.csv']
+    for label in ('example/default','earlier/default'):
+        assert json.loads((run/label/'exports/manifest.json').read_text())['unredacted_inputs']==['data.csv']
 
 
 def test_manifests_are_compared_by_what_was_asked_of_the_run_not_what_it_ran_on(project, tmp_path):
@@ -1158,7 +1158,7 @@ def test_two_reports_may_share_one_notebook(project):
     second += 'parameters = { VALUE = 50 }\n'
     (project/'config/reports.toml').write_text(CONFIG + "\n" + VARIANT + "\n" + second)
     adapter, run = capture(project)
-    assert set(adapter.verify(run)['modes']) == {'example/default', 'earlier/default', 'second/default'}
+    assert set(adapter.verify(run)['runs']) == {'example/default', 'earlier/default', 'second/default'}
     used = {r['parameters']['REPORT_ID']: r['parameters']['VALUE'] for r in
             (json.loads(line) for line in (project/'executions.jsonl').read_text().splitlines())
             if r['parameters']['REPORT_ID'] == 'second' or 'VALUE' in r['parameters']}

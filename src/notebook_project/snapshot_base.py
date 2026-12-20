@@ -30,7 +30,7 @@ PROJECT_DIR = "project"              # a minimal copy of the project root: the c
                                      # verify read an old capture with the config it was made with
 JUPYTER_DIR = "jupyter"              # Jupyter data directory holding the kernel spec the run used
 RESERVED_CAPTURE_NAMES = frozenset({MANIFEST_FILE, COMPARISON_FILE, REVIEW_FILE, PROJECT_DIR, JUPYTER_DIR})
-EXPORTS_DIR = "exports"              # per-mode directory of report outputs (name used by the core)
+EXPORTS_DIR = "exports"              # per-run directory of report outputs (name used by the core)
 LOCKFILE = "poetry.lock"
 
 # --- Capture formats ------------------------------------------------------------------
@@ -165,7 +165,7 @@ class SnapshotBase(BaselineRunner):
     * a constructor ``(root, config, report=None)``, which
       ``saved_adapter`` uses to rebuild the adapter from a capture's saved config;
     * ``self.reports`` and ``self.members`` (see "Defaults driven by the project's
-      reports"), which give the notebook, mode and required-export members;
+      reports"), which give the notebook, run and required-export members;
     * ``source_inputs``, ``notebook_parameters`` and ``export_report``, which depend on how
       the project names its inputs and parameters and produces its report files.
       ``exports_directory``, ``linked_report_images``, ``ignore_png_copy`` and
@@ -225,17 +225,17 @@ class SnapshotBase(BaselineRunner):
     # --- Defaults driven by the project's reports -----------------------------------------
     # A project fills ``self.reports`` (objects with ``id``, ``source``, ``slug`` and
     # ``required_artifacts``) and ``self.members`` (label -> (report, parameters, ...), one
-    # per report and mode); the members below then follow. Override the small hooks to
-    # change notebook names, a mode's parameters, or a mode's environment variables.
+    # per run); the members below then follow. Override the small hooks to
+    # change notebook names, a run's parameters, or a run's environment variables.
 
     def notebook_name_for(self, report):
         """Name of the generated .ipynb for a report (a scratch file, not your working copy)."""
         return f"{report.id}.ipynb"
 
-    def mode_parameters(self, label):
+    def run_parameters(self, label):
         return self.members[label][1]
 
-    def mode_environment(self, label):
+    def run_environment(self, label):
         return {}
 
     @property
@@ -250,24 +250,24 @@ class SnapshotBase(BaselineRunner):
     def notebook_name(self):
         return self.notebook_sources[0][1]
 
-    def notebooks_for_mode(self, label):
+    def notebooks_for_run(self, label):
         report = self.members[label][0]
         return ((self.root / report.source, self.notebook_name_for(report)),)
 
     @property
-    def run_modes(self):
-        modes = {}
+    def run_settings(self):
+        settings = {}
         for label in self.members:
-            modes[label] = {"parameters": self.mode_parameters(label)}
-            if environment := self.mode_environment(label):
-                modes[label]["environment"] = environment
-        return modes
+            settings[label] = {"parameters": self.run_parameters(label)}
+            if environment := self.run_environment(label):
+                settings[label]["environment"] = environment
+        return settings
 
     @property
     def required_exports(self):
         return tuple(dict.fromkeys(name for report in self.reports for name in report.required_artifacts))
 
-    def required_exports_for_mode(self, label):
+    def required_exports_for_run(self, label):
         return tuple(self.members[label][0].required_artifacts)
 
     @property
@@ -310,7 +310,7 @@ class SnapshotBase(BaselineRunner):
         return KERNEL_ENVIRONMENT
 
     def make_mirror(self, root):
-        # Scratch space for this mode's exports. The kernel spec lives in the capture
+        # Scratch space for this run's exports. The kernel spec lives in the capture
         # and notebooks run in the real project, so nothing is copied here.
         root.mkdir(parents=True, exist_ok=True)
         return root
@@ -437,7 +437,7 @@ class SnapshotBase(BaselineRunner):
                                     "changed": sorted(n for n, v in current.items() if v == "changed"),
                                     "missing": sorted(n for n, v in current.items() if v == "missing")}
         for label, record in data["runs"].items():
-            for name in saved.required_exports_for_mode(label):
+            for name in saved.required_exports_for_run(label):
                 artifact = destination / label / EXPORTS_DIR / name
                 if not artifact.is_file() or not artifact.stat().st_size:
                     raise ValueError(f"Required artifact is missing or empty: {name}")

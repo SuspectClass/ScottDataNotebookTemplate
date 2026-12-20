@@ -35,7 +35,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
             check_lock: bool = True) -> Path:
     """Run one report and write its outputs to ``<output_root>/<report id>/``.
 
-    The report runs in a scratch directory through `BaselineRunner.run_mode`, the code a
+    The report runs in a scratch directory through `BaselineRunner.execute_run`, the code a
     snapshot capture uses, which also seals its exports with a manifest. Only when the run has
     succeeded are its files copied into the output directory (replacing this report's earlier
     files in place) and the manifest copied in last. ``manifest.json`` there records the run
@@ -79,7 +79,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
         publishing = False
         try:
             adapter.prepare_kernel(scratch / "jupyter")
-            ran = adapter.run_mode(label, adapter.default_kernel_name, scratch)
+            ran = adapter.execute_run(label, adapter.default_kernel_name, scratch)
             manifest = read_manifest(ran.exports)
             if manifest is None:
                 raise RuntimeError("The run did not seal its exports (no manifest.json)")
