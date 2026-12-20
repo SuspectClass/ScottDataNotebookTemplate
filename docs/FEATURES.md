@@ -377,7 +377,9 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 (`poe compare-exports`, which uses the snapshot comparison engine). `scripts/bootstrap.sh` and
 `scripts/bootstrap.py` do all of it from nothing with one `curl` line. A report's guide can carry that
 line: the runner resolves `[storage] guide_location` into the notebook parameter `REPRODUCE_PUBLICATION`,
-and reservations (`poe publications reserve`) let a snapshot's guide name its own address.
+and reservations (`poe publications reserve`) let a snapshot's guide name its own address. A push, a data push and
+a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
+given as a path such as `./name`), so a misspelled name does not publish into a new folder.
 
 | Role | Files |
 | --- | --- |

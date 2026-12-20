@@ -431,7 +431,9 @@ poetry run poe publications snapshots --at releases     # a "new" location's fol
 Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, and `mode`:
 `update` publishes in place and keeps the host's version history, `new` makes a
 `<report id>-<time>` folder per push). `url` is a folder (relative folders are measured like
-`input_root`) or `gdrive:<folder id>`. `config/reports.local.toml` is not tracked and overrides
+`input_root`) or `gdrive:<folder id>`. A name given to `--to`, `--from` or `--at` that no
+`[locations]` entry defines is an error that lists the defined names; give a folder as a path
+(`./name`, `../name`, `/name`). `config/reports.local.toml` is not tracked and overrides
 the tracked file key by key, so folder ids and personal paths stay out of Git.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
