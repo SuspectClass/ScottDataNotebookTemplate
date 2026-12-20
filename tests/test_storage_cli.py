@@ -209,6 +209,10 @@ def test_resolving_a_location(project):
     assert resolve(None, found, default).name == "official"
     assert resolve("releases", found, default).mode == "new"
     assert resolve("/some/folder", found, default).url == "/some/folder"
+    assert resolve("./folder", found, default).url == "./folder" and resolve("../x", found, default).mode == "update"
+    assert resolve("gdrive:abc", found, default).url == "gdrive:abc"
+    with pytest.raises(LocationError, match=r"Unknown location 'offical' \(defined: official, releases\).*\./offical"):
+        resolve("offical", found, default)
     with pytest.raises(LocationError, match="no .storage. default"):
         resolve(None, found, None)
 
