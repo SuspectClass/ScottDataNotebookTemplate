@@ -243,8 +243,9 @@ Markdown, tables, and figures. It is saved alongside ordinary notebook display
 representations. Only these identified code outputs enter the report. Plain report
 Markdown remains visible; code, parameters, template sources, logs, previews, and
 QA output are excluded. Named figures require alt text (given to `figman.render(..., alt_text=)` beside the plot),
-stable names and titles. Report configuration enumerates required rendered templates,
-tables and files (each figure is the `media/<name>.png` entry of `required_artifacts`), so a partial export fails. Markdown and media are the inspectable source
+stable names and titles. Report configuration names the required rendered templates; figures and tables are
+not listed anywhere, since each is written where the notebook renders it and the manifest records every file
+written (a snapshot comparison shows an output that appeared, disappeared or changed). Markdown and media are the inspectable source
 for the Pandoc-generated DOCX. See package docstrings and focused tests for details.
 
 ### Companion Data and Methods Guide
@@ -264,7 +265,7 @@ with the same restricted placeholders as report templates, and emits identified
 main report. Internal tags hide source cells from export, not notebook viewers.
 
 Declare the section identifiers in `guide_sections` in report configuration and
-require `<slug>-data-and-methods.md` and `.docx` in `required_artifacts`. The
+the exporter writes `<slug>-data-and-methods.md` and `.docx`. The
 exporter collects the guide outputs in notebook order and creates both documents
 beside the report. Missing, empty, duplicate or undeclared sections fail export.
 Projects without a companion guide can omit `guide_sections`. Keep the main

@@ -77,7 +77,7 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
 4. Export only from a completed, validated run: every cell executed in order, no
    errors. Never export from live kernel state or from a notebook a kernel is still
    writing, because its on-disk outputs can be stale or partial.
-5. Validate required artifacts and mark the manifest `complete` only on success. A
+5. Check the report files and mark the manifest `complete` only on success. A
    failure returns nonzero and marks the manifest `failed`, so an earlier run's files
    never look current.
 
@@ -96,13 +96,16 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
   dropped. Tags do nothing unless the exporter implements and tests them.
 - Markdown is the inspectable intermediate. DOCX is generated from it by Pandoc,
   with relative media links and semantic filenames. A missing Pandoc, missing
-  rendered content, or a missing required artifact fails clearly.
-- Report filenames, titles, tables, and required artifacts (which name the figures) live in
-  report configuration; a figure's alt text lives in the notebook, beside the plot. The generic exporter contains no project-specific assumptions.
+  rendered content, or a missing report file fails clearly.
+- Report filenames and titles live in report configuration. Figures and tables are not listed
+  anywhere: each is written where the notebook renders it, with its alt text, and the manifest
+  records every file the run wrote. A missing or wrong output is found by comparing runs with a
+  snapshot, not by a list that would name each output a second time. The generic exporter contains no
+  project-specific assumptions.
 
 ## Comparison principles
 
-- Compare declared report content, tables, figures, and required artifacts. Never
+- Compare the report content, tables, figures and every file the run wrote. Never
   compare raw DOCX ZIP bytes; compare document content and structure, and review
   layout manually when export changes materially.
 - Normalize only documented incidental variation, such as timestamps and execution

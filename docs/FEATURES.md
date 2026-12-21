@@ -184,8 +184,9 @@ boundary).
 
 Writes a report from the notebook's cells and what they displayed (the notebook's last cell
 calls `InteractiveReport.write`) as Markdown, DOCX (through Pandoc),
-semantic PNG files and TSV tables, filtering to only the declared outputs and
-failing clearly when a required artifact is missing.
+semantic PNG files and TSV tables, filtering to only the identified outputs. Figures and tables are
+not listed in the registry: each is written where the notebook renders it, and the manifest records
+every file written. The report files (and the guide's, when it has one) are checked.
 
 | Role | Files |
 | --- | --- |
