@@ -114,17 +114,20 @@ class Report:
     title: str
     input_root: str
     required_templates: list[str]
-    required_tables: list[str]
-    required_artifacts: list[str]
     guide_sections: list[str] = field(default_factory=list)
     parameters: dict = field(default_factory=dict)  # this report's differences from the notebook's defaults
     output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
 
     @property
-    def figure_names(self) -> list[str]:
-        """The figures the report must contain: one per ``media/<name>.png`` in ``required_artifacts``."""
-        return [path[len("media/"):-len(".png")] for path in self.required_artifacts
-                if path.startswith("media/") and path.endswith(".png")]
+    def report_files(self) -> list[str]:
+        """The files every run of the report writes whatever its contents: the report, and the guide when it has one.
+
+        Figures and tables are not listed anywhere: each is written where the notebook renders it.
+        """
+        files = [f"{self.slug}.md", f"{self.slug}.docx"]
+        if self.guide_sections:
+            files += [f"{self.slug}-data-and-methods.md", f"{self.slug}-data-and-methods.docx"]
+        return files
 
 
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
@@ -135,6 +138,10 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
     seen_slugs: set[str] = set()
     reports = []
     for entry in entries:
+        moved = sorted({"required_artifacts", "required_tables"} & set(entry))
+        if moved:
+            raise ValueError(f"Report {entry.get('id')!r}: {', '.join(moved)} no longer belong in the registry; the "
+                             "outputs of a run are the figures and tables the notebook renders (remove the key)")
         report = Report(**entry)
         safe_name(report.id)
         safe_name(report.slug)
@@ -145,21 +152,13 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
         relative_path(report.source)
         location_path(report.input_root)
         location_path(report.output_root)
-        for group in (report.required_artifacts, report.required_templates, report.required_tables, report.guide_sections):
+        for group in (report.required_templates, report.guide_sections):
             if len(group) != len(set(group)):
-                raise ValueError("Duplicate required identifier or artifact")
-        for value in report.required_artifacts:
-            relative_path(value)
-        for value in report.figure_names + report.required_templates + report.required_tables:
+                raise ValueError("Duplicate required identifier")
+        for value in report.required_templates:
             safe_name(value)
         if RESERVED.intersection(report.parameters):
             raise ValueError("Report parameters contain reserved runner paths")
-        expected = {f"{report.slug}.md", f"{report.slug}.docx"}
-        if report.guide_sections:
-            expected.update({f"{report.slug}-data-and-methods.md", f"{report.slug}-data-and-methods.docx"})
-        expected.update(f"tables/{name}.tsv" for name in report.required_tables)
-        if not expected.issubset(report.required_artifacts):
-            raise ValueError("Required artifacts must include all report, figure, and table files")
         reports.append(report)
     matches = [report for report in reports if report.id == report_id]
     if not matches:

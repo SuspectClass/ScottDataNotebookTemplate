@@ -11,7 +11,7 @@ def _project(tmp_path, cell='VALUE = 1\nOTHER = "a"\nPROJECT_ROOT = ".."'):
 
 def _report(**fields):
     return Report(id="r", source="notebooks/r.py", slug="r", title="R", input_root="data",
-                  required_templates=[], required_tables=[], required_artifacts=["r.md", "r.docx"], **fields)
+                  required_templates=[], **fields)
 
 
 def test_the_notebook_gives_the_defaults_and_each_level_overrides_the_one_before(tmp_path):

@@ -7,6 +7,10 @@ import pytest
 from notebook_project.config import load_report
 from notebook_project.report_display import MIME
 
+# What the fixture notebook renders (nothing declares them: the exporter writes each where it is rendered).
+TABLES = ("election_summary", "precinct_summary")
+FIGURES = ("election_participation", "precinct_participation")
+
 
 @pytest.fixture(autouse=True)
 def _no_inherited_guide_location(monkeypatch):
@@ -41,14 +45,14 @@ def executed(tmp_path, report):
         cell = nbformat.v4.new_code_cell("render()", execution_count=1)
         cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "markdown", "name": name, "text": f"Rendered {name}"}})]
         cells.append(cell)
-    for name in report.required_tables:
+    for name in TABLES:
         cell = nbformat.v4.new_code_cell("table()", execution_count=2)
         cell.outputs = [nbformat.v4.new_output("display_data", data={MIME: {"kind": "table", "name": name, "text": "| Count |\n| --- |\n| 40 |", "tsv": "Count\n40\n"}})]
         cells.append(cell)
     import base64
     import io
     import matplotlib.pyplot as plt
-    for name in report.figure_names:
+    for name in FIGURES:
         fig, ax = plt.subplots()
         ax.plot([0, 1], [0, 1])
         stream = io.BytesIO()

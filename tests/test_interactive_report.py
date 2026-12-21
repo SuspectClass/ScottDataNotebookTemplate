@@ -8,7 +8,7 @@ from notebook_project.interactive_report import InteractiveReport
 from notebook_project.run_manifest import INTERACTIVE, SCHEMA_VERSION
 
 REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
-                required_templates=["intro"], required_tables=[], required_artifacts=["demo.md", "demo.docx"])
+                required_templates=["intro"])
 SETUP = "from notebook_project.report_display import markdown"
 INTRO = 'markdown("Hello **world**", "intro")'
 

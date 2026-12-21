@@ -8,7 +8,5 @@ slug = "demo"
 title = "Demo"
 input_root = "../data"
 required_templates = []
-required_tables = []
-required_artifacts = ["demo.md", "demo.docx"]
 """
 LABEL = "demo/default"  # what the snapshot code calls a report's one run

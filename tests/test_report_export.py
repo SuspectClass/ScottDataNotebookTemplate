@@ -2,6 +2,7 @@ import nbformat
 import pytest
 from notebook_project.report_export import export_notebook
 from notebook_project.report_display import MIME
+from tests.conftest import FIGURES, TABLES
 
 
 def export_report(path, destination, report):
@@ -15,8 +16,10 @@ def test_saved_export_filters_and_artifacts(executed, report, tmp_path):
     text = (destination / f"{report.slug}.md").read_text()
     assert "Rendered overview" in text
     assert "PRIVATE_" not in text and "{value}" not in text and "render()" not in text
-    assert all((destination / name).is_file() for name in report.required_artifacts)
-    for name in report.figure_names:
+    assert all((destination / name).is_file() for name in report.report_files)
+    assert sorted(p.name for p in (destination / "media").iterdir()) == [f"{name}.png" for name in FIGURES]
+    assert sorted(p.name for p in (destination / "tables").iterdir()) == [f"{name}.tsv" for name in TABLES]
+    for name in FIGURES:
         assert f"Alt text for {name}" in text and f"media/{name}.png" in text
     export_report(executed, destination, report)  # again, into the same folder: the files are replaced
     assert (destination / f"{report.slug}.md").read_text() == text
@@ -67,18 +70,22 @@ def test_guide_sections_fail_closed(executed, report, tmp_path, fault):
 
 
 
-@pytest.mark.parametrize("fault", ["blank_alt", "unknown_name"])
-def test_a_figure_needs_alt_text_and_a_declared_file(executed, report, tmp_path, fault):
+def test_a_figure_needs_alt_text(executed, report, tmp_path):
     nb = nbformat.read(executed, as_version=4)
     cell = next(c for c in nb.cells if c.cell_type == "code" and c.outputs and c.outputs[0].get("data", {}).get(MIME, {}).get("kind") == "figure")
-    payload = cell.outputs[0].data[MIME]
-    if fault == "blank_alt":
-        payload["alt"] = "  "
-    else:
-        payload["name"] = "not_declared"
+    cell.outputs[0].data[MIME]["alt"] = "  "
     nbformat.write(nb, executed)
-    with pytest.raises(ValueError, match="alt text" if fault == "blank_alt" else "Unknown figure"):
+    with pytest.raises(ValueError, match="alt text"):
         export_report(executed, tmp_path / "bad-figure", report)
+
+
+def test_a_figure_or_table_no_registry_lists_is_still_written(executed, report, tmp_path):
+    nb = nbformat.read(executed, as_version=4)
+    cell = next(c for c in nb.cells if c.cell_type == "code" and c.outputs and c.outputs[0].get("data", {}).get(MIME, {}).get("kind") == "figure")
+    cell.outputs[0].data[MIME]["name"] = "a_new_figure"  # the notebook is the only place that names it
+    nbformat.write(nb, executed)
+    export_report(executed, tmp_path / "new-figure", report)
+    assert (tmp_path / "new-figure" / "media" / "a_new_figure.png").is_file()
 
 
 def test_guide_is_separate_and_follows_the_notebook(executed, report, tmp_path):
@@ -129,7 +136,7 @@ def test_docx_finishing_for_report_and_guide(executed, report, tmp_path):
         assert all(row.find(f"{W}trPr/{W}cantSplit") is not None for row in rows)
     assert list(main.iter(f"{W}tr"))
     described = {d.get("descr") for d in main.iter(f"{WP}docPr")}
-    assert described == {f"Alt text for {name}" for name in report.figure_names}
+    assert described == {f"Alt text for {name}" for name in FIGURES}
     styles = {style for style, _ in _paragraph_styles(main)}
     assert "ImageCaption" not in styles and "CaptionedFigure" not in styles
     assert "](media/" in (destination / f"{report.slug}.md").read_text()

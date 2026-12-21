@@ -38,7 +38,7 @@ re-checked afterwards: the manifest describes the state at the start, and does n
 prove that nothing changed while the notebooks ran.""",
     "verify": """\
 Checks the saved config and lockfile, notebook and artifact hashes, expected
-report coverage, parameters, notebook errors and required artifacts. PATH
+report coverage, parameters, notebook errors and the files each run wrote. PATH
 defaults to `latest`. If the input files on disk no longer match the recorded hashes,
 a boxed "INPUT FILES DIFFER" warning is printed to stderr (verification itself still
 succeeds). `repeat` and `compare` print the same warning, and the HTML review shows

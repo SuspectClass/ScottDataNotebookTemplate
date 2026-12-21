@@ -21,8 +21,6 @@ slug = "demo"
 title = "Demo"
 input_root = "../data"
 required_templates = []
-required_tables = []
-required_artifacts = ["demo.md", "demo.docx"]
 
 [storage]
 default = "official"

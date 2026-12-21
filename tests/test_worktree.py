@@ -14,8 +14,6 @@ slug = "example"
 title = "Example"
 input_root = "../data"
 required_templates = []
-required_tables = []
-required_artifacts = ["example.md", "example.docx"]
 '''
 
 
