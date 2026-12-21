@@ -56,6 +56,20 @@ def test_duplicate_report_destinations(root, tmp_path):
         load_report(root, str(config))
 
 
+def test_an_earlier_registry_that_lists_outputs_still_loads_and_the_lists_are_ignored(root, tmp_path):
+    config = tmp_path / "reports.toml"
+    original = (root / "config/reports.toml").read_text().split("[storage]")[0]
+    config.write_text(original.replace('required_templates', 'required_tables = ["x"]\nrequired_artifacts = ["y"]\nrequired_templates', 1))
+    assert load_report(root, str(config)).report_files[0] == "synthetic-voting.md"
+
+
+def test_a_report_names_its_own_files_from_the_slug_and_lists_no_figures_or_tables(root):
+    report = load_report(root)
+    assert report.report_files == ["synthetic-voting.md", "synthetic-voting.docx",
+                                   "synthetic-voting-data-and-methods.md", "synthetic-voting-data-and-methods.docx"]
+    assert not hasattr(report, "required_artifacts") and not hasattr(report, "required_tables")
+
+
 def test_kernel_rejects_external_network():
     from notebook_project.kernel import local_address
     local_address(("127.0.0.1", 5555))
@@ -141,13 +155,13 @@ def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(root, tm
     executed = tmp_path / f"{report.id}.ipynb"
     with pytest.raises(RuntimeError, match="did not write the report.*session.write"):
         adapter.export_report(executed, mirror)
-    for name in report.required_artifacts:
+    for name in report.report_files:
         (exports / name).parent.mkdir(parents=True, exist_ok=True)
         (exports / name).write_text("x")
-    (exports / report.required_artifacts[0]).write_text("")  # present but empty counts as missing
-    with pytest.raises(RuntimeError, match=report.required_artifacts[0]):
+    (exports / report.report_files[0]).write_text("")  # present but empty counts as missing
+    with pytest.raises(RuntimeError, match=report.report_files[0]):
         adapter.export_report(executed, mirror)
-    (exports / report.required_artifacts[0]).write_text("x")
+    (exports / report.report_files[0]).write_text("x")
     adapter.export_report(executed, mirror)
 
 

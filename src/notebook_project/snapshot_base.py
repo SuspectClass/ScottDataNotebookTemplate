@@ -224,7 +224,7 @@ class SnapshotBase(BaselineRunner):
 
     # --- Defaults driven by the project's reports -----------------------------------------
     # A project fills ``self.reports`` (objects with ``id``, ``source``, ``slug`` and
-    # ``required_artifacts``) and ``self.members`` (label -> (report, parameters, ...), one
+    # ``report_files``) and ``self.members`` (label -> (report, parameters, ...), one
     # per run); the members below then follow. Override the small hooks to
     # change notebook names, a run's parameters, or a run's environment variables.
 
@@ -265,10 +265,10 @@ class SnapshotBase(BaselineRunner):
 
     @property
     def required_exports(self):
-        return tuple(dict.fromkeys(name for report in self.reports for name in report.required_artifacts))
+        return tuple(dict.fromkeys(name for report in self.reports for name in report.report_files))
 
     def required_exports_for_run(self, label):
-        return tuple(self.members[label][0].required_artifacts)
+        return tuple(self.members[label][0].report_files)
 
     @property
     def self_test_report(self):

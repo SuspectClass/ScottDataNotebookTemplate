@@ -58,8 +58,8 @@ class _Project(SnapshotBase):
     """The smallest project: just reports and members, no registry and no config parsing."""
 
     def __init__(self, root):
-        report = SimpleNamespace(id="r1", source="nb/r1.py", slug="R1", required_artifacts=["R1.md", "R1.docx"])
-        other = SimpleNamespace(id="r2", source="nb/r2.py", slug="R2", required_artifacts=["R1.md", "R2.md"])
+        report = SimpleNamespace(id="r1", source="nb/r1.py", slug="R1", report_files=["R1.md", "R1.docx"])
+        other = SimpleNamespace(id="r2", source="nb/r2.py", slug="R2", report_files=["R1.md", "R2.md"])
         self.root, self.reports = root, [report, other]
         self.members = {"r1/default": (report, {"A": 1}), "r1/fast": (report, {"A": 2}), "r2/default": (other, {})}
 

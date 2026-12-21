@@ -131,6 +131,6 @@ def test_a_partial_export_lists_unwritten_required_files_in_one_line(executed, r
     nb = nbformat.read(executed, as_version=4)
     nb.cells = [c for c in nb.cells if not any(o.get("data", {}).get(MIME, {}).get("kind") == "guide" for o in c.get("outputs", []))]
     missing = export_notebook(nb, tmp_path / "partial", report, partial=True)
-    files = [item for item in missing if item.startswith("required files not written")]
+    files = [item for item in missing if item.startswith("files not written")]
     assert len(files) == 1 and "data-and-methods.md" in files[0] and "data-and-methods.docx" in files[0]
     assert (tmp_path / "partial" / f"{report.slug}.md").read_text().splitlines()[0].endswith("the Data and Methods Guide.")

@@ -105,7 +105,7 @@ class SnapshotAdapter(SnapshotBase):
         """
         report = next(r for r in self.reports if f"{r.id}.ipynb" == executed.name)
         exports = self.exports_directory(mirror)
-        absent = [name for name in report.required_artifacts
+        absent = [name for name in report.report_files
                   if not (exports / relative_path(name)).is_file() or not (exports / relative_path(name)).stat().st_size]
         if absent:
             raise RuntimeError(f"{report.id}: the notebook did not write the report ({', '.join(absent)} missing or empty). "

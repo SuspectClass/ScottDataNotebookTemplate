@@ -5,7 +5,7 @@ from pathlib import Path
 import nbformat
 from nbconvert import MarkdownExporter
 from . import deferred_markdown
-from .config import Report, relative_path, safe_name
+from .config import Report, safe_name
 from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
@@ -15,9 +15,10 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                     partial: bool = False) -> list[str]:
     """Write the report files for ``notebook`` (cells with their outputs) into ``destination``, replacing files of the same names.
 
-    Everything the report declares must be present, or the export fails. With
-    ``partial=True`` the missing required pieces are returned (and skipped) instead, so
-    work in progress can be previewed; an empty list means the export was complete.
+    The report's required templates and guide sections must be present, or the export fails. Figures and
+    tables are written where the notebook renders them; none is listed in advance. With ``partial=True`` the
+    missing pieces are returned (and skipped) instead, so work in progress can be previewed; an empty list
+    means the export was complete.
     """
     templates = templates_from_notebook(notebook)
     if not set(report.required_templates).issubset(set(templates) | set(deferred_markdown.slots(notebook))):
@@ -65,8 +66,6 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                     raise ValueError(f"Duplicate report output: {kind}/{name}")
                 seen.add((kind, name))
                 if kind == "figure":
-                    if name not in report.figure_names:
-                        raise ValueError(f"Unknown figure (not a media/{name}.png in required_artifacts): {name}")
                     if not isinstance(payload.get("alt"), str) or not payload["alt"].strip():
                         raise ValueError(f"Figure without alt text: {name}")
                     descriptions[f"{name}.png"] = payload["alt"]
@@ -84,9 +83,7 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
                 else:
                     raise ValueError(f"Unknown report output kind: {kind}")
                 filtered.cells.append(nbformat.v4.new_markdown_cell(text))
-    expected = ({("markdown", name) for name in report.required_templates}
-                | {("figure", name) for name in report.figure_names}
-                | {("table", name) for name in report.required_tables})
+    expected = {("markdown", name) for name in report.required_templates}
     unfinished = {name for _, name in expected - seen}  # what a partial report still lacks, for its banner
     if not expected.issubset(seen):
         if not partial:
@@ -113,13 +110,10 @@ def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: 
         if not title.startswith("# "):
             raise ValueError("The first guide section must begin with a '# ' document title")
         write_data_and_methods_guide(text, destination, title=title[2:], stem=f"{report.slug}-data-and-methods")
-    absent_files = []
-    for artifact in report.required_artifacts:
-        path = destination / relative_path(artifact)
-        if not path.is_file() or not path.stat().st_size:
-            if not partial:
-                raise ValueError(f"Missing or empty required artifact: {artifact}")
-            absent_files.append(artifact)
+    absent_files = [name for name in report.report_files
+                    if not (destination / name).is_file() or not (destination / name).stat().st_size]
     if absent_files:
-        missing.append(f"required files not written: {', '.join(absent_files)}")
+        if not partial:
+            raise ValueError(f"Missing or empty report files: {', '.join(absent_files)}")
+        missing.append(f"files not written: {', '.join(absent_files)}")
     return missing

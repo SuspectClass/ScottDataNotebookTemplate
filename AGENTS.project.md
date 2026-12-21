@@ -16,7 +16,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 ## Project guidance
 
-- Keep report ID, parameters, tables, and required artifacts aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs.
+- Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs. Name a figure or table only where the notebook renders it.
 - Do not add a runtime dependency on sibling repositories or on the template.
 - Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
 
@@ -73,7 +73,7 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Cleanup keeps the newest `keep_newest` captures plus `latest` and `accepted`. `snapshot cleanup` previews and `--apply` deletes. `capture` and `repeat` delete with no `--apply` when `[snapshot.cleanup] enabled` is true (`--no-cleanup` skips it), never removing the new capture, the `--baseline` or a named path. Other subcommands never delete. `poe clean-exports` deletes report outputs instead.
 - Baseline captures are immutable. Repeat runs create new candidates; they never overwrite or automatically accept a baseline. Acceptance is a separate explicit operation on a reviewed capture, within the user's authorized task scope.
 - For refactors of an established report, identify its accepted baseline before editing and compare afterward. If there is none, or it predates the current outputs, remind the user to create or update it before the refactor begins; do not substitute weaker checks and then call the outputs unchanged.
-- Compare declared report content, tables, figures, and required artifacts. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.
+- Compare the report content, tables, figures and every file the run wrote. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.
 - Avoid raw DOCX ZIP-byte comparison. Use the configured content/structure checks and inspect layout for material export changes. Markdown is the primary narrative review surface.
 - Use focused unit tests for reusable logic and failure contracts, plus a fresh-kernel synthetic smoke run for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
 - `check-static` means Ruff/MyPy; `check` adds unit tests and synthetic smoke without private inputs or a local baseline. `check-full` adds the configured local baseline repeat. Inspect actual task definitions before invoking them.

@@ -25,8 +25,6 @@ slug = "example"
 title = "Example"
 input_root = "inputs"
 required_templates = []
-required_tables = ["counts"]
-required_artifacts = ["example.md", "example.docx", "media/plot.png", "tables/counts.tsv"]
 '''
 # A variant of the report is another report that shares the notebook and sets a parameter.
 VARIANT = CONFIG.replace('example', 'earlier').replace('notebooks/earlier.py', 'notebooks/example.py') + 'parameters = { VALUE = 41 }\n'
