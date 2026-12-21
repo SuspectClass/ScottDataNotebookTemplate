@@ -130,6 +130,9 @@ class Report:
         return files
 
 
+UNUSED_KEYS = ("required_artifacts", "required_tables")
+
+
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
     path = project_root / config
     with path.open("rb") as stream:
@@ -138,11 +141,8 @@ def load_report(project_root: Path, config: str = "config/reports.toml", report_
     seen_slugs: set[str] = set()
     reports = []
     for entry in entries:
-        moved = sorted({"required_artifacts", "required_tables"} & set(entry))
-        if moved:
-            raise ValueError(f"Report {entry.get('id')!r}: {', '.join(moved)} no longer belong in the registry; the "
-                             "outputs of a run are the figures and tables the notebook renders (remove the key)")
-        report = Report(**entry)
+        # Earlier registries (a past run's saved copy included) listed the run's outputs; they are the notebook's now.
+        report = Report(**{key: value for key, value in entry.items() if key not in UNUSED_KEYS})
         safe_name(report.id)
         safe_name(report.slug)
         if report.id in seen_ids or report.slug in seen_slugs:

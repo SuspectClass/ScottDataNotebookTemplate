@@ -56,13 +56,11 @@ def test_duplicate_report_destinations(root, tmp_path):
         load_report(root, str(config))
 
 
-@pytest.mark.parametrize("key", ["required_artifacts", "required_tables"])
-def test_a_registry_that_still_lists_outputs_says_where_they_went(root, tmp_path, key):
+def test_an_earlier_registry_that_lists_outputs_still_loads_and_the_lists_are_ignored(root, tmp_path):
     config = tmp_path / "reports.toml"
     original = (root / "config/reports.toml").read_text().split("[storage]")[0]
-    config.write_text(original.replace('required_templates', f'{key} = ["x"]\nrequired_templates', 1))
-    with pytest.raises(ValueError, match=f"{key} no longer belong in the registry"):
-        load_report(root, str(config))
+    config.write_text(original.replace('required_templates', 'required_tables = ["x"]\nrequired_artifacts = ["y"]\nrequired_templates', 1))
+    assert load_report(root, str(config)).report_files[0] == "synthetic-voting.md"
 
 
 def test_a_report_names_its_own_files_from_the_slug_and_lists_no_figures_or_tables(root):
