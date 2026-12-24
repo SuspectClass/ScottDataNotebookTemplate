@@ -1,6 +1,6 @@
 """Publish a sealed export folder to a storage location, and manage its history.
 
-The folder is the one `notebook_project.seal` writes a run manifest into (the report's exports).
+The folder is the one `civic_notebook_tools.provenance.seal` writes a run manifest into (the report's exports).
 A location mirrors it, so a file's path in the location is its path in the folder:
 
     publication.json                       small; about THIS publication only
@@ -26,9 +26,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..run_manifest import COMPLETE
-from ..seal import FolderDifferences, absolute_paths, compare_folder
-from ..unredacted import MARKER
+from civic_notebook_tools.provenance.run_manifest import COMPLETE
+from civic_notebook_tools.provenance.seal import FolderDifferences, absolute_paths, compare_folder
+from civic_notebook_tools.provenance.unredacted import MARKER
 from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_hex
 
 MANIFEST = "manifest.json"
@@ -101,7 +101,7 @@ def plan_folder(folder: Path, *, allow_dirty: bool = False, strict: bool = False
     """Decide exactly what would be published; raise before anything is written.
 
     The manifest is trusted only as far as the folder agrees with it right now: the folder is read
-    again and compared with the manifest's `artifacts` (`notebook_project.seal.compare_folder`).
+    again and compared with the manifest's `artifacts` (`civic_notebook_tools.provenance.seal.compare_folder`).
     """
     folder = folder.resolve()
     manifest_file = folder / MANIFEST

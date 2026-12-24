@@ -7,9 +7,9 @@ import jupytext
 import nbformat
 from pathlib import Path
 from .config import effective_parameters, load_report, load_reports, location_base, notebook_parameters, output_directory, relative_path
-from .lockcheck import require_locked_environment
-from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
-from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from civic_notebook_tools.provenance.run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
+from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
 from .snapshot_adapter import SnapshotAdapter
 from .storage.guide import PARAMETER, guide_publication
 

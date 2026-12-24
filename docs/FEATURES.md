@@ -12,8 +12,10 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 ## Updating a feature in another project
 
-Features are copied, not installed. There is no shared package, and no project
-depends on this repository at runtime ([DESIGN.md](DESIGN.md)).
+Features are copied, not installed, and no project depends on this repository at runtime
+([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry` and `manifest`
+features come from the CivicNotebookTools library, and features that depend on them need it
+installed (its `docs/MIGRATING.md` says how to switch).
 
 1. Add the template as a remote and fetch it:
    ```bash
@@ -93,10 +95,11 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/config.py` |
+| Library | `civic_notebook_tools.project` |
+| Copy, then edit | `pkg/config.py` (subclasses the library's registry for this project) |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
 | Tests | `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
-| Dependencies | none (standard library) |
+| Dependencies | `civic-notebook-tools[runner]` |
 
 To add a report: add one `[[reports]]` entry and its notebook. No other edit is
 needed, including for snapshots.
@@ -105,7 +108,7 @@ needed, including for snapshots.
 
 Runs a report in a temporary directory through `BaselineRunner.execute_run` (the code a snapshot
 capture uses), which executes the tracked Jupytext source with Papermill in a temporary kernel
-spec, exports the report and seals the exports with a manifest (`pkg/seal.py`). Only when the run
+spec, exports the report and seals the exports with a manifest (`civic_notebook_tools.provenance.seal`). Only when the run
 has succeeded are its files copied into `<output_root>/<report id>/` and the manifest copied in
 last. The manifest holds no absolute paths: parameters, Git state, input hashes, lock and tool
 versions and a `complete`/`mixed`/`failed` status. The run refuses to start when the installed
@@ -116,7 +119,7 @@ packages differ from `poetry.lock`.
 | Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
 Commands: `poetry run poe execute | clean-exports | materialize | smoke | hygiene | versions`
@@ -232,7 +235,7 @@ may override to add what describes the run (such as a manifest) so every run has
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
 | Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
 | Agent rules | "Baselines and validation" section of `AGENTS.project.md` |
-| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest (`pkg/git_provenance.py`) |
+| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest (the library's `git_provenance`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
 
 Notes for adopters:
@@ -347,7 +350,7 @@ documentation, so the description stays next to the calculation that produces th
 
 A report's output folder carries a `manifest.json` that says what produced it and whether it
 is one run's output: `complete`, `mixed` or `failed` (`unsealed` while a run is in progress) (see "Execute and export" in
-`README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files, marks
+`README.project.md`). `run_manifest` (in the library) reads and writes it, publishes a run's files, marks
 a folder `mixed`, and holds the manifest's `SCHEMA_VERSION` and kinds (`RUN`, `INTERACTIVE`) so every writer uses the same ones; `git_provenance.py` records the Git state; `lockcheck.py` compares the
 installed packages with `poetry.lock`; `seal.py` writes the manifest into a run's exports (the
 adapter calls it from `execute_run`'s `finalize_exports` hook) and compares a folder with it;
@@ -358,11 +361,11 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py` |
-| Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Library | `civic_notebook_tools.provenance` (`run_manifest`, `git_provenance`, `lockcheck`, `seal`, `unredacted`, `input_files`), with its tests |
+| Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots (`pkg/snapshot_adapter.py` calls `Sealer`) |
+| Tests | `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
-| Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
+| Depends on | `civic-notebook-tools` |
 
 With a project's own runner: run the report with `execute_run` (the adapter seals it), mark the
 folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
@@ -463,28 +466,22 @@ report_templates.py  (no package imports)
 baseline_runner.py   (no package imports)
 data_methods_export.py (no package imports)
 table_metadata.py    (no package imports)
-git_provenance.py    (no package imports)
-run_manifest.py      (no package imports)
-lockcheck.py         (no package imports)
-unredacted.py        (no package imports)
-input_files.py     -> config, run_manifest
 report_display.py  -> config
-figures.py         -> config, report_display, run_manifest
-report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates, run_manifest
-interactive_report.py -> config, git_provenance, report_export, run_manifest
+figures.py         -> config, report_display
+report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
+interactive_report.py -> config, report_export
 deferred_markdown.py -> report_display
-runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
+runner.py          -> config, snapshot_adapter
 cli.py             -> config, runner
-snapshot_base.py    -> baseline_runner, git_provenance
-seal.py            -> config, lockcheck, run_manifest, unredacted
-snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
+snapshot_base.py    -> baseline_runner
+snapshot_adapter.py-> config, report_export, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```
 
 `kernel.py` is not imported; the runner and the snapshot adapter launch it as the
 kernel module. A feature needs every module in its row of the graph, so adopting
 snapshots alone means also bringing `config.py`, `report_export.py` (and so
-`data_methods_export.py`, `report_display.py` and `report_templates.py`), `git_provenance.py` and `kernel.py`.
+`data_methods_export.py`, `report_display.py` and `report_templates.py`), `kernel.py` and the library.
 
 ## Keeping this file accurate
 

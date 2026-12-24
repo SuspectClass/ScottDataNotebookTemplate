@@ -5,7 +5,7 @@ from IPython.core.interactiveshell import InteractiveShell
 
 from notebook_project.config import Report
 from notebook_project.interactive_report import InteractiveReport
-from notebook_project.run_manifest import INTERACTIVE, SCHEMA_VERSION
+from civic_notebook_tools.provenance.run_manifest import INTERACTIVE, SCHEMA_VERSION
 
 REPORT = Report(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"])

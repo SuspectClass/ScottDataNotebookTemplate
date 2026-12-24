@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from notebook_project.compare import CompareError, compare_exports, compare_provenance, main, report, report_exports
-from notebook_project.run_manifest import write_manifest
+from civic_notebook_tools.provenance.run_manifest import write_manifest
 
 CORE_XML = '<cp:coreProperties xmlns:dcterms="http://purl.org/dc/terms/" xmlns:cp="x"><dcterms:created>{}</dcterms:created></cp:coreProperties>'
 

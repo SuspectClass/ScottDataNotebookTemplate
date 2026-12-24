@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from notebook_project.reproduce import Facts, check_checkout, checkout_run, gather_facts, main, reproduce
-from notebook_project.run_manifest import file_digest
+from civic_notebook_tools.provenance.run_manifest import file_digest
 from tests.test_compare import make_folder
 
 COMMIT = "a" * 40

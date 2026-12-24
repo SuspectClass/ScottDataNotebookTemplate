@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from .. import labels
-from ..run_manifest import read_manifest
+from civic_notebook_tools.provenance.run_manifest import read_manifest
 from .base import StorageError
 from .cli import default_source, report_settings
 from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching

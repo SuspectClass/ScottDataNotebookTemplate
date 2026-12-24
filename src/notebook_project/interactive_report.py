@@ -41,9 +41,9 @@ import uuid
 import nbformat
 
 from .config import Report, output_directory
-from .git_provenance import git_state, warn_if_unclean
+from civic_notebook_tools.provenance.git_provenance import git_state, warn_if_unclean
 from .report_export import export_notebook
-from .run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, mark_mixed, publish_files, read_manifest, unlisted_files, write_manifest
+from civic_notebook_tools.provenance.run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, mark_mixed, publish_files, read_manifest, unlisted_files, write_manifest
 
 _SESSION_ATTRIBUTE = "_notebook_project_report_capture"
 

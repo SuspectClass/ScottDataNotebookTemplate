@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from .compare import CompareError, compare_exports, report, sealed_manifest
-from .git_provenance import git_state
-from .lockcheck import require_locked_environment
-from .run_manifest import file_digest
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from civic_notebook_tools.provenance.run_manifest import file_digest
 from .runner import execute
 from .snapshot_adapter import SnapshotAdapter
 

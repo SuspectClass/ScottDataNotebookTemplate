@@ -18,6 +18,11 @@ a separately versioned shared package, a template generator, live API adapters,
 redaction, remote storage of baselines (publishing a run is built in: README), Zenodo releases, statistical/modeling stacks, PDF output,
 strict typing or schema frameworks, and formatter adoption.
 
+**Experiment (branch `experiment/library-split`):** the report registry and the run-provenance
+modules come from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) instead
+of this repository. It is installed from a sibling checkout, so a manifest's lock does not say which
+library code ran; replace that with a tagged Git dependency before this is used for real runs.
+
 ## What "reproducible" means
 
 The same input bytes (identified by hash), code, effective configuration, and documented

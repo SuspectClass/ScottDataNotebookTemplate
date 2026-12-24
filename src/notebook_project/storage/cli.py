@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .. import labels
 from ..config import load_reports, output_directory
-from ..run_manifest import read_manifest
+from civic_notebook_tools.provenance.run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
