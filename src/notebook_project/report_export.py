@@ -5,13 +5,13 @@ from pathlib import Path
 import nbformat
 from nbconvert import MarkdownExporter
 from . import deferred_markdown
-from .config import Report, safe_name
+from .config import TemplateReport, safe_name
 from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
 from .report_display import MIME
 from .report_templates import templates_from_notebook
 
 
-def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: Report, *,
+def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: TemplateReport, *,
                     partial: bool = False) -> list[str]:
     """Write the report files for ``notebook`` (cells with their outputs) into ``destination``, replacing files of the same names.
 

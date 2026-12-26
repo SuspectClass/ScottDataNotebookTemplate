@@ -40,7 +40,7 @@ import uuid
 
 import nbformat
 
-from .config import Report, output_directory
+from .config import TemplateReport, output_directory
 from civic_notebook_tools.provenance.git_provenance import git_state, warn_if_unclean
 from .report_export import export_notebook
 from civic_notebook_tools.provenance.run_manifest import INTERACTIVE, MIXED, SCHEMA_VERSION, mark_mixed, publish_files, read_manifest, unlisted_files, write_manifest
@@ -174,7 +174,7 @@ class InteractiveReport:
                              + ". Run them, or export with allow_partial=True to preview what exists")
         return notebook
 
-    def write(self, report: Report, destination, *, allow_partial: bool = False) -> list[str]:
+    def write(self, report: TemplateReport, destination, *, allow_partial: bool = False) -> list[str]:
         """Write the report's files into ``destination`` and nothing else: no manifest, no publishing.
 
         This is how a run produces its report: the notebook's last cell calls it with
@@ -190,7 +190,7 @@ class InteractiveReport:
         mark_mixed(destination, "the report was rewritten by InteractiveReport.write")
         return missing
 
-    def export(self, report: Report, *, project_root, allow_partial: bool = False, preview: bool = True) -> Path:
+    def export(self, report: TemplateReport, *, project_root, allow_partial: bool = False, preview: bool = True) -> Path:
         """Write the report to ``<output_root>/<report id>/`` and preview its Markdown.
 
         Fails when the report is incomplete unless ``allow_partial`` is true, in which

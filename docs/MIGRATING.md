@@ -84,13 +84,31 @@ The manifest has the same fields as before.
 
 ## Customizing
 
-Subclass instead of editing. Allow other report file names:
+Subclass instead of editing. The library's `Report` has only `id`, `source`, `title`, `input_root`,
+`parameters` and `output_root`. Add your own fields in a subclass, check them in `make_report`, and
+check across reports in `check_reports`:
 
 ```python
+@dataclass(frozen=True, kw_only=True)
+class PageReport(Report):
+    page: str
+
+    @property
+    def report_files(self):
+        return [f"{self.page}.md"]
+
 class Registry(ReportRegistry):
-    def check_slug(self, slug):
-        safe_name(slug.lower())
+    report_class = PageReport
+
+    def make_report(self, entry):
+        report = super().make_report(entry)
+        safe_name(report.page)
+        return report
 ```
+
+The template's `TemplateReport`, with its `slug`, `required_templates` and `guide_sections`, is in
+`src/notebook_project/config.py`. Keep it, and its `Registry`, to write reports as before. That
+`Registry` also has `check_slug`; override it to allow other report file names.
 
 Add to the manifest, instead of rewriting it after sealing:
 
@@ -107,6 +125,8 @@ and set `sealer_class = ProjectSealer`.
 | Fields of a report, or the files it writes | subclass `Report`, set `report_class` |
 | Where the registry comes from | `entries` |
 | How an entry is read and checked | `make_report` |
+| Checks across reports | `check_reports` |
+| Entry keys to ignore | `unused_keys` |
 | Reserved parameter names | `reserved_parameters` |
 | Where a report's output goes | `output_directory` |
 | Manifest fields, or files left out of it | `Sealer.extra_fields`, `Sealer.ignored_names` |

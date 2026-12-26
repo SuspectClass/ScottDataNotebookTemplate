@@ -1,6 +1,6 @@
 """Parameter defaults live in the notebook; the registry only says what differs."""
 import pytest
-from notebook_project.config import Report, effective_parameters, notebook_parameters
+from notebook_project.config import Registry, TemplateReport, safe_name, effective_parameters, notebook_parameters
 
 
 def _project(tmp_path, cell='VALUE = 1\nOTHER = "a"\nPROJECT_ROOT = ".."'):
@@ -10,7 +10,7 @@ def _project(tmp_path, cell='VALUE = 1\nOTHER = "a"\nPROJECT_ROOT = ".."'):
 
 
 def _report(**fields):
-    return Report(id="r", source="notebooks/r.py", slug="r", title="R", input_root="data",
+    return TemplateReport(id="r", source="notebooks/r.py", slug="r", title="R", input_root="data",
                   required_templates=[], **fields)
 
 
@@ -46,3 +46,23 @@ def test_a_notebook_needs_exactly_one_parameters_cell(tmp_path):
     (root / "notebooks" / "r.py").write_text("# %%\nVALUE = 1\n")
     with pytest.raises(ValueError, match="exactly one code cell tagged 'parameters'"):
         notebook_parameters(root / "notebooks" / "r.py")
+
+
+def test_slugs_are_checked_unique_and_the_rule_can_be_changed(tmp_path):
+    def entry(report_id, slug):
+        return (f'[[reports]]\nid = "{report_id}"\nsource = "r.py"\nslug = "{slug}"\ntitle = "R"\n'
+                'input_root = "data"\nrequired_templates = []\n')
+
+    class UpperSlugs(Registry):
+        def check_slug(self, slug):
+            safe_name(slug.lower())
+
+    (tmp_path / "config").mkdir()
+    registry_file = tmp_path / "config" / "reports.toml"
+    registry_file.write_text(entry("one", "ONE"))
+    with pytest.raises(ValueError, match="Unsafe"):
+        Registry(tmp_path).reports()
+    assert UpperSlugs(tmp_path).report("one").report_files == ["ONE.md", "ONE.docx"]
+    registry_file.write_text(entry("one", "same") + entry("two", "same"))
+    with pytest.raises(ValueError, match="Duplicate report output slug"):
+        Registry(tmp_path).reports()

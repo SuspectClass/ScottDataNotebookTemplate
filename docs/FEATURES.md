@@ -96,7 +96,7 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 | Role | Files |
 | --- | --- |
 | Library | `civic_notebook_tools.project` |
-| Copy, then edit | `pkg/config.py` (subclasses the library's registry for this project) |
+| Copy, then edit | `pkg/config.py` (`TemplateReport`, with the slug and required templates, and this project's subclass of the library's registry) |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
 | Tests | `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
 | Dependencies | `civic-notebook-tools[runner]` |
