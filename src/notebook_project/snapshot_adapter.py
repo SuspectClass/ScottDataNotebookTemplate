@@ -5,8 +5,8 @@ import os
 import tomllib
 
 from .config import effective_parameters, load_reports, location_base, relative_path, shared_root
-from .git_provenance import git_state as read_git_state, warn_if_unclean
-from .seal import seal_exports
+from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
+from civic_notebook_tools.provenance.seal import Run, Sealer
 from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, saved_selection, snapshot_directory, snapshot_timeout
 
 
@@ -15,6 +15,7 @@ class SnapshotAdapter(SnapshotBase):
     sealed_inputs: dict  # label -> the inputs its sealed manifest recorded (set per instance)
     check_lock = True  # a run refuses to seal unless the installed packages match poetry.lock
     _run_git = None  # the Git state a single run started from (see git_at_start)
+    sealer_class = Sealer  # writes each run's manifest
 
     def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True):
         self.root = root.resolve()
@@ -126,10 +127,18 @@ class SnapshotAdapter(SnapshotBase):
             warn_if_unclean(self._run_git, "run")
         return self._run_git
 
+    def seal(self, label, exports):
+        """Write the manifest of the run `label` into its exports, and return it."""
+        report, parameters = self.members[label]
+        run = Run(root=self.root, input_root=self.input_directory(report), report=report, report_config=self.config,
+                  parameters=parameters, git=self.git_at_start(),
+                  pandoc=self.external_version("pandoc", "--version"), check_lock=self.check_lock)
+        return self.sealer_class().seal(run, exports)
+
     def finalize_exports(self, label, exports):
         # Every run ends with its exports sealed: a manifest of what is in them and what made
         # them. A capture's per-report folder is then a sealed run folder too.
-        self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
+        self.sealed_inputs[label] = self.seal(label, exports)["inputs"]
 
     def _artifact_value(self, path):
         """Compare each run's sealed manifest by what was asked of the run, not what it ran on.

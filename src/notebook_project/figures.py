@@ -7,7 +7,7 @@ import shutil
 import matplotlib.pyplot as plt
 from .config import safe_name
 from .report_display import emit
-from .run_manifest import mark_mixed
+from civic_notebook_tools.provenance.run_manifest import mark_mixed
 
 
 def configure_style() -> None:

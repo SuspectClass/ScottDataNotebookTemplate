@@ -757,6 +757,28 @@ files = [
 ]
 
 [[package]]
+name = "civic-notebook-tools"
+version = "0.1.0"
+description = "Tools for reproducible data notebooks"
+optional = false
+python-versions = ">=3.11"
+groups = ["main"]
+files = []
+develop = false
+
+[package.dependencies]
+jupytext = {version = ">=1.17,<2", optional = true}
+
+[package.extras]
+runner = ["jupytext (>=1.17,<2)"]
+
+[package.source]
+type = "git"
+url = "https://github.com/SuspectClass/CivicNotebookTools.git"
+reference = "7d41d411969fdcd6e78a61a433563c9b6d9cce7b"
+resolved_reference = "7d41d411969fdcd6e78a61a433563c9b6d9cce7b"
+
+[[package]]
 name = "click"
 version = "8.5.1"
 description = "Composable command line interface toolkit"
@@ -5197,4 +5219,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "bbfabc072800a67ea0cdb06f4eea2f31ee2032242624a03f971232a2559cc544"
+content-hash = "f6abfab0f49cc625a1679d90a6fecd80692d63c9f5b13c83db30c800de750963"

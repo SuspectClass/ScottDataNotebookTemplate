@@ -65,7 +65,7 @@ def test_a_file_that_comes_back_as_a_web_page_or_an_error_is_not_readable_anonym
 
 
 def test_the_warnings_for_a_run_say_which_of_its_inputs_the_published_data_lacks(tmp_path):
-    from notebook_project.run_manifest import MANIFEST_FILE
+    from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE
     from notebook_project.storage import LocalStorage
     from notebook_project.storage.data import DATA_PUBLICATION
     from notebook_project.storage.locations import Location
@@ -103,7 +103,7 @@ def test_the_head_commit_is_the_checked_out_one_and_none_outside_a_repository(tm
 
 
 def test_the_warnings_for_a_run_with_inputs_but_no_published_data_say_so(tmp_path):
-    from notebook_project.run_manifest import MANIFEST_FILE
+    from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE
 
     ok = lambda request: Page(b"ok", "text/plain")  # noqa: E731
     (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1"}}')

@@ -33,7 +33,7 @@ class Clock:
 
 
 def make_folder(root, files=None, *, status="complete", clean=True, unredacted_inputs=(), manifest_extra=None):
-    """A folder shaped like `notebook_project.seal` output: the artifacts plus manifest.json."""
+    """A folder shaped like `civic_notebook_tools.provenance.seal` output: the artifacts plus manifest.json."""
     files = files if files is not None else {REPORT: b"report", TABLE: b"a\t1\n"}
     root.mkdir(parents=True, exist_ok=True)
     for relative, data in files.items():

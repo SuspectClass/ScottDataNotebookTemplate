@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from .compare import CompareError, compare_exports, report, sealed_manifest
-from .git_provenance import git_state
-from .lockcheck import require_locked_environment
-from .run_manifest import file_digest
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from civic_notebook_tools.provenance.run_manifest import file_digest
 from .runner import execute
 from .snapshot_adapter import SnapshotAdapter
 
@@ -68,7 +68,9 @@ def check_checkout(manifest: dict[str, Any], facts: Facts, baseline: Path) -> li
     """What is wrong with this checkout as a place to reproduce the run from (none: it is the right one)."""
     problems = []
     wanted = manifest["git"]["commit"]
-    if facts.commit != wanted:
+    if wanted is None:
+        problems.append("The run records no Git commit, so there is no way to tell which code made it.")
+    elif facts.commit != wanted:
         here = facts.commit[:8] if facts.commit else "not a Git repository"
         problems.append(f"This checkout is at {here}, but the run was made at {wanted[:8]}. "
                         f"Run `poetry run poe checkout-run {baseline}` (or `git checkout {wanted}`).")
@@ -132,6 +134,9 @@ def checkout_run(baseline: Path, *, root: Path,
     """Move this checkout to the commit the run's manifest names, and its environment to the lockfile."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
     wanted = manifest["git"]["commit"]
+    if wanted is None:
+        print("The run records no Git commit, so there is nothing to check out.", file=sys.stderr)
+        return 2
     state = git_state(root)
     if state["commit"] == wanted:
         print(f"Already at {wanted[:8]}.")

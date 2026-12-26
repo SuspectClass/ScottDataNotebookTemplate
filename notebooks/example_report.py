@@ -52,7 +52,7 @@ import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, location_base
 from notebook_project.figures import FigureManager, configure_style
-from notebook_project.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from notebook_project.interactive_report import InteractiveReport
 from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
 from notebook_project.table_metadata import Column, Table

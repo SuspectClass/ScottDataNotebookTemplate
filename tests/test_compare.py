@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from notebook_project.compare import CompareError, compare_exports, compare_provenance, main, report, report_exports
-from notebook_project.run_manifest import write_manifest
+from civic_notebook_tools.provenance.run_manifest import write_manifest
 
 CORE_XML = '<cp:coreProperties xmlns:dcterms="http://purl.org/dc/terms/" xmlns:cp="x"><dcterms:created>{}</dcterms:created></cp:coreProperties>'
 
@@ -144,6 +144,13 @@ def test_the_command_exits_zero_when_identical_and_one_when_not(tmp_path, capsys
     assert "Not a sealed exports folder" in capsys.readouterr().err
 
 
+def test_the_command_compares_runs_made_without_git(tmp_path, adapter, capsys):
+    unknown = {"commit": None, "clean": None, "changed_files": []}
+    one, two = make_folder(tmp_path / "one", git=unknown), make_folder(tmp_path / "two", git=unknown)
+    assert main(["--project-root", str(adapter.root), str(one), str(two)]) == 0
+    assert "commit unknown" in capsys.readouterr().out
+
+
 def test_the_manifest_is_valid_json_after_wrapping(tmp_path, adapter):
     # The wrapped copy is temporary: nothing is left behind next to the folders.
     one = make_folder(tmp_path / "one")
@@ -151,3 +158,11 @@ def test_the_manifest_is_valid_json_after_wrapping(tmp_path, adapter):
     compare_exports(one, two, project_root=adapter.root, adapter=adapter)
     assert sorted(p.name for p in one.iterdir()) == ["manifest.json", "report.md", "tables"]
     json.loads((one / "manifest.json").read_text())
+
+
+def test_runs_made_without_git_are_compared_and_their_commit_is_not_called_the_same():
+    unknown = {"commit": None, "clean": None, "changed_files": []}
+    for a, b in ((manifest(git=unknown), manifest(git=unknown)), (manifest(), manifest(git=unknown))):
+        rows = {row.name: row for row in compare_provenance(a, b)}
+        assert not rows["code commit"].same and not rows["clean tree"].same
+        assert "unknown" in str(rows["code commit"])
