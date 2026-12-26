@@ -20,8 +20,8 @@ strict typing or schema frameworks, and formatter adoption.
 
 **Experiment (branch `experiment/library-split`):** the report registry and the run-provenance
 modules come from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) instead
-of this repository. It is installed from a sibling checkout, so a manifest's lock does not say which
-library code ran; replace that with a tagged Git dependency before this is used for real runs.
+of this repository. `pyproject.toml` pins it to a commit, which `poetry.lock` records, so change the
+pin to take new library code. Replace the commit with a release tag once the library has releases.
 
 ## What "reproducible" means
 

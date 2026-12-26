@@ -15,7 +15,7 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 Features are copied, not installed, and no project depends on this repository at runtime
 ([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry` and `manifest`
 features come from the CivicNotebookTools library, and features that depend on them need it
-installed (its `docs/MIGRATING.md` says how to switch).
+installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
    ```bash
