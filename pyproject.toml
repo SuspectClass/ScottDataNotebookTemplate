@@ -8,6 +8,7 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
+  "civic-notebook-tools[runner]",
 ]
 
 [project.scripts]
@@ -16,6 +17,10 @@ snapshot = "notebook_project.snapshot_cli:main"
 
 [tool.poetry]
 packages = [{ include = "notebook_project", from = "src" }]
+
+# Experiment: the library from a sibling checkout. Replace with a tagged Git dependency before release.
+[tool.poetry.dependencies]
+civic-notebook-tools = { path = "../CivicNotebookTools", develop = true }
 
 [tool.poetry.group.notebook.dependencies]
 jupyterlab = ">=4.3,<5"

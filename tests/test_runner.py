@@ -4,8 +4,8 @@ import pytest
 from pathlib import Path
 from notebook_project.config import load_report, relative_path
 from notebook_project import baseline_runner, runner
-from notebook_project.input_files import InputFiles
-from notebook_project.run_manifest import RUN, SCHEMA_VERSION, read_manifest
+from civic_notebook_tools.provenance.input_files import InputFiles
+from civic_notebook_tools.provenance.run_manifest import RUN, SCHEMA_VERSION, read_manifest
 from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.runner import clean_exports, execute, materialize
 
@@ -193,7 +193,7 @@ def test_the_manifest_records_the_settings_the_run_used(fake_run):
 
 
 def test_the_manifest_holds_what_another_person_needs_to_rerun_it_and_no_absolute_paths(fake_run):
-    from notebook_project.seal import absolute_paths
+    from civic_notebook_tools.provenance.seal import absolute_paths
     manifest = json.loads((fake_run() / "manifest.json").read_text())
     assert absolute_paths(manifest) == []  # it describes the run, not the machine
     assert {"execution_parameters", "execution", "packages"}.isdisjoint(manifest)
