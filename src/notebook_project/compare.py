@@ -84,11 +84,17 @@ def _differences(name: str, a: Any, b: Any) -> Provenance:
     return Provenance(name, a == b, str(a), str(b))
 
 
+def _git_differences(name: str, a: Any, b: Any, length: int | None = None) -> Provenance:
+    """As `_differences`, but a run made without Git records None, which is never known to be the same."""
+    shown_a, shown_b = ("unknown" if value is None else str(value)[:length] for value in (a, b))
+    return Provenance(name, a is not None and b is not None and shown_a == shown_b, shown_a, shown_b)
+
+
 def compare_provenance(a: dict[str, Any], b: dict[str, Any]) -> list[Provenance]:
     """What the two runs were made from, one line each; inputs name what differs."""
     rows = [
-        _differences("code commit", a["git"]["commit"][:8], b["git"]["commit"][:8]),
-        _differences("clean tree", a["git"]["clean"], b["git"]["clean"]),
+        _git_differences("code commit", a["git"]["commit"], b["git"]["commit"], 8),
+        _git_differences("clean tree", a["git"]["clean"], b["git"]["clean"]),
         _differences("lockfile", (a["lock_sha256"] or "none")[:8], (b["lock_sha256"] or "none")[:8]),
         _differences("settings", json.dumps(a["parameters"], sort_keys=True), json.dumps(b["parameters"], sort_keys=True)),
         _differences("python", a["python"].split()[0], b["python"].split()[0]),
@@ -139,7 +145,7 @@ def compare_exports(baseline: Path, candidate: Path, *, project_root: Path, adap
 def describe(folder: Path) -> str:
     manifest = sealed_manifest(folder)
     settings = ", ".join(f"{k}={v}" for k, v in manifest["parameters"].items())
-    return f"{manifest['status']}, {settings}, commit {manifest['git']['commit'][:8]}, {manifest['run_id']}"
+    return f"{manifest['status']}, {settings}, commit {(manifest['git']['commit'] or 'unknown')[:8]}, {manifest['run_id']}"
 
 
 def report(comparison: ExportComparison, *, review: Path | None, names: tuple[str, str] = ("baseline", "candidate")) -> str:
