@@ -137,6 +137,24 @@ and set `sealer_class = ProjectSealer`.
   A matching version number is no longer enough.
 - **Error messages** name the library's modules.
 
+## Check that the report is unchanged
+
+Moving to the library should not change what your reports say. `poe check` compares no outputs, so
+before you change anything, capture the current ones:
+
+```bash
+poetry run poe snapshot capture --no-cleanup   # note the directory it prints
+```
+
+After the migration, and each time you take newer library code, capture again and compare:
+
+```bash
+poetry run poe snapshot capture --no-cleanup
+poetry run poe snapshot compare <the first directory> latest --open
+```
+
+Find the reason for every difference before accepting it.
+
 ## Running checks
 
 `poe` uses a `.venv` in the project if there is one, even when another environment is active.
