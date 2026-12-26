@@ -11,11 +11,13 @@ reservation (`reservations.py`). On Google Drive an address exists only once the
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from . import local
 from .base import LocationError
-from .locations import Location, load_locations, open_for_pull, open_for_push, open_reserved, storage_setting
+from ..config import report_entries
+from .locations import Location, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION
 
@@ -23,9 +25,37 @@ from .publication import PUBLICATION
 PARAMETER = "REPRODUCE_PUBLICATION"  # the notebook parameter that holds `guide_publication`
 
 
-def guide_location(config: Path) -> str | None:
-    """The name of the location the guide's reproduce command points at, if the report has one."""
-    return storage_setting(config, "guide_location")
+LOCAL_REPORT_KEYS = {"guide_location"}  # what reports.local.toml may change of a report
+
+
+def _reports(path: Path) -> dict[str, dict]:
+    """The report tables of a config file, by id (none if the file is missing)."""
+    if not path.is_file():
+        return {}
+    with path.open("rb") as stream:
+        config = tomllib.load(stream)
+    return {entry["id"]: entry for entry in report_entries(config)} if "reports" in config else {}
+
+
+def guide_location(config: Path, report_id: str) -> str | None:
+    """The name of the location the guide's reproduce command points at, if the report has one.
+
+    It is the report's `guide_location` in `config/reports.toml`, unless `config/reports.local.toml` gives that
+    report another; a report with none uses the template's project-wide `[storage] guide_location`, if set. The local
+    file may change nothing else of a report, so a published run is still made from what the tracked configuration says.
+    """
+    tracked = _reports(config)
+    local = _reports(local_overrides(config))
+    for table, entry in local.items():
+        if unknown := sorted(set(entry) - LOCAL_REPORT_KEYS - {"id"}):
+            raise LocationError(f"reports.local.toml may change only {', '.join(sorted(LOCAL_REPORT_KEYS))} of a report, "
+                                f"not {', '.join(unknown)} (report {table!r})")
+        if table not in tracked:
+            raise LocationError(f"reports.local.toml names report {table!r}, which is not in config/reports.toml")
+    name = {**tracked.get(report_id, {}), **local.get(report_id, {})}.get("guide_location")
+    if name is None:
+        name = storage_setting(config, "guide_location")  # the template's project-wide setting, for a report that has none
+    return None if name is None else str(name)
 
 
 def snapshot_publication(config: Path, project_root: Path, report_id: str, location: Location) -> str:
@@ -46,7 +76,7 @@ def snapshot_publication(config: Path, project_root: Path, report_id: str, locat
 def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     """What the reproduce script is given to find that location's publication, or "" if the report names none.
     Refuses, before anything long is started, if the address does not exist yet."""
-    name = guide_location(config)
+    name = guide_location(config, report_id)
     if name is None:
         return ""
     locations, _ = load_locations(config)

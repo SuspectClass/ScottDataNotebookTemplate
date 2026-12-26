@@ -117,6 +117,7 @@ class Report:
     guide_sections: list[str] = field(default_factory=list)
     parameters: dict = field(default_factory=dict)  # this report's differences from the notebook's defaults
     output_root: str = "exports"  # report outputs go to <output_root>/<report id>/
+    guide_location: str | None = None  # the location whose publication the guide's reproduce command names (see storage/guide.py)
 
     @property
     def report_files(self) -> list[str]:

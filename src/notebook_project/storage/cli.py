@@ -16,6 +16,7 @@ import argparse
 import re
 import subprocess
 import sys
+import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,7 +28,7 @@ from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
-from . import reservations
+from . import locations, reservations
 from .locations import (Location, data_location, finish_reserved, load_locations, open_for_pull, open_for_push,
                         open_reserved, reserve_snapshot, resolve, snapshot_names, stamp)
 from .publication import (MANIFEST, PUBLICATION, PublishError, is_reserved, reserve, history, plan_folder, publish, resolve_version, rollback,
@@ -59,6 +60,66 @@ def default_source(exports: Path) -> Path:
     if not (exports / MANIFEST).is_file():
         raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports}; run `poe execute` first")
     return exports
+
+
+def option_value(argv: list[str], name: str) -> str | None:
+    """The value given for `--name` (as `--name value` or `--name=value`), if any."""
+    for index, argument in enumerate(argv):
+        if argument == name:
+            return argv[index + 1] if index + 1 < len(argv) else None
+        if argument.startswith(name + "="):
+            return argument.split("=", 1)[1]
+    return None
+
+
+LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
+                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
+
+
+def declared_locations(argv: list[str]) -> dict[str, dict]:
+    """The configured locations, by name (`config/reports.toml`, then `reports.local.toml` over it, key by key)."""
+    root = Path(option_value(argv, "--project-root") or Path.cwd())
+    config = root / (option_value(argv, "--config") or "config/reports.toml")
+    declared: dict[str, dict] = {}
+    for path in (config, locations.local_overrides(config)):
+        if path.is_file():
+            for name, table in (tomllib.loads(path.read_text()).get("locations") or {}).items():
+                declared[name] = {**declared.get(name, {}), **table}
+    return declared
+
+
+def locate(argv: list[str]) -> tuple[list[str], str | None]:
+    """The `publications` arguments with `--report` filled in from the location, or why the command must not run.
+
+    A named location says which report it holds; a `--report` that is given must be that one. With no location the
+    report is needed, and the location is the one that declares it. A choice that is not a configured name is a
+    folder (a rehearsal) or an unknown name, which the template deals with; it needs `--report`.
+    """
+    subcommand = next((argument for argument in argv if argument in LOCATION_OPTION), None)
+    if subcommand is None:
+        return argv, None
+    option, report, declared = LOCATION_OPTION[subcommand], option_value(argv, "--report"), declared_locations(argv)
+    choice = option_value(argv, option)
+    if choice in declared:
+        held = declared[choice].get("report")
+        if held is None:
+            return argv, (f"location {choice!r} does not say which report it holds. Add `report = \"<id>\"` to "
+                          f"[locations.{choice}] in config/reports.local.toml (a location holds one report's publication).")
+        if report not in (None, held):
+            return argv, f"location {choice!r} holds the report {held!r}, not {report!r}; refusing to {subcommand} it."
+        return (argv if report else ["--report", held, *argv]), None
+    if report is None:
+        known = ", ".join(sorted({str(table["report"]) for table in declared.values() if table.get("report")}))
+        return argv, f"{subcommand} needs a configured location (--{option[2:]}) or --report <id> ({known or 'see config/reports.toml'})."
+    if choice is not None:
+        return argv, None
+    holders = [name for name, table in declared.items() if table.get("report") == report]
+    if len(holders) == 1:
+        return [*argv, option, holders[0]], None
+    if holders:
+        return argv, f"several locations declare the report {report!r} ({', '.join(holders)}); choose one with {option}."
+    return argv, (f"no location declares the report {report!r}. Add a [locations.<name>] with url, mode and "
+                  f"report = \"{report}\" to config/reports.local.toml.")
 
 
 def parser() -> argparse.ArgumentParser:
