@@ -95,10 +95,10 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 | --- | --- |
 | Copy as is | `pkg/config.py` |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
-| Tests | `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
+| Tests | `tests/test_registry.py`, `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
 | Dependencies | none (standard library) |
 
-To add a report: add one `[[reports]]` entry and its notebook. No other edit is
+To add a report: add one `[reports.<id>]` table and its notebook. No other edit is
 needed, including for snapshots.
 
 ## 2. Notebook runner

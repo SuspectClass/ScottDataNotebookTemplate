@@ -1,5 +1,4 @@
-[[reports]]
-id = "synthetic-voting"
+[reports.synthetic-voting]
 source = "notebooks/example_report.py"
 slug = "synthetic-voting"
 title = "Synthetic voting participation"
@@ -8,10 +7,9 @@ guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduct
 required_templates = ["summary", "overview", "precincts", "conclusion"]
 
 # Parameters and their defaults are in the notebook's parameters cell. A report lists only what
-# differs, as [reports.parameters]. A variant of a report is another report: it may share the
+# differs, as [reports.<id>.parameters]. A variant of a report is another report: it may share the
 # notebook, and needs its own id and slug (its report files are named from the slug).
-[[reports]]
-id = "synthetic-voting-earlier"
+[reports.synthetic-voting-earlier]
 source = "notebooks/example_report.py"
 slug = "synthetic-voting-earlier"
 title = "Synthetic voting participation, earlier election"
@@ -19,7 +17,7 @@ input_root = "examples/data"
 guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduction"]
 required_templates = ["summary", "overview", "precincts", "conclusion"]
 
-[reports.parameters]
+[reports.synthetic-voting-earlier.parameters]
 FOCUS_ELECTION = "2024-11-05"
 
 # Where `poe publications push` and `poe publications pull` publish. A relative folder is measured

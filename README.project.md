@@ -206,7 +206,7 @@ project root by default. From elsewhere, use the CLI's global root option:
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
-`config/reports.toml` lists only what it changes (`[reports.parameters]`), and JSON overrides
+`config/reports.toml` lists only what it changes (`[reports.<id>.parameters]`), and JSON overrides
 given to `--parameters` win over both; a name the notebook does not have is an error at either level. The runner then injects reserved
 execution paths. No
 environment variables silently override report parameters. `--input-root`,
@@ -364,7 +364,7 @@ is not a capture, so it is listed under `without_manifest` and never deleted.
 
 Reports are registered once in `config/reports.toml`. Parameter defaults live in the
 notebook's `parameters` cell, which may hold only literals; adding a parameter means
-editing only the notebook. A report entry may add `[reports.parameters]` for the values
+editing only the notebook. A report entry may add `[reports.<id>.parameters]` for the values
 that differ from those defaults, so two reports can share one notebook: a variant of a
 report is another report with its own id, slug and artifact names (the example's
 `synthetic-voting-earlier` sets `FOCUS_ELECTION`).
