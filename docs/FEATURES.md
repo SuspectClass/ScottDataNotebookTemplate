@@ -278,14 +278,17 @@ local, ignored files.
 
 Ruff and MyPy (`check-static`), tests, a repository hygiene check, and a fresh-kernel
 synthetic smoke run (`check`); `check-full` adds a snapshot repeat. Hooks run the
-static checks before commit and the full `check` before push.
+static checks before commit and the full `check` before push. In the template itself, the tests
+also compare the example reports' Markdown and tables with committed copies; setup removes that
+test from a clone.
 
 | Role | Files |
 | --- | --- |
 | Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
 | Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
 | Code | `smoke` and `hygiene` in `pkg/cli.py` |
-| Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit` |
+| Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/` |
+| Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit`; `pytest-regressions` (used by the template-only test) |
 
 Hooks are installed per clone with `poetry run poe enable-hooks`.
 

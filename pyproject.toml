@@ -34,6 +34,7 @@ mypy = ">=1.13,<2"
 ruff = ">=0.14,<1"
 poethepoet = ">=0.37,<1"
 pre-commit = ">=3.2,<5"
+pytest-regressions = ">=2.7,<3"
 
 [build-system]
 requires = ["poetry-core>=2,<3"]
