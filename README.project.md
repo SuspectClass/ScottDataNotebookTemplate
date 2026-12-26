@@ -274,7 +274,7 @@ table documentation in the guide. Both documents and table files participate in
 run manifests and baseline comparison.
 
 Define each published table's columns once with `Table`/`Column`
-(`notebook_project.table_metadata`), beside the calculation that builds it: name,
+(`civic_notebook_tools.authoring.table_metadata`), beside the calculation that builds it: name,
 description, derivation and unit per column, plus the table's grain and artifact
 path. Pass the table as the last argument to `ReportDisplay.display_table`; a frame
 whose columns differ from the contract in name, order or count fails before it is

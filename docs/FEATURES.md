@@ -13,8 +13,9 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 ## Updating a feature in another project
 
 Features are copied, not installed, and no project depends on this repository at runtime
-([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry` and `manifest`
-features come from the CivicNotebookTools library, and features that depend on them need it
+([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
+`display`, `figures`, `templates` and `table-metadata` features come from the CivicNotebookTools
+library, and features that depend on them need it
 installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
@@ -147,11 +148,10 @@ named previews publish a numbered table when given a name.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_display.py` |
-| Tests | `tests/test_report_display.py` |
+| Library | `civic_notebook_tools.authoring.report_display`, with its tests |
 | Depends on | 1 Report registry |
-| Python packages | `pandas` (tables and Styler tables) |
-| Used in notebooks as | `from notebook_project.report_display import markdown, ReportDisplay, emit` |
+| Dependencies | `civic-notebook-tools[authoring]`; `pandas` for tables (Styler tables also need `jinja2`) |
+| Used in notebooks as | `from civic_notebook_tools.authoring.report_display import markdown, ReportDisplay, emit` |
 
 ## 5. Figure manager
 
@@ -162,10 +162,9 @@ rejected at export.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/figures.py` |
-| Tests | `tests/test_figures.py` |
+| Library | `civic_notebook_tools.authoring.figures`, with its tests |
 | Depends on | 1, 4, 15 Run manifest (a figure written outside a full run marks the output directory `mixed`) |
-| Python packages | `matplotlib` |
+| Dependencies | `civic-notebook-tools[authoring]` |
 
 ## 6. Markdown templates and data guide
 
@@ -176,8 +175,9 @@ a later cell (a summary near the top that needs later numbers), and
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_templates.py`, `pkg/deferred_markdown.py` (slots; the `deferred_markdown()` call itself is in `pkg/report_display.py`) |
-| Tests | `tests/test_report_templates.py`, `tests/test_deferred_markdown.py` |
+| Library | `civic_notebook_tools.authoring.report_templates`, `civic_notebook_tools.authoring.deferred_markdown` (slots; the `deferred_markdown()` call itself is in `civic_notebook_tools.authoring.report_display`), with their tests |
+| Tests | `tests/test_deferred_markdown.py` (slots in an export; needs feature 7) |
+| Dependencies | `civic-notebook-tools[authoring]` |
 | Depends on | 4 Display contract (for deferred slots) |
 
 Conventions for the cells are in [AGENTS.project.md](../AGENTS.project.md) (Report and export
@@ -195,7 +195,7 @@ every file written. The report files (and the guide's, when it has one) are chec
 | --- | --- |
 | Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (the one Pandoc call, DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
 | Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
-| Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`), 15 Run manifest (for `pkg/interactive_report.py`) |
+| Depends on | 1, 4, 6, 15 Run manifest (for `pkg/interactive_report.py`) |
 | Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
 | External tool | Pandoc, for DOCX |
 
@@ -341,10 +341,10 @@ documentation, so the description stays next to the calculation that produces th
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/table_metadata.py` |
-| Tests | `tests/test_table_metadata.py` |
-| Depends on | none (standard library and `pandas`) |
-| Python packages | `pandas` |
+| Library | `civic_notebook_tools.authoring.table_metadata`, with its tests |
+| Tests | `tests/test_table_metadata.py` (the example notebook uses its contracts) |
+| Depends on | none (standard library; the frames you check are `pandas`) |
+| Dependencies | `civic-notebook-tools`, `pandas` |
 
 ## 15. Run manifest and output status
 
@@ -462,15 +462,10 @@ Which package modules import which (derived from the code; check it with
 ```text
 config.py            (no package imports)
 kernel.py            (no package imports)
-report_templates.py  (no package imports)
 baseline_runner.py   (no package imports)
 data_methods_export.py (no package imports)
-table_metadata.py    (no package imports)
-report_display.py  -> config
-figures.py         -> config, report_display
-report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates
+report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
-deferred_markdown.py -> report_display
 runner.py          -> config, snapshot_adapter
 cli.py             -> config, runner
 snapshot_base.py    -> baseline_runner
@@ -481,7 +476,7 @@ snapshot_cli.py    -> snapshot_adapter, snapshot_base
 `kernel.py` is not imported; the runner and the snapshot adapter launch it as the
 kernel module. A feature needs every module in its row of the graph, so adopting
 snapshots alone means also bringing `config.py`, `report_export.py` (and so
-`data_methods_export.py`, `report_display.py` and `report_templates.py`), `kernel.py` and the library.
+`data_methods_export.py`), `kernel.py` and the library with its `authoring` extra.
 
 ## Keeping this file accurate
 

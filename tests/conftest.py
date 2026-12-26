@@ -6,7 +6,7 @@ import shutil
 import nbformat
 import pytest
 from notebook_project.config import load_report
-from notebook_project.report_display import MIME
+from civic_notebook_tools.authoring.report_display import MIME
 
 # Git sets these for the hooks it runs, pre-push from a linked worktree among them. Inherited here, they
 # would point the tests' Git commands at the real repository instead of their temporary ones.

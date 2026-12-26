@@ -1,7 +1,7 @@
 import nbformat
 import pytest
 from notebook_project.report_export import export_notebook
-from notebook_project.report_display import MIME
+from civic_notebook_tools.authoring.report_display import MIME
 from tests.conftest import FIGURES, TABLES
 
 
