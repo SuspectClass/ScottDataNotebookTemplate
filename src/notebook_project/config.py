@@ -133,10 +133,28 @@ class Report:
 UNUSED_KEYS = ("required_artifacts", "required_tables")
 
 
+def report_entries(config: dict) -> list[dict]:
+    """The report definitions in a parsed registry, each with its `id`.
+
+    A report is a table named by its id, `[reports.analysis-1]`, which is how `[locations.<name>]` is written. The
+    earlier form, a `[[reports]]` list whose entries hold an `id`, is still read, for now: a capture saved a copy of
+    the file as it was then, and `verify` and `compare` rebuild it. Remove it once no such capture is left.
+    """
+    reports = config["reports"]
+    if isinstance(reports, list):
+        return reports
+    entries = []
+    for name, table in reports.items():
+        if table.get("id", name) != name:
+            raise ValueError(f"Report {name!r} has a different id: {table['id']!r}")
+        entries.append({**table, "id": name})
+    return entries
+
+
 def load_report(project_root: Path, config: str = "config/reports.toml", report_id: str = "synthetic-voting") -> Report:
     path = project_root / config
     with path.open("rb") as stream:
-        entries = tomllib.load(stream)["reports"]
+        entries = report_entries(tomllib.load(stream))
     seen_ids: set[str] = set()
     seen_slugs: set[str] = set()
     reports = []
@@ -178,7 +196,7 @@ def output_directory(project_root: Path, report: Report, output_root: Path | str
 
 def load_reports(project_root: Path, config: str = "config/reports.toml") -> list[Report]:
     with (project_root / config).open("rb") as stream:
-        entries = tomllib.load(stream)["reports"]
+        entries = report_entries(tomllib.load(stream))
     if not entries:
         raise ValueError("Configure at least one report")
     return [load_report(project_root, config, entry["id"]) for entry in entries]
