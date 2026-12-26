@@ -9,23 +9,23 @@ need their imports changed (step 3).
 
 ```toml
 dependencies = [
-  "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<tag>",
+  "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
 ]
 ```
 
-No release is tagged yet. To experiment, use a sibling checkout instead, and do not publish runs
-made this way, because the lock cannot say which library code ran:
+No release is tagged yet, so pin a full commit hash from the library's `main`. `poetry.lock`
+records it. To take newer library code, change the hash.
 
-```toml
-[tool.poetry.dependencies]
-civic-notebook-tools = { path = "../CivicNotebookTools", develop = true }
-```
+To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools`.
+The lock check then refuses runs, because the lock cannot say which library code ran: pass
+`--no-lock-check`, do not publish those runs, and use `poetry sync` to go back. Name your optional
+dependency groups, as in `poetry sync --with notebook,dev`, or `sync` removes them.
 
 Leave out `[runner]` if you never read a notebook's parameter defaults. Then run `poetry lock` and
 `poetry sync`, and delete `.mypy_cache/` (an old cache makes the library's types look like `Any`).
 
 If your `AGENTS.md` forbids runtime dependencies on the template or a sibling repository, change
-that rule to allow this one.
+that rule to allow this one, as the template's `AGENTS.project.md` does.
 
 ## 2. Replace the copied files
 
