@@ -1,7 +1,10 @@
 """The publication a guide tells readers to reproduce, found before a run starts.
 
-    [storage]
+    [reports.<id>]
     guide_location = "drive"    # the location whose publication the guide's reproduce command points at
+
+A report with none uses `[storage] guide_location`, if set. `reports.local.toml` may repeat a report's table to change
+its `guide_location` on this computer, and nothing else of a report.
 
 For a location updated in place (mode `update`), its `publication.json` keeps one address however often it is
 pushed to. A location that makes a new folder per push (mode `new`) names the snapshot it will make next, through a
@@ -41,7 +44,7 @@ def guide_location(config: Path, report_id: str) -> str | None:
     """The name of the location the guide's reproduce command points at, if the report has one.
 
     It is the report's `guide_location` in `config/reports.toml`, unless `config/reports.local.toml` gives that
-    report another; a report with none uses the template's project-wide `[storage] guide_location`, if set. The local
+    report another; a report with none uses the project-wide `[storage] guide_location`, if set. The local
     file may change nothing else of a report, so a published run is still made from what the tracked configuration says.
     """
     tracked = _reports(config)
@@ -62,7 +65,7 @@ def snapshot_publication(config: Path, project_root: Path, report_id: str, locat
     """The publication of the snapshot a location will make next: the one its reservation holds (see
     `reservations.py`). Refuses if there is none, or a push has used it."""
     advice = (f"{location.name} has no unused reservation for its next snapshot: run "
-              f"`poe publications reserve --to {location.name}`, or remove guide_location from [storage]")
+              f"`poe publications reserve --to {location.name}`, or remove guide_location")
     state = require_state_file(config, project_root)
     reservation = find(state, report_id, location.name)
     if reservation is None or reservation.used or reservation.url != location.url:
@@ -81,12 +84,15 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
         return ""
     locations, _ = load_locations(config)
     if name not in locations:
-        raise LocationError(f"[storage] guide_location names {name!r}, which is not defined under [locations]")
+        raise LocationError(f"guide_location of report {report_id!r} names {name!r}, which is not defined under [locations]")
     location = locations[name]
+    if location.report not in (None, report_id):
+        raise LocationError(f"guide_location of report {report_id!r} names {name!r}, "
+                            f"which holds the report {location.report!r}")
     if location.mode == "new":
         return snapshot_publication(config, project_root, report_id, location)
     advice = (f"{name} has no publication or reservation yet: run `poe publications reserve --to {name}`, "
-              "or remove guide_location from [storage]")
+              "or remove guide_location")
     try:
         storage, _ = open_for_pull(location, project_root, report_id)
     except LocationError as error:

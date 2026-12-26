@@ -193,6 +193,13 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, da
         raise PublishError("This location keeps no version history, so an in-place update could not be "
                            "rolled back. Pass allow_unversioned to update it anyway.")
 
+    if existing is not None and storage.stat(MANIFEST) is not None:
+        held = json.loads(storage.read(MANIFEST)).get("report_id")
+        made_by = json.loads(plan.manifest_bytes).get("report_id")
+        if held and made_by and held != made_by:  # mixing them would list one report's files as no longer published
+            raise PublishError(f"This location holds a publication of the report {held!r}, not {made_by!r}; "
+                               "publish each report to its own location")
+
     result = PublishResult(strays=list(plan.strays))
     result.written, result.unchanged, records = write_files(storage, [
         (MANIFEST, lambda: plan.manifest_bytes, sha256_hex(plan.manifest_bytes)),

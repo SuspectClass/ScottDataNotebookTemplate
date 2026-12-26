@@ -439,6 +439,25 @@ the tracked file key by key, so folder ids and personal paths stay out of Git.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
 
+### One location per report
+
+A location holds one report's publication. With several reports, give each its own locations and
+say which report each holds:
+
+```toml
+[reports.synthetic-voting]
+guide_location = "official"      # what this report's guide tells readers to reproduce
+
+[locations.official]
+url = "published/official"
+report = "synthetic-voting"
+```
+
+(`[reports.synthetic-voting]` here stands for the report's existing table.) A command that names a
+location then needs no `--report`, and one that names only `--report` uses the default location if
+it holds that report, else the one location that does. A `--report` that disagrees with the location
+is refused, as is a push over a publication of another report.
+
 ### The input data
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
@@ -501,12 +520,17 @@ Pandoc, as for [setup](docs/CLONING.md).
 #### The guide's reproducibility check
 
 The Data and Methods Guide can tell readers how to reproduce the report. Name the location whose
-publication the guide points at, in `config/reports.local.toml`:
+publication the report's guide points at, in its table in `config/reports.toml`:
 
 ```toml
-[storage]
-guide_location = "official"
+[reports.synthetic-voting]
+guide_location = "official"   # added to the report's existing table
 ```
+
+`[storage] guide_location` is the default for a report with none. To point a report elsewhere on
+one computer, repeat its table with only `guide_location` in `config/reports.local.toml`; nothing
+else of a report can be changed there. A location that declares `report` can only be the guide
+location of that report.
 
 The runner looks up that publication's address before the run starts and gives it to the notebook
 as the parameter `REPRODUCE_PUBLICATION`, which the manifest records so a rerun reuses it. The

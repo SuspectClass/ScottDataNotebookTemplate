@@ -2,6 +2,7 @@
 
     poe publications push                          # the default location, from the report's exports
     poe publications push --to official           # a named location (see config/reports.toml)
+    poe publications --report ID push             # the location that declares `report = "ID"`
     poe publications pull --from official --to ../pulled/synthetic-voting
     poe publications list --at official            # its publications, newest first (also the default)
     poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
@@ -16,7 +17,6 @@ import argparse
 import re
 import subprocess
 import sys
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,7 +28,7 @@ from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
-from . import locations, reservations
+from . import reservations
 from .locations import (Location, data_location, finish_reserved, load_locations, open_for_pull, open_for_push,
                         open_reserved, reserve_snapshot, resolve, snapshot_names, stamp)
 from .publication import (MANIFEST, PUBLICATION, PublishError, is_reserved, reserve, history, plan_folder, publish, resolve_version, rollback,
@@ -62,64 +62,40 @@ def default_source(exports: Path) -> Path:
     return exports
 
 
-def option_value(argv: list[str], name: str) -> str | None:
-    """The value given for `--name` (as `--name value` or `--name=value`), if any."""
-    for index, argument in enumerate(argv):
-        if argument == name:
-            return argv[index + 1] if index + 1 < len(argv) else None
-        if argument.startswith(name + "="):
-            return argument.split("=", 1)[1]
-    return None
-
-
+# The option that names the location, per subcommand (`pull` uses --to for its destination).
 LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
                    "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
 
 
-def declared_locations(argv: list[str]) -> dict[str, dict]:
-    """The configured locations, by name (`config/reports.toml`, then `reports.local.toml` over it, key by key)."""
-    root = Path(option_value(argv, "--project-root") or Path.cwd())
-    config = root / (option_value(argv, "--config") or "config/reports.toml")
-    declared: dict[str, dict] = {}
-    for path in (config, locations.local_overrides(config)):
-        if path.is_file():
-            for name, table in (tomllib.loads(path.read_text()).get("locations") or {}).items():
-                declared[name] = {**declared.get(name, {}), **table}
-    return declared
+def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location],
+           default: str | None) -> tuple[str | None, str | None]:
+    """The report and location a command is for, each filled in from the other where a location declares `report`.
 
-
-def locate(argv: list[str]) -> tuple[list[str], str | None]:
-    """The `publications` arguments with `--report` filled in from the location, or why the command must not run.
-
-    A named location says which report it holds; a `--report` that is given must be that one. With no location the
-    report is needed, and the location is the one that declares it. A choice that is not a configured name is a
-    folder (a rehearsal) or an unknown name, which the template deals with; it needs `--report`.
+    A named location that declares a report supplies it, and a `--report` that is given must be that one. With only
+    `--report`, the location is the default if it declares that report, else the one location that does. A folder
+    given directly is taken as it is.
     """
-    subcommand = next((argument for argument in argv if argument in LOCATION_OPTION), None)
-    if subcommand is None:
-        return argv, None
-    option, report, declared = LOCATION_OPTION[subcommand], option_value(argv, "--report"), declared_locations(argv)
-    choice = option_value(argv, option)
-    if choice in declared:
-        held = declared[choice].get("report")
-        if held is None:
-            return argv, (f"location {choice!r} does not say which report it holds. Add `report = \"<id>\"` to "
-                          f"[locations.{choice}] in config/reports.local.toml (a location holds one report's publication).")
-        if report not in (None, held):
-            return argv, f"location {choice!r} holds the report {held!r}, not {report!r}; refusing to {subcommand} it."
-        return (argv if report else ["--report", held, *argv]), None
-    if report is None:
-        known = ", ".join(sorted({str(table["report"]) for table in declared.values() if table.get("report")}))
-        return argv, f"{subcommand} needs a configured location (--{option[2:]}) or --report <id> ({known or 'see config/reports.toml'})."
     if choice is not None:
-        return argv, None
-    holders = [name for name, table in declared.items() if table.get("report") == report]
+        held = locations[choice].report if choice in locations else None
+        if held and report not in (None, held):
+            raise LocationError(f"Location {choice!r} holds the report {held!r}, not {report!r}")
+        return report or held, choice
+    held = locations[default].report if default else None
+    if report is None:
+        return held, None
+    if held == report:
+        return report, default
+    holders = [name for name, location in locations.items() if location.report == report]
     if len(holders) == 1:
-        return [*argv, option, holders[0]], None
+        return report, holders[0]
+    option = LOCATION_OPTION[command]
     if holders:
-        return argv, f"several locations declare the report {report!r} ({', '.join(holders)}); choose one with {option}."
-    return argv, (f"no location declares the report {report!r}. Add a [locations.<name>] with url, mode and "
-                  f"report = \"{report}\" to config/reports.local.toml.")
+        raise LocationError(f"Several locations declare the report {report!r} ({', '.join(holders)}); "
+                            f"choose one with {option}")
+    if held:
+        raise LocationError(f"No location declares the report {report!r}, and the default location {default!r} holds "
+                            f"{held!r}; name one with {option}, or add report = {report!r} to a location")
+    return report, None
 
 
 def parser() -> argparse.ArgumentParser:
@@ -129,7 +105,7 @@ def parser() -> argparse.ArgumentParser:
                       help="Explicit project root; defaults to the invocation directory")
     root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
                       help="Report config, relative to the project root (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the first report)")
+    root.add_argument("--report", help="Report id (default: the one the location declares, else the first report)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
@@ -167,9 +143,12 @@ def main(argv: list[str] | None = None) -> int:
     project_root = code_dir = args.project_root.resolve()  # the code and the project are one folder here
     config = project_root / args.config
     try:
-        report_id, output_dir = report_settings(project_root, args.config, args.report)
         locations, default = load_locations(config)
         command = args.command or "list"  # no subcommand: list the default location
+        attribute = {"--to": "to", "--from": "source", "--at": "at"}[LOCATION_OPTION[command]]
+        report, choice = locate(command, args.report, getattr(args, attribute, None), locations, default)
+        setattr(args, attribute, choice)
+        report_id, output_dir = report_settings(project_root, args.config, report)
         if command == "push":
             return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
                             code_dir, config)
