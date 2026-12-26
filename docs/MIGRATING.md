@@ -1,0 +1,122 @@
+# Migrating from copied template files
+
+For projects that copied files from this template, moving to the
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far only the `project` and
+`provenance` modules exist.** Runner, snapshot, export and storage files stay copied for now, and
+need their imports changed (step 3).
+
+## 1. Add the dependency
+
+```toml
+dependencies = [
+  "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<tag>",
+]
+```
+
+No release is tagged yet. To experiment, use a sibling checkout instead, and do not publish runs
+made this way, because the lock cannot say which library code ran:
+
+```toml
+[tool.poetry.dependencies]
+civic-notebook-tools = { path = "../CivicNotebookTools", develop = true }
+```
+
+Leave out `[runner]` if you never read a notebook's parameter defaults. Then run `poetry lock` and
+`poetry sync`, and delete `.mypy_cache/` (an old cache makes the library's types look like `Any`).
+
+If your `AGENTS.md` forbids runtime dependencies on the template or a sibling repository, change
+that rule to allow this one.
+
+## 2. Replace the copied files
+
+| Copied file | Now |
+| --- | --- |
+| `config.py`: `Report`, loading, parameters | `civic_notebook_tools.project.registry` |
+| `config.py`: `safe_name`, `relative_path`, `location_path`, `expand_inputs` | `civic_notebook_tools.project.paths` |
+| `config.py`: `shared_root`, `location_base` | `civic_notebook_tools.project.worktree` |
+| `run_manifest.py`, `seal.py`, `input_files.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
+
+Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
+
+The loading functions are now methods:
+
+| Before | After |
+| --- | --- |
+| `load_report(root, config, id)` | `ReportRegistry(root, config).report(id)` |
+| `load_reports(root, config)` | `ReportRegistry(root, config).reports()` |
+| `output_directory(root, report, out)` | `ReportRegistry(root).output_directory(report, out)` |
+| `notebook_parameters(source)` | `ReportRegistry(root).notebook_parameters(source)` |
+| `effective_parameters(root, report, overrides)` | `ReportRegistry(root).effective_parameters(report, overrides)` |
+
+The least work is to keep your `config.py` as a small file that subclasses `ReportRegistry` and
+keeps those function names, so callers do not change. The template's
+`src/notebook_project/config.py` is an example.
+
+## 3. Change imports in the files you still copy
+
+`from .seal import ...` becomes `from civic_notebook_tools.provenance.seal import ...`, and so on
+for each file in the table. Search tests too, including `monkeypatch.setattr("yourpackage.seal...")`
+strings.
+
+## 4. Sealing
+
+`seal_exports(adapter, label, exports)` is now `Sealer().seal(Run(...), exports)`, so sealing no
+longer knows about the snapshot adapter. In `snapshot_adapter.py`:
+
+```python
+from civic_notebook_tools.provenance.seal import Run, Sealer
+
+class SnapshotAdapter(SnapshotBase):
+    sealer_class = Sealer
+
+    def seal(self, label, exports):
+        report, parameters = self.members[label]
+        run = Run(root=self.root, input_root=self.input_directory(report), report=report,
+                  report_config=self.config, parameters=parameters, git=self.git_at_start(),
+                  pandoc=self.external_version("pandoc", "--version"), check_lock=self.check_lock)
+        return self.sealer_class().seal(run, exports)
+
+    def finalize_exports(self, label, exports):
+        self.sealed_inputs[label] = self.seal(label, exports)["inputs"]
+```
+
+The manifest has the same fields as before.
+
+## Customizing
+
+Subclass instead of editing. Allow other report file names:
+
+```python
+class Registry(ReportRegistry):
+    def check_slug(self, slug):
+        safe_name(slug.lower())
+```
+
+Add to the manifest, instead of rewriting it after sealing:
+
+```python
+class ProjectSealer(Sealer):
+    def extra_fields(self, run, inputs):
+        return {"input_sources": describe(run.input_root, inputs)}
+```
+
+and set `sealer_class = ProjectSealer`.
+
+| To change | Override |
+| --- | --- |
+| Fields of a report, or the files it writes | subclass `Report`, set `report_class` |
+| Where the registry comes from | `entries` |
+| How an entry is read and checked | `make_report` |
+| Reserved parameter names | `reserved_parameters` |
+| Where a report's output goes | `output_directory` |
+| Manifest fields, or files left out of it | `Sealer.extra_fields`, `Sealer.ignored_names` |
+
+## Behavior changes
+
+- **Lock check:** a package the lock takes from Git must now be installed from the locked commit.
+  A matching version number is no longer enough.
+- **Error messages** name the library's modules.
+
+## Running checks
+
+`poe` uses a `.venv` in the project if there is one, even when another environment is active.
