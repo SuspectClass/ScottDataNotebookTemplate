@@ -180,3 +180,12 @@ def test_checkout_run_reports_a_commit_that_is_nowhere(repo, tmp_path, capsys):
     root, _ = repo
     assert checkout_run(baseline_at(tmp_path, "c" * 40), root=root, sync=lambda r: None) == 2
     assert "is not in this repository or its origin" in capsys.readouterr().err
+
+
+def test_a_run_made_without_git_is_refused_with_a_reason(tmp_path, capsys):
+    (tmp_path / "manifest.json").write_text('{"git": {"commit": null}, "inputs": {}}')
+    facts = Facts(commit=None, clean=None)
+    problems = check_checkout({"git": {"commit": None}, "inputs": {}}, facts, tmp_path)
+    assert any("records no Git commit" in problem for problem in problems)
+    assert checkout_run(tmp_path, root=tmp_path, sync=lambda root: None) == 2
+    assert "nothing to check out" in capsys.readouterr().err
