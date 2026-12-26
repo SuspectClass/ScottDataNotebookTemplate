@@ -767,16 +767,20 @@ files = []
 develop = false
 
 [package.dependencies]
+ipython = {version = ">=8,<10", optional = true}
 jupytext = {version = ">=1.17,<2", optional = true}
+matplotlib = {version = ">=3.9,<4", optional = true}
+nbformat = {version = ">=5.10,<6", optional = true}
 
 [package.extras]
+authoring = ["ipython (>=8,<10)", "matplotlib (>=3.9,<4)", "nbformat (>=5.10,<6)"]
 runner = ["jupytext (>=1.17,<2)"]
 
 [package.source]
 type = "git"
 url = "https://github.com/SuspectClass/CivicNotebookTools.git"
-reference = "8cbdbe265873dc8cb56c81b39729cea62da4ab41"
-resolved_reference = "8cbdbe265873dc8cb56c81b39729cea62da4ab41"
+reference = "04d22b78e8c78ad1b92cbd580798bfc986886306"
+resolved_reference = "04d22b78e8c78ad1b92cbd580798bfc986886306"
 
 [[package]]
 name = "click"
@@ -5219,4 +5223,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "f72d65eea63a33dec36dd1afeb659ec183d4629ec15d0f0b171a2de2e089823f"
+content-hash = "fd29f692dd917aa6ac2b50aee99bd0b5fafa8c1d14a2e07c23eed5be58a34947"

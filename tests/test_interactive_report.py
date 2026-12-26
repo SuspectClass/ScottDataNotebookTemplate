@@ -9,7 +9,7 @@ from civic_notebook_tools.provenance.run_manifest import INTERACTIVE, SCHEMA_VER
 
 REPORT = TemplateReport(id="demo", source="demo.py", slug="demo", title="Demo", input_root="data",
                 required_templates=["intro"])
-SETUP = "from notebook_project.report_display import markdown"
+SETUP = "from civic_notebook_tools.authoring.report_display import markdown"
 INTRO = 'markdown("Hello **world**", "intro")'
 
 

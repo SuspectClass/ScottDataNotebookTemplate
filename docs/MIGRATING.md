@@ -1,15 +1,15 @@
 # Migrating from copied template files
 
 For projects that copied files from this template, moving to the
-[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far only the `project` and
-`provenance` modules exist.** Runner, snapshot, export and storage files stay copied for now, and
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far only the `project`,
+`provenance` and `authoring` modules exist.** Runner, snapshot, export and storage files stay copied for now, and
 need their imports changed (step 3).
 
 ## 1. Add the dependency
 
 ```toml
 dependencies = [
-  "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
+  "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
 ]
 ```
 
@@ -21,7 +21,8 @@ The lock check then refuses runs, because the lock cannot say which library code
 `--no-lock-check`, do not publish those runs, and use `poetry sync` to go back. Name your optional
 dependency groups, as in `poetry sync --with notebook,dev`, or `sync` removes them.
 
-Leave out `[runner]` if you never read a notebook's parameter defaults. Then run `poetry lock` and
+Leave out `runner` if you never read a notebook's parameter defaults, and `authoring` if you use
+none of its modules. Then run `poetry lock` and
 `poetry sync`, and delete `.mypy_cache/` (an old cache makes the library's types look like `Any`).
 
 If your `AGENTS.md` forbids runtime dependencies on the template or a sibling repository, change
@@ -35,6 +36,7 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 | `config.py`: `safe_name`, `relative_path`, `location_path`, `expand_inputs` | `civic_notebook_tools.project.paths` |
 | `config.py`: `shared_root`, `location_base` | `civic_notebook_tools.project.worktree` |
 | `run_manifest.py`, `seal.py`, `input_files.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
+| `report_display.py`, `figures.py`, `report_templates.py`, `deferred_markdown.py`, `table_metadata.py` | `civic_notebook_tools.authoring.<same name>` |
 
 Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
 
@@ -51,6 +53,10 @@ The loading functions are now methods:
 The least work is to keep your `config.py` as a small file that subclasses `ReportRegistry` and
 keeps those function names, so callers do not change. The template's
 `src/notebook_project/config.py` is an example.
+
+Change the imports in your **notebooks** too, such as
+`from civic_notebook_tools.authoring.figures import FigureManager`. Saved outputs keep the same
+format, so notebooks do not need to be rerun for that.
 
 ## 3. Change imports in the files you still copy
 
@@ -129,6 +135,8 @@ and set `sealer_class = ProjectSealer`.
 | Entry keys to ignore | `unused_keys` |
 | Reserved parameter names | `reserved_parameters` |
 | Where a report's output goes | `output_directory` |
+| How captions and tables are published | `ReportDisplay.markdown`, `.table`, `.numbered_caption` |
+| How a figure is published | `FigureManager.publish` |
 | Manifest fields, or files left out of it | `Sealer.extra_fields`, `Sealer.ignored_names` |
 
 ## Behavior changes

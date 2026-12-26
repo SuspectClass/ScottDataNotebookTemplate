@@ -4,11 +4,11 @@ from copy import deepcopy
 from pathlib import Path
 import nbformat
 from nbconvert import MarkdownExporter
-from . import deferred_markdown
+from civic_notebook_tools.authoring import deferred_markdown
 from .config import TemplateReport, safe_name
 from .data_methods_export import finish_docx, find_pandoc, markdown_to_docx, write_data_and_methods_guide
-from .report_display import MIME
-from .report_templates import templates_from_notebook
+from civic_notebook_tools.authoring.report_display import MIME
+from civic_notebook_tools.authoring.report_templates import templates_from_notebook
 
 
 def export_notebook(notebook: nbformat.NotebookNode, destination: Path, report: TemplateReport, *,

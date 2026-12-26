@@ -257,7 +257,7 @@ def test_a_figure_written_outside_a_full_run_marks_the_directory_mixed(fake_run)
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from notebook_project.figures import FigureManager
+    from civic_notebook_tools.authoring.figures import FigureManager
     destination = fake_run()
     figure, axis = plt.subplots()
     axis.set_title("Figure 1. A title")

@@ -5,7 +5,7 @@ import shutil
 import nbformat
 import pytest
 from notebook_project.config import load_report
-from notebook_project.report_display import MIME
+from civic_notebook_tools.authoring.report_display import MIME
 
 # What the fixture notebook renders (nothing declares them: the exporter writes each where it is rendered).
 TABLES = ("election_summary", "precinct_summary")

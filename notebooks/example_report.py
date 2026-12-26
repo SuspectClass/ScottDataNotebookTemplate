@@ -51,12 +51,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, location_base
-from notebook_project.figures import FigureManager, configure_style
+from civic_notebook_tools.authoring.figures import FigureManager, configure_style
 from civic_notebook_tools.provenance.input_files import InputFiles
 from notebook_project.interactive_report import InteractiveReport
-from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
-from notebook_project.table_metadata import Column, Table
-from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
+from civic_notebook_tools.authoring.report_display import deferred_markdown, markdown, ReportDisplay, emit
+from civic_notebook_tools.authoring.table_metadata import Column, Table
+from civic_notebook_tools.authoring.report_templates import render_markdown_template, render_tagged_markdown_cells
 
 project_root = Path(PROJECT_ROOT).resolve()
 notebook_path = project_root / TEMPLATE_NOTEBOOK_PATH
