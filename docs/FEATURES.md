@@ -287,7 +287,7 @@ test from a clone.
 | Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
 | Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
 | Code | `smoke` and `hygiene` in `pkg/cli.py` |
-| Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/` |
+| Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/`, and the `update-expected` task marked `# template only` in `pyproject.toml` (setup removes it) |
 | Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit`; `pytest-regressions` (used by the template-only test) |
 
 Hooks are installed per clone with `poetry run poe enable-hooks`.
