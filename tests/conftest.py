@@ -1,3 +1,4 @@
+import os
 import matplotlib
 matplotlib.use("Agg")
 from pathlib import Path
@@ -6,6 +7,11 @@ import nbformat
 import pytest
 from notebook_project.config import load_report
 from notebook_project.report_display import MIME
+
+# Git sets these for the hooks it runs, pre-push from a linked worktree among them. Inherited here, they
+# would point the tests' Git commands at the real repository instead of their temporary ones.
+for _name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"):
+    os.environ.pop(_name, None)
 
 # What the fixture notebook renders (nothing declares them: the exporter writes each where it is rendered).
 TABLES = ("election_summary", "precinct_summary")
@@ -83,3 +89,4 @@ def adapter(tmp_path):
     (root / "config").mkdir(parents=True)
     (root / "config" / "reports.toml").write_text(CONFIG)
     return SnapshotAdapter(root, "config/reports.toml", "demo", read_defaults=False)
+
