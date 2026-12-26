@@ -458,6 +458,28 @@ location then needs no `--report`, and one that names only `--report` uses the d
 it holds that report, else the one location that does. A `--report` that disagrees with the location
 is refused, as is a push over a publication of another report.
 
+#### Rename a report or move its publication
+
+To **move** a publication, change the location's `url` (or add a location and point `guide_location`
+at it), run the report and push. The old publication stays where it was, and reproduce lines already
+handed out still point at it. A new Google Drive location needs `publications reserve` before the run.
+
+To **rename** a report, change its table name `[reports.<id>]` and the `report =` of its locations,
+commit, run it, and push once with the earlier id:
+
+```bash
+poetry run poe publications --report new-id push --replaces old-id
+```
+
+The publication keeps its address, so reproduce lines already handed out now reproduce the renamed
+report; `publications rollback` restores the earlier one. Also:
+
+- A `new` location lists only snapshots named for the current id. Pull an earlier one by giving its
+  folder to `--from`.
+- A reservation is recorded under the report id: run `publications reserve` again.
+- `exports/old-id/` is left behind; delete it by hand.
+- Snapshot comparisons show the old id removed and the new one added: check, then accept a new capture.
+
 ### The input data
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked

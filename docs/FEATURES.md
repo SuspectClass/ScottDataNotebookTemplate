@@ -380,7 +380,7 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. A push over another report's publication is refused. A push, a data push and
+the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
 given as a path such as `./name`), so a misspelled name does not publish into a new folder.
 

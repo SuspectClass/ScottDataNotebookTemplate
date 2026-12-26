@@ -115,6 +115,8 @@ def parser() -> argparse.ArgumentParser:
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                       help="Keep every published version from being expired by the host (default: on)")
+    push.add_argument("--replaces", metavar="OLD_ID",
+                      help="Publish over the publication of OLD_ID, the earlier id of a renamed report")
     reserved = commands.add_parser("reserve", help="Create the empty publication that a guide can name before anything is published")
     reserved.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
@@ -248,7 +250,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     storage, label = (open_reserved(location, project_root, reserved[1].folder) if reserved
                       else open_for_push(location, project_root, report_id))
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
-                     allow_dirty=args.allow_dirty, strict=args.strict)
+                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces)
     if reserved:  # the folder now holds the snapshot: name it for that, and record that it is used
         state, reservation = reserved
         name = finish_reserved(location, project_root, reservation.folder, report_id)

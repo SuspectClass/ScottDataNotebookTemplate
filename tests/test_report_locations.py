@@ -63,3 +63,9 @@ def test_a_push_over_another_reports_publication_is_refused(project, capsys, tmp
     assert run(project, "push") == 1
     assert "holds a publication of the report 'demo', not 'renamed'" in capsys.readouterr().err
     assert (tmp_path / "published" / "official" / "publication.json").read_bytes() == published
+    assert run(project, "push", "--replaces", "someone-else") == 1  # the old id has to be the one published there
+    assert (tmp_path / "published" / "official" / "publication.json").read_bytes() == published
+
+    assert run(project, "push", "--replaces", "demo") == 0
+    assert run(project, "verify") == 0
+    assert run(project, "push") == 0  # the location now holds the new id, so no flag is needed again
