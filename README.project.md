@@ -101,11 +101,13 @@ ones no checkout uses.
 For an existing configured project or recovery from an interrupted installation:
 
 ```bash
-poetry config virtualenvs.in-project true --local
 poetry env use python3
 poetry sync --with notebook,dev
 poetry run poe enable-hooks
 ```
+
+Poetry keeps the environment in its own folder (`poetry env info --path` prints it). To keep it in
+the checkout instead, as `.venv`, first run `poetry config virtualenvs.in-project true --local`.
 
 Tested on macOS with Python 3.13 and Pandoc 3.x, and in GitHub Actions on Linux
 (`poe check`); Windows and other Python versions are untested. Font, platform
@@ -236,7 +238,7 @@ All relative CLI paths resolve from the invocation directory, which is the expli
 project root by default. From elsewhere, use the CLI's global root option:
 
 ```bash
-/path/to/project/.venv/bin/notebook-project --project-root /path/to/project execute
+"$(poetry -C /path/to/project env info --path)/bin/notebook-project" --project-root /path/to/project execute
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
