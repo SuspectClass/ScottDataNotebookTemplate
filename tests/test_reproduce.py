@@ -160,6 +160,16 @@ def test_checkout_run_moves_to_the_runs_commit_and_installs_what_is_missing(repo
     assert "git switch -" in capsys.readouterr().out
 
 
+def test_checkout_run_checks_the_environment_after_installing(repo, monkeypatch, tmp_path):
+    root, _ = repo
+    steps = []
+    monkeypatch.setattr("notebook_project.reproduce.require_locked_environment", lambda root: steps.append("check"))
+    baseline = baseline_at(tmp_path, git(root, "rev-parse", "HEAD"))
+    assert checkout_run(baseline, root=root, sync=lambda r: steps.append("sync"),
+                        install=lambda r: steps.append("install")) == 0
+    assert steps == ["install", "check"]  # checked first, a version the install would fix would cause a sync
+
+
 def test_checkout_run_syncs_with_a_warning_when_the_environment_disagrees_with_the_lock(repo, tmp_path, capsys,
                                                                                          monkeypatch):
     root, _ = repo
@@ -172,7 +182,7 @@ def test_checkout_run_syncs_with_a_warning_when_the_environment_disagrees_with_t
     baseline = baseline_at(tmp_path, git(root, "rev-parse", "HEAD"))
     assert checkout_run(baseline, root=root, sync=synced.append, install=installed.append) == 0
     out = capsys.readouterr().out
-    assert synced == [root] and installed == []
+    assert installed == [root] and synced == [root]
     assert "Already at" in out and "extra 1.0" in out and "removes optional groups such as storage" in out
 
 

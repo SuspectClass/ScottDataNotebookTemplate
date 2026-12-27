@@ -9,9 +9,9 @@ tree, lockfile, environment built from it, inputs), because a rerun from anythin
 nothing; with `--force` it runs anyway and the comparison reports what differed. It then reruns the
 report with the manifest's own settings (`poe execute`, into `exports/reproduced/`) and compares the rerun's sealed
 exports with the pulled ones (`poe compare-exports`). `checkout-run` moves to the commit the
-manifest names, if the working tree is clean, and brings the environment in line with its lockfile. It adds
-what is missing (`poetry install`) and removes nothing, unless installed packages disagree with the lockfile:
-then it says so and runs `poetry sync`, which also removes optional groups such as `storage`.
+manifest names, if the working tree is clean, and brings the environment in line with its lockfile. `poetry
+install` adds what is missing and fixes versions without removing optional groups. Only if installed packages
+still disagree with the lockfile does it say so and run `poetry sync`, which also removes those groups.
 """
 
 from __future__ import annotations
@@ -161,14 +161,13 @@ def checkout_run(baseline: Path, *, root: Path, sync: Callable[[Path], None] = p
             print(checkout.stderr.strip(), file=sys.stderr)
             return 2
         print(f"Checked out {wanted[:8]} (detached). To come back: `git switch -`.")
+    install(root)  # adds what is missing and fixes versions; leaves optional groups in place
     try:
-        require_locked_environment(root)  # finds packages the lock does not allow, not ones that are missing
+        require_locked_environment(root)  # what is left: packages the lock does not list, which only a sync removes
     except RuntimeError as error:
         print(f"{error}\nSyncing. This also removes optional groups such as storage "
               "(`poetry install --with storage` brings that one back).", flush=True)
         sync(root)
-    else:
-        install(root)  # adds what is missing and leaves optional groups in place
     print(f"Now: poetry run poe reproduce {baseline}")
     return 0
 
