@@ -77,6 +77,11 @@ def open_url(url: str, token: str | None = None) -> BinaryIO:
     return urllib.request.urlopen(request, timeout=60)  # type: ignore[no-any-return]
 
 
+def http_reply(status: int | None, reason: object) -> str:
+    """"HTTP 404 Not Found": what the server answered, as far as it said."""
+    return " ".join(str(part) for part in ("HTTP", status, reason) if part) if status else "no HTTP status"
+
+
 def lines(*rows: tuple[str, str | Path | None]) -> str:
     """`Label: value` lines, aligned, folders absolute (the same closing lines as the repository's own commands)."""
     shown = [(label + ":", str(value.resolve()) if isinstance(value, Path) else value)
@@ -109,16 +114,20 @@ class Source:
                  on_bytes: Callable[[int], None] | None = None) -> bytes:
         """Download a file. It goes to `destination` (nothing is kept in memory but its hash and, if there is no
         destination, its content), and is checked against `sha256` when given. `on_bytes` hears each chunk's size."""
-        hasher, kept = hashlib.sha256(), []
+        hasher, kept, size = hashlib.sha256(), [], 0
+        url = self.url.replace("{id}", urllib.parse.quote(file_id))
         part = destination.with_name(destination.name + ".part") if destination else None
         try:
-            with self.opener(self.url.replace("{id}", urllib.parse.quote(file_id)), self.token) as source:
+            with self.opener(url, self.token) as source:
+                reply = http_reply(getattr(source, "status", None), getattr(source, "reason", None))
+                kind = getattr(source, "headers", {}).get("Content-Type", "an unstated type")
                 if part:
                     part.parent.mkdir(parents=True, exist_ok=True)
                 out = part.open("wb") if part else None
                 try:
                     while chunk := source.read(CHUNK):
                         hasher.update(chunk)
+                        size += len(chunk)
                         if on_bytes:
                             on_bytes(len(chunk))
                         if out:
@@ -131,7 +140,7 @@ class Source:
         except urllib.error.HTTPError as error:
             if part:
                 part.unlink(missing_ok=True)
-            raise self.refused(file_id, error.code) from error
+            raise self.refused(file_id, error.code, http_reply(error.code, error.reason)) from error
         except OSError as error:
             if part:
                 part.unlink(missing_ok=True)
@@ -139,35 +148,28 @@ class Source:
         if sha256 is not None and hasher.hexdigest() != sha256:
             if part:
                 part.unlink(missing_ok=True)
-            raise self.mismatch(file_id)
+            raise Failure(f"The file from {url} is not the expected one. The server answered {reply} and sent "
+                          f"{size:,} bytes of {kind} with sha256 {hasher.hexdigest()[:12]}; expected {sha256[:12]}.")
         if part and destination:
             part.replace(destination)
         return b"".join(kept)
 
-    def mismatch(self, file_id: str) -> Failure:
-        return Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
-                       "Google limits downloads of popular files; try again in a while.")
-
-    def refused(self, file_id: str, code: int) -> Failure:
+    def refused(self, file_id: str, code: int, reply: str) -> Failure:
         if self.token and code == 401:
-            return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
+            return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} ({reply}; they last an hour); "
                            "get a new one.")
         if self.token and code in (403, 404):
-            return Failure(f"The Google account that token is for cannot read file {file_id} (HTTP {code}).")
+            return Failure(f"The Google account that token is for cannot read file {file_id} ({reply}).")
         if code in (401, 403, 404):
-            return NotPublic(SIGN_IN)
-        return Failure(f"Downloading file {file_id} failed: HTTP {code}")
+            return NotPublic(f"{SIGN_IN} ({reply} for file {file_id})")
+        return Failure(f"Downloading file {file_id} failed: {reply}")
 
 
 class LinkSource(Source):
     """A linked input: one file at its publisher's own `https` address, fetched without any sign-in."""
 
-    def mismatch(self, file_id: str) -> Failure:
-        return Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
-                       "the run was made.")
-
-    def refused(self, file_id: str, code: int) -> Failure:
-        return Failure(f"Downloading {file_id} failed: HTTP {code}")
+    def refused(self, file_id: str, code: int, reply: str) -> Failure:
+        return Failure(f"Downloading {file_id} failed: {reply}")
 
 
 class Bar:

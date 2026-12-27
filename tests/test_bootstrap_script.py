@@ -79,7 +79,7 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
         if url.startswith("https://links.example/"):
             world.requested.append(url)
             if url not in (links or {}):
-                raise urllib.error.HTTPError(url, 404, "no", None, None)  # type: ignore[arg-type]
+                raise urllib.error.HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
             return io.BytesIO(links[url])
         file_id = re.search(r"[?&]id=([^&]+)|/files/([^?]+)", url)
         file_id = file_id.group(1) or file_id.group(2)
@@ -166,7 +166,8 @@ def test_a_private_data_folder_is_found_before_the_published_run_is_downloaded(w
 def test_a_download_that_is_not_the_published_file_is_refused_and_leaves_nothing(world, capsys):
     bad = {**world.drive, "tables/a.tsv": b"not what was published"}
     assert run_script(world, "--into", str(world.tmp / "work"), drive=bad) == 1
-    assert "did not download correctly" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "is not the expected one. The server answered" in err and "bytes of" in err and "Google limits" not in err
     assert not list((world.tmp / "work").rglob("*.part")) and not (world.tmp / "work" / "published" / "tables" / "a.tsv").exists()
 
 
@@ -475,14 +476,14 @@ def test_a_link_that_no_longer_answers_names_the_file_and_the_error_without_advi
     drive = with_link(world)
     assert run_script(world, "--into", str(world.tmp / "work"), "--no-run", drive=drive, links={}) == 1
     err = capsys.readouterr().err
-    assert f"Downloading {LINK} failed: HTTP 404" in err and "sign-in" not in err and "shared publicly" not in err
+    assert f"Downloading {LINK} failed: HTTP 404 Not Found" in err and "sign-in" not in err and "shared publicly" not in err
 
 
 def test_a_link_whose_file_has_changed_is_refused_and_nothing_is_kept(world, capsys):
     drive = with_link(world)
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"other\n"}) == 1
-    assert "has changed since the run was made" in capsys.readouterr().err
+    assert "is not the expected one" in capsys.readouterr().err
     assert not (into / "data" / "big.parquet").exists() and not (into / "data" / "big.parquet.part").exists()
 
 
