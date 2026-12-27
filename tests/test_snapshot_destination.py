@@ -1,13 +1,12 @@
-"""Project test for the one local change to snapshot_cli: where a snapshot may be saved.
+"""Where a snapshot may be saved when the project sits inside the folder that holds its inputs.
 
-The template refuses any destination inside an input root. This project's checkout sits inside
-the data folder (the input root is its parent), so the project's own folders must be allowed,
-while the input folders themselves and a project that *is* its input root stay protected.
+The project's own folders are allowed then; the rest of the input root, and a project that *is* its input
+root, stay protected.
 """
 import pytest
 
-from deportation import snapshot_cli
-from deportation.snapshot_adapter import SnapshotAdapter
+from notebook_project import snapshot_cli
+from notebook_project.snapshot_adapter import SnapshotAdapter
 
 
 @pytest.fixture

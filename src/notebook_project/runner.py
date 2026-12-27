@@ -32,13 +32,11 @@ def materialize(source: Path, destination: Path) -> None:
 def output_allowed_inside(project_root: Path, inputs: Path, destination: Path, configured: Path) -> bool:
     """Whether a destination that lies inside the input root is still acceptable.
 
-    Local change (the template refuses every such destination): this project's reports all read from the
-    folder that holds the checkout (``input_root = ".."``) and write beside their inputs, to ``../exports/<id>``,
-    which is not an input folder. So when the input root is a strict ancestor of the project, a destination
-    inside it is allowed if it is inside the report's configured output location (``configured``, the
-    registry's ``output_root``) or inside the project checkout. A project that is its own input root, an input
-    root elsewhere, and every other folder inside the input root stay protected. A destination that contains
-    the input root is refused by the caller.
+    A project may sit inside the folder that holds its inputs (``input_root = ".."``, say) and write beside
+    them. When the input root is a strict ancestor of the project, a destination inside it is allowed if it is
+    inside the report's configured output location (``configured``, the registry's ``output_root``) or inside
+    the project folder. A project that is its own input root, an input root elsewhere, and every other folder
+    inside the input root stay protected. A destination that contains the input root is refused by the caller.
     """
     root = project_root.resolve()
     if inputs == root or not root.is_relative_to(inputs):

@@ -88,3 +88,11 @@ def test_figure_export_dir_is_validated(tmp_path):
             FigureManager(export_dir=bad, protected_dirs=[tmp_path / "raw"])
     with pytest.raises(ValueError, match="export_dir"):
         FigureManager().save_unnumbered(_figure(), "a")
+
+
+@pytest.mark.parametrize("options, expected", [({}, b"notebook-report"), ({"software": "mine"}, b"mine"),
+                                               ({"software": None}, b"Matplotlib version")])
+def test_the_png_software_text_can_be_chosen(tmp_path, monkeypatch, options, expected):
+    monkeypatch.setattr("notebook_project.figures.emit", lambda payload, **kwargs: None)
+    FigureManager(export_dir=tmp_path / "out", **options).render(_figure(), "a", alt_text="alt")
+    assert b"Software\x00" + expected in (tmp_path / "out" / "a.png").read_bytes()

@@ -1,18 +1,17 @@
-"""Where `execute` may write: the local change to the template's output/input containment check.
+"""Where `execute` may write when the project sits inside the folder that holds its inputs.
 
-The layout is this project's: the checkout sits inside the folder that holds the inputs (`input_root = ".."`)
-and the reports write to `../exports/<id>`, beside the input folders.
+For example `input_root = ".."` with reports writing to `../exports/<id>`, beside the input folders.
 """
 from pathlib import Path
 
 import pytest
 
-from deportation import runner
-from deportation.runner import execute, output_allowed_inside
+from notebook_project import runner
+from notebook_project.runner import execute, output_allowed_inside
 
 CONFIG = '''[reports.analysis-fake]
 source = "fake_report.py"
-slug = "ANALYSIS-FAKE"
+slug = "analysis-fake"
 title = "Fake report"
 input_root = "{input_root}"
 output_root = "{output_root}"

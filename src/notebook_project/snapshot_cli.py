@@ -176,9 +176,8 @@ def main(argv=None):
                     destination = root / args.path if args.path else storage / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8])
                     for report in adapter.reports:
                         inputs = (root / report.input_root).resolve()
-                        # Local change: an input root that is a strict ancestor of the project (the
-                        # checkout sits inside the data folder) does not make the project's own
-                        # folders input; only the project itself is protected when it is the root.
+                        # A project inside its input root (the input root is a strict ancestor) may keep
+                        # snapshots in its own folders; a project that is its input root may not.
                         inside_project = inputs != root.resolve() and root.resolve().is_relative_to(inputs) and destination.resolve().is_relative_to(root.resolve())
                         if (destination.resolve() == inputs or destination.resolve().is_relative_to(inputs)) and not inside_project:
                             raise ValueError("Snapshot destination must be outside every input root")
