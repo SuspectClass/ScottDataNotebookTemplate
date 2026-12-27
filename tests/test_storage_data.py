@@ -261,3 +261,103 @@ def test_the_data_of_another_run_can_be_published_from_its_exports(project, caps
     assert run(project, "push", "--yes", "--from", str(other)) == 0
     assert "Files:     1 " in capsys.readouterr().out
     assert not (tmp_path / "published" / "source-data" / "b.csv").exists()
+
+
+def link_run(project, tmp_path, url="https://example.org/b.csv", with_table=False):
+    """The exports of a run that read a.csv (stored) and b.csv (a link), as `input_sources` records them; with
+    `with_table`, the run lists `data/input_sources.csv` among its inputs too, as runs now do."""
+    names = ["a.csv", "b.csv", *(["data/input_sources.csv"] if with_table else [])]
+    inputs = {name: sha256_hex((tmp_path / "data" / name).read_bytes()) for name in names}
+    sources = {"a.csv": {"type": "stored"}, "b.csv": {"type": "link", "download_url": url}}
+    make_folder(project / "exports" / "demo", manifest_extra={"inputs": inputs, "input_sources": sources})
+
+
+def test_a_link_input_is_recorded_as_a_url_and_not_uploaded(project, capsys, tmp_path):
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    assert "Files:     2 (0.0 MB; 1 written, 0 unchanged; 1 link(s) recorded as URLs, not stored)" in capsys.readouterr().out
+    published = tmp_path / "published" / "source-data"
+    assert sorted(p.name for p in published.iterdir() if p.is_file()) == ["a.csv", DATA_PUBLICATION]
+    files = {f["path"]: f for f in json.loads((published / DATA_PUBLICATION).read_text())["files"]}
+    assert files["b.csv"] == {"path": "b.csv", "sha256": sha256_hex(b"b,2\n"), "size": 4, "url": "https://example.org/b.csv"}
+    assert "id" in files["a.csv"] and "url" not in files["a.csv"]
+
+
+def test_pushing_a_link_again_changes_nothing_and_a_dry_run_counts_it(project, capsys, tmp_path):
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    capsys.readouterr()
+    assert run(project, "push", "--yes") == 0
+    assert "0 written, 1 unchanged; 1 link(s)" in capsys.readouterr().out
+    assert run(project, "push", "--dry-run") == 0
+    assert "1 link(s) recorded as URLs, not stored" in capsys.readouterr().out
+
+
+def test_a_link_without_an_https_url_is_refused_and_nothing_is_written(project, capsys, tmp_path):
+    link_run(project, tmp_path, url="http://example.org/b.csv")
+    assert run(project, "push", "--yes") == 1
+    assert "b.csv is a link, so its download link must be an https:// URL" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
+def served(content):
+    """An opener serving `content[url]` that records what was asked."""
+    import io
+    asked = []
+
+    def open_it(url):
+        asked.append(url)
+        return io.BytesIO(content[url])
+    open_it.asked = asked
+    return open_it
+
+
+def test_pull_downloads_a_link_checked_and_reads_the_rest_from_the_location(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    opener = served({"https://example.org/b.csv": b"b,2\n"})
+    monkeypatch.setattr(link_download, "open_url", opener)
+    capsys.readouterr()
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
+    assert (tmp_path / "pulled/a.csv").read_text() == "a,1\n" and (tmp_path / "pulled/b.csv").read_text() == "b,2\n"
+    assert opener.asked == ["https://example.org/b.csv"]
+    assert "downloading b.csv" in capsys.readouterr().err
+
+
+def test_a_link_that_serves_other_bytes_leaves_nothing_behind(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"CHANGED"}))
+    with pytest.raises(PublishError, match="Cannot pull; nothing was kept: b.csv: what https://example.org/b.csv serves now"):
+        pull_data(LocalStorage(tmp_path / "published" / "source-data"), tmp_path / "pulled2")
+    assert not (tmp_path / "pulled2").exists() and not list(tmp_path.glob(".pulled2-partial-*"))
+
+
+def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, capsys, tmp_path, monkeypatch):
+    from deportation import link_download
+    link_run(project, tmp_path)
+    assert run(project, "push", "--yes") == 0
+    monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"b,2\n"}))
+    assert run(project, "pull", "--for-publication", str(project / "exports" / "demo"), "--to", str(tmp_path / "pulled3")) == 0
+    assert (tmp_path / "pulled3/b.csv").is_file()
+
+
+def test_the_inputs_provenance_file_is_published_like_any_input_because_the_run_lists_it(project, capsys, tmp_path):
+    (tmp_path / "data" / "data").mkdir()
+    (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+    link_run(project, tmp_path, with_table=True)
+    assert run(project, "push", "--yes") == 0
+    assert (tmp_path / "published" / "source-data" / "data" / "input_sources.csv").is_file()
+
+
+def test_a_run_that_did_not_list_the_table_as_an_input_is_not_pushed_when_the_project_keeps_one(project, capsys, tmp_path):
+    (tmp_path / "data" / "data").mkdir()
+    (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+    assert run(project, "push", "--yes") == 1  # the fixture's manifest is from before the table was recorded at all
+    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
+    link_run(project, tmp_path)  # sealed after `input_sources` was recorded, but before the table was listed as an input
+    assert run(project, "push", "--yes") == 1
+    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()

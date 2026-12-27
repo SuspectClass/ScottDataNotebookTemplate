@@ -424,3 +424,76 @@ def test_the_input_files_go_where_the_report_reads_them_measured_from_the_clone(
     assert folder({}, code) == tmp_path / "work" / "data"  # a manifest that does not say: the usual place
     with pytest.raises(bootstrap_script.Failure, match="outside the folder"):
         folder({"report_contract": {"input_root": "../../elsewhere"}}, code)
+
+
+# -- this project's inputs: links, and the table of where each input came from ------------------------------------
+
+LINK = "https://links.example/big.parquet"
+
+
+def with_link(world, content=b"big,2\n", published_as=None, sources=True):
+    """The fixture's data publication, republished with one more input that is a link (not stored in Drive), and
+    optionally `data/input_sources.csv`; the run's manifest lists both big.parquet and a.csv as its inputs."""
+    data = world.tmp / "data2"
+    data.mkdir()
+    (data / "a.csv").write_text("a,1\n")
+    (data / "big.parquet").write_bytes(content)
+    files = [data / "a.csv", data / "big.parquet"]
+    if sources:
+        (data / "data").mkdir()
+        (data / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+        files.append(data / "data" / "input_sources.csv")
+    store = LocalStorage(world.tmp / "data-location2")
+    publish_data(plan_data(data, files, {"big.parquet": published_as or LINK}), store, report="demo")
+    manifest = json.loads(world.drive["manifest.json"])
+    manifest["inputs"] = {"a.csv": sha256_hex(b"a,1\n"), "big.parquet": sha256_hex(content),
+                          **({"data/input_sources.csv": sha256_hex(b"source_file,capture_basis,sha256\n")} if sources else {})}
+    raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    publication = json.loads(world.drive["publication.json"])
+    publication["manifest_sha256"] = sha256_hex(raw)
+    next(f for f in publication["files"] if f["path"] == "manifest.json")["sha256"] = sha256_hex(raw)
+    drive = {**world.drive, "manifest.json": raw, "publication.json": json.dumps(publication).encode()}
+    drive.update({e.path: store.read(e.path) for e in store.entries()})
+    return drive
+
+
+def test_an_input_published_as_a_link_is_downloaded_from_its_address_and_checked(world):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert (into / "data" / "big.parquet").read_bytes() == b"big,2\n" and (into / "data" / "a.csv").is_file()
+    assert LINK in world.requested
+
+
+def test_a_link_that_no_longer_answers_names_the_file_and_the_error_without_advice_about_signing_in(world, capsys):
+    drive = with_link(world)
+    assert run_script(world, "--into", str(world.tmp / "work"), "--no-run", drive=drive, links={}) == 1
+    err = capsys.readouterr().err
+    assert f"Downloading {LINK} failed: HTTP 404" in err and "sign-in" not in err and "shared publicly" not in err
+
+
+def test_a_link_whose_file_has_changed_is_refused_and_nothing_is_kept(world, capsys):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"other\n"}) == 1
+    assert "has changed since the run was made" in capsys.readouterr().err
+    assert not (into / "data" / "big.parquet").exists() and not (into / "data" / "big.parquet.part").exists()
+
+
+def test_the_table_of_where_inputs_came_from_is_fetched_like_any_input_because_the_manifest_lists_it(world):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert (into / "data" / "data" / "input_sources.csv").read_text() == "source_file,capture_basis,sha256\n"
+
+
+def test_runs_that_predate_the_table_are_fetched_without_it(world):
+    drive = with_link(world, sources=False)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert not (into / "data" / "data" / "input_sources.csv").exists()
+
+
+def test_an_input_root_that_is_the_folder_beside_the_clone_puts_the_files_there(tmp_path):
+    code = tmp_path / "work" / "code"
+    assert bootstrap_script.data_folder({"report_contract": {"input_root": ".."}}, code) == tmp_path / "work"
