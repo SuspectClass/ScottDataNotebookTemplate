@@ -175,8 +175,10 @@ def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None,
             made.append(("the downloaded data", folder))
         except (StorageError, OSError, ImportError) as error:
             shutil.rmtree(folder, ignore_errors=True)
-            print(f"error: could not download the data the publication names: {error}", file=sys.stderr)
-            if not (local_fallback and has_inputs(adapter, manifest)):
+            fall_back = local_fallback and has_inputs(adapter, manifest)
+            print(f"{'note' if fall_back else 'error'}: could not download the data the publication names: {error}",
+                  file=sys.stderr)
+            if not fall_back:
                 print("Give --input-root FOLDER to rerun on data you have.", file=sys.stderr)
                 return 2
             print(f"note: {adapter.input_directory(adapter.reports[0])} holds exactly the run's inputs, so the rerun "
@@ -191,7 +193,7 @@ def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None,
     print(f"Rerunning with the run's settings: {manifest['parameters']}", flush=True)
     output = Path(tempfile.mkdtemp(prefix=f"reproduce-{manifest['run_id']}-"))
     made.insert(0, ("the rerun", output))
-    identical, result = False, None
+    identical, result, rerun = False, None, None
     try:
         rerun = run(adapter.root, config=manifest["report_config"], report_id=manifest["report_id"],
                     output_root=output, parameters=manifest["parameters"],
@@ -209,6 +211,8 @@ def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None,
             print("Kept: " + "; ".join(f"{what} {folder}" for what, folder in made),
                   file=sys.stdout if identical else sys.stderr)
         if result:
+            if identical and not keep:  # do not point at a folder that is gone
+                result = result.replace(str(rerun), "removed")
             print(result)  # last, so that a run log ends with whether it matched
     return 0 if identical else 1
 

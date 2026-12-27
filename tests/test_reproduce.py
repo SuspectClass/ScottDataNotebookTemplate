@@ -94,6 +94,7 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {'VALUE': 1}" in output
     assert output.rstrip().endswith("Result:               identical")
+    assert str(tmp_path / "rerun") not in output  # it is not pointed at once it is deleted
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
