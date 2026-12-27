@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import local
 from .base import LocationError
+from .bootstrap import REPOSITORY, command
 from ..config import report_entries
 from .locations import Location, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
@@ -104,3 +105,24 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     if reference is None:
         raise LocationError(advice)
     return reference
+
+
+def reproduce_section(publication: str, ref: str) -> str:
+    """The guide's "Reproducibility check" section, or "" when the run was not given a publication to point at.
+
+    `publication` is the notebook parameter `REPRODUCE_PUBLICATION`, and `ref` is the tag of this repository that
+    holds the hosted script, so the guide's text does not change from one commit to the next. The wording is a
+    skeleton: a project makes it its own.
+    """
+    if not publication:
+        return ""
+    return (
+        "### Reproducibility check\n\n"
+        "Anyone can rerun this report from the code and data it was made from and check that the new outputs "
+        f"match the published ones. Once the [prerequisites](https://github.com/{REPOSITORY}#prerequisites) are "
+        "installed, run this in a terminal:\n\n"
+        f"```\n{command(ref, publication)}\n```\n\n"
+        "It downloads the published report, the code that produced it and the input data, installs the code's "
+        "locked environment, reruns the analysis and compares the results. It ends by saying whether the outputs "
+        "are identical."
+    )

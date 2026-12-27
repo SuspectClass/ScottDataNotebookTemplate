@@ -7,8 +7,15 @@
 `reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
 tree, lockfile, environment built from it, inputs), because a rerun from anything else proves
 nothing; with `--force` it runs anyway and the comparison reports what differed. It then reruns the
-report with the manifest's own settings (`poe execute`, into `exports/reproduced/`) and compares the rerun's sealed
-exports with the pulled ones (`poe compare-exports`). `checkout-run` moves to the commit the
+report with the manifest's own settings (`poe execute`, into a new temporary folder, which follows `TMPDIR`) and
+compares the rerun's sealed exports with the pulled ones (`poe compare-exports`). After an identical result the
+rerun is deleted, with any data downloaded for it, unless `--keep` is given; otherwise the paths are printed.
+
+The inputs: `--input-root FOLDER` reads them there. Without it, if the pulled folder's `publication.json` says
+where its data is published, the version matching the run is downloaded into a new temporary folder and read from
+there, which shows that the publication stands on its own. If that cannot be done and the report's own data
+folder holds exactly the run's inputs, that folder is used, with a note. A publication that names no data reads
+the report's data folder. `checkout-run` moves to the commit the
 manifest names, if the working tree is clean, and brings the environment in line with its lockfile. `poetry
 install` adds what is missing and fixes versions without removing optional groups. Only if installed packages
 still disagree with the lockfile does it say so and run `poetry sync`, which also removes those groups.
@@ -17,6 +24,8 @@ still disagree with the lockfile does it say so and run `poetry sync`, which als
 from __future__ import annotations
 
 import argparse
+import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,6 +40,10 @@ from .lockcheck import require_locked_environment
 from .run_manifest import file_digest
 from .runner import execute
 from .snapshot_adapter import SnapshotAdapter
+from .storage.base import StorageError
+from .storage.data import DATA_PUBLICATION, pull_data, version_matching
+from .storage.locations import data_location, load_locations, open_for_pull
+from .temporary import unusable_tmpdir
 
 
 @dataclass(frozen=True)
@@ -95,32 +108,109 @@ def check_checkout(manifest: dict[str, Any], facts: Facts, baseline: Path) -> li
     return problems
 
 
-def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None, force: bool = False,
-              adapter: SnapshotAdapter | None = None, run: Callable[..., Path] = execute) -> int:
-    """Rerun the published run `baseline` and compare; 0 identical, 1 differs, 2 could not be tried."""
-    manifest = sealed_manifest(baseline.expanduser().resolve())
-    adapter = adapter or SnapshotAdapter(project_root, manifest["report_config"], manifest["report_id"], read_defaults=False)
-    problems = check_checkout(manifest, gather_facts(adapter, manifest), baseline)
+def data_pointer(baseline: Path) -> str | None:
+    """Where the pulled publication says its input data is published, if it says."""
+    record = baseline / "publication.json"
+    if not record.is_file():
+        return None
+    pointer = json.loads(record.read_text(encoding="utf-8")).get("data")
+    return str(pointer["url"]) if pointer else None
+
+
+def fetch_data(url: str, destination: Path, *, manifest: dict[str, Any], project_root: Path) -> None:
+    """The version of the data published at `url` that holds the run's inputs, every file checked, in `destination`."""
+    locations, _ = load_locations(project_root / manifest["report_config"])
+    storage, label = open_for_pull(data_location(url, locations, None), project_root, manifest["report_id"],
+                                   record=DATA_PUBLICATION)
+    print(f"Downloading the input data the publication names, from {label}", flush=True)
+    pull_data(storage, destination, version=version_matching(storage, manifest["inputs"]))
+
+
+def has_inputs(adapter: SnapshotAdapter, manifest: dict[str, Any]) -> bool:
+    """Whether the report's data folder holds every input of the run, unchanged."""
+    folder = adapter.input_directory(adapter.reports[0])
+    return all((folder / name).is_file() and file_digest(folder / name) == digest
+               for name, digest in manifest["inputs"].items())
+
+
+def refused(problems: list[str], force: bool) -> bool:
+    """Say what is wrong with this checkout; True if that stops the rerun."""
     if problems and not force:
         print("This checkout is not what the run was made from, so a rerun would prove nothing:", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         print("(--force reruns anyway; the comparison then shows what differed.)", file=sys.stderr)
-        return 2
+        return True
     if problems:
         print("Rerunning anyway (--force); this checkout differs from the run:", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
+    return False
+
+
+def reproduce(baseline: Path, *, project_root: Path, review: Path | None = None, force: bool = False,
+              input_root: Path | None = None, keep: bool = False, data_to: Path | None = None,
+              local_fallback: bool = True, adapter: SnapshotAdapter | None = None,
+              run: Callable[..., Path] = execute) -> int:
+    """Rerun the published run `baseline` and compare; 0 identical, 1 differs, 2 could not be tried.
+
+    Downloaded data goes into `data_to` (a new or empty folder), else a new temporary folder. `local_fallback`
+    lets a failed download fall back to the report's data folder, if it holds exactly the run's inputs.
+    """
+    baseline = baseline.expanduser().resolve()
+    manifest = sealed_manifest(baseline)
+    adapter = adapter or SnapshotAdapter(project_root, manifest["report_config"], manifest["report_id"], read_defaults=False)
+    pointer = None if input_root else data_pointer(baseline)
+    pointer = pointer if manifest["inputs"] else None
+    made: list[tuple[str, Path]] = []  # what this rerun created, deleted after an identical result
+    if pointer and not force:  # everything but the inputs first, so that nothing is downloaded for a refusal
+        without = {**manifest, "inputs": {}}
+        if refused(check_checkout(without, gather_facts(adapter, without), baseline), force):
+            return 2
+    if pointer:
+        folder = data_to or Path(tempfile.mkdtemp(prefix="reproduce-data-"))
+        try:
+            fetch_data(pointer, folder, manifest=manifest, project_root=adapter.root)
+            input_root = folder
+            made.append(("the downloaded data", folder))
+        except (StorageError, OSError, ImportError) as error:
+            shutil.rmtree(folder, ignore_errors=True)
+            print(f"error: could not download the data the publication names: {error}", file=sys.stderr)
+            if not (local_fallback and has_inputs(adapter, manifest)):
+                print("Give --input-root FOLDER to rerun on data you have.", file=sys.stderr)
+                return 2
+            print(f"note: {adapter.input_directory(adapter.reports[0])} holds exactly the run's inputs, so the rerun "
+                  "reads that. It shows the code reproduces the run, not that the publication stands on its own.",
+                  file=sys.stderr)
+    if input_root:
+        adapter.configure_input_dir(input_root)
+    if refused(check_checkout(manifest, gather_facts(adapter, manifest), baseline), force):
+        for _, folder in made:
+            shutil.rmtree(folder, ignore_errors=True)
+        return 2
     print(f"Rerunning with the run's settings: {manifest['parameters']}", flush=True)
-    reruns = adapter.root / "exports" / "reproduced"  # beside the report's own exports, which a rerun must not replace
-    reruns.mkdir(parents=True, exist_ok=True)
-    rerun = run(adapter.root, config=manifest["report_config"], report_id=manifest["report_id"],
-                output_root=Path(tempfile.mkdtemp(prefix=f"{manifest['run_id']}-", dir=reruns)),
-                parameters=manifest["parameters"])
-    print()
-    comparison = compare_exports(baseline, rerun, project_root=adapter.root, adapter=adapter, review=review)
-    print(report(comparison, review=review, names=("published", "rerun")))
-    return 0 if comparison.identical else 1
+    output = Path(tempfile.mkdtemp(prefix=f"reproduce-{manifest['run_id']}-"))
+    made.insert(0, ("the rerun", output))
+    identical, result = False, None
+    try:
+        rerun = run(adapter.root, config=manifest["report_config"], report_id=manifest["report_id"],
+                    output_root=output, parameters=manifest["parameters"],
+                    **({"input_root": input_root} if input_root else {}))
+        print()
+        comparison = compare_exports(baseline, rerun, project_root=adapter.root, adapter=adapter, review=review)
+        result = report(comparison, review=review, names=("published", "rerun"))
+        identical = comparison.identical
+    finally:  # anything but an identical result is left to be looked at
+        if identical and not keep:
+            for _, folder in made:
+                shutil.rmtree(folder, ignore_errors=True)
+            print("Removed " + " and ".join(what for what, _ in made) + " (--keep keeps them).")
+        else:
+            print("Kept: " + "; ".join(f"{what} {folder}" for what, folder in made),
+                  file=sys.stdout if identical else sys.stderr)
+        if result:
+            print(result)  # last, so that a run log ends with whether it matched
+    return 0 if identical else 1
 
 
 def run_git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -182,14 +272,22 @@ def main(argv: list[str] | None = None) -> int:
     rerun.add_argument("baseline", type=Path, help="The pulled run (a sealed exports folder)")
     rerun.add_argument("--review", type=Path, help="Write an HTML review of any differences here")
     rerun.add_argument("--force", action="store_true", help="Rerun even if this checkout is not what made the run")
+    rerun.add_argument("--input-root", type=Path,
+                       help="Read the inputs here (default: download the data the publication names)")
+    rerun.add_argument("--keep", action="store_true", help="Keep the rerun and downloaded data after an identical result")
     checkout = commands.add_parser("checkout", help="Move to the commit and lockfile a pulled run names")
     checkout.add_argument("baseline", type=Path, help="The pulled run (a sealed exports folder)")
     args = parser.parse_args(argv)
     root = args.project_root.resolve()
+    if problem := unusable_tmpdir():
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     try:
         if args.command == "checkout":
             return checkout_run(args.baseline, root=root)
-        return reproduce(args.baseline, project_root=root, review=args.review, force=args.force)
+        return reproduce(args.baseline, project_root=root, review=args.review, force=args.force,
+                         input_root=args.input_root.expanduser().resolve() if args.input_root else None,
+                         keep=args.keep)
     except CompareError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

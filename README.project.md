@@ -34,6 +34,8 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
 | Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
 | Publish a finished run to a folder or Google Drive | `poetry run poe publications push` ([details](#publish-and-reproduce-a-run)) |
+| Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to <location>` |
+| Check that a publication reproduces, in one command | `poetry run poe reproduce-published --from <location>` |
 | Rerun a published run on another computer and check it matches | `poetry run poe publications pull --to ../pulled/run`, then `poetry run poe reproduce ../pulled/run` |
 | Update a template feature this project took | [the feature list](docs/FEATURES.md), [what this project vendored](docs/VENDORED_FEATURES.md) |
 
@@ -507,9 +509,34 @@ poetry run poe compare-exports ../pulled/run  # compare it with the report's own
 
 `reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
 tree, lockfile, environment, and the input files the manifest names), because a rerun from anything
-else proves nothing. It cannot see an input file the run did not read. It reruns into
-`exports/reproduced/` and ends with `Result: identical` or the differences (DOCX and PPTX
-files differing only in embedded timestamps count as equivalent).
+else proves nothing. It cannot see an input file the run did not read. It reruns into a new
+temporary folder and ends with `Result: identical` or the differences (DOCX and PPTX
+files differing only in embedded timestamps count as equivalent). An identical rerun is deleted
+unless you give `--keep`; otherwise its path is printed.
+
+If the publication names where its data is, `reproduce` downloads that data into a temporary folder
+and reruns on it, which shows that the publication stands on its own. `--input-root <folder>` reads
+a folder of yours instead. If the download fails (no Google packages or sign-in, say) and the
+report's data folder holds exactly the run's inputs, that folder is used and a note says so.
+
+#### Publish and check in one command
+
+```bash
+poetry run poe build-and-publish --to official --check-reproduce
+poetry run poe reproduce-published --from official
+```
+
+`build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
+before it deletes `exports/<report id>/`, runs the report and pushes it (`--skip-build` only pushes,
+`--dry-run` only checks). `reproduce-published` pulls the publication, downloads its data and reruns
+from your checkout, without moving it; from another commit it says so and compares anyway. Everything
+it made is deleted after an identical result unless `--keep` is given (`--dir` chooses where).
+
+#### Where temporary files go
+
+Reruns, pulled publications and downloaded data go in temporary folders made with Python's
+[`tempfile`](https://docs.python.org/3/library/tempfile.html#tempfile.mkdtemp), so `TMPDIR` moves
+them, for example to a larger disk. A `TMPDIR` that cannot be used stops the command.
 
 #### From nothing, with one command
 

@@ -56,6 +56,7 @@ def read_manifest(directory: Path) -> dict | None:
 
 def write_manifest(directory: Path, manifest: dict) -> None:
     """Write the manifest through a temporary file in the same folder, so it is replaced whole or not at all."""
+    # beside the manifest, not under TMPDIR: the replace must stay on one filesystem to be atomic
     handle, temporary = tempfile.mkstemp(dir=directory, prefix=".manifest-", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:

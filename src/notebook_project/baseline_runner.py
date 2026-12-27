@@ -239,6 +239,7 @@ class BaselineRunner(ABC):
     @contextmanager
     def capture_workspace(self, parent: Path):
         # Retain interrupted/failed workspaces for diagnosis; remove only on success.
+        # Beside the snapshot, not under TMPDIR, so that what is kept is found with it.
         path = Path(tempfile.mkdtemp(prefix=".snapshot-work-", dir=parent))
         try:
             yield str(path)

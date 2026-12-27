@@ -160,6 +160,7 @@ def pull_data(storage: Storage, destination: Path, *, version: str | None = None
         raise PublishError(f"Destination must be new or empty: {destination}")
     publication = read_data_publication(storage, version)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    # beside the destination, not under TMPDIR: the files are then moved, not copied, into place
     partial = Path(tempfile.mkdtemp(prefix=f".{destination.name}-partial-", dir=destination.parent))
     try:
         total = 0

@@ -70,6 +70,7 @@ def finish_docx(
     ET.register_namespace("wp", ns["wp"])
     ET.register_namespace("a", "http://schemas.openxmlformats.org/drawingml/2006/main")
     ET.register_namespace("pic", ns["pic"])
+    # beside the document, not under TMPDIR: it replaces the original in one step
     with tempfile.NamedTemporaryFile(dir=docx_path.parent, suffix=".docx", delete=False) as temp_file:
         temporary_docx = Path(temp_file.name)
     try:
