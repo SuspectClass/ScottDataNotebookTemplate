@@ -1,8 +1,7 @@
 """A small throwaway project that the publishing, comparing and reproducing tests share."""
 
 CONFIG = """
-[[reports]]
-id = "demo"
+[reports.demo]
 source = "notebooks/demo.py"
 slug = "demo"
 title = "Demo"

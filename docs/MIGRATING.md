@@ -32,7 +32,7 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 
 | Copied file | Now |
 | --- | --- |
-| `config.py`: `Report`, loading, parameters | `civic_notebook_tools.project.registry` |
+| `config.py`: `Report`, `report_entries`, loading, parameters | `civic_notebook_tools.project.registry` |
 | `config.py`: `safe_name`, `relative_path`, `location_path`, `expand_inputs` | `civic_notebook_tools.project.paths` |
 | `config.py`: `shared_root`, `location_base` | `civic_notebook_tools.project.worktree` |
 | `run_manifest.py`, `seal.py`, `input_files.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
@@ -57,6 +57,12 @@ keeps those function names, so callers do not change. The template's
 Change the imports in your **notebooks** too, such as
 `from civic_notebook_tools.authoring.figures import FigureManager`. Saved outputs keep the same
 format, so notebooks do not need to be rerun for that.
+
+The registry may be written either way: a `[reports.<id>]` table for each report, or the older
+`[[reports]]` list, which the library keeps reading because saved snapshot captures use it. If a
+report sets `guide_location`, your report class needs that field, as `TemplateReport` has; the
+library's `Report` does not, and refuses a key it does not know. The copied `storage/guide.py`
+takes `report_entries` from `civic_notebook_tools.project.registry`.
 
 ## 3. Change imports in the files you still copy
 
@@ -112,7 +118,7 @@ class Registry(ReportRegistry):
         return report
 ```
 
-The template's `TemplateReport`, with its `slug`, `required_templates` and `guide_sections`, is in
+The template's `TemplateReport`, with its `slug`, `required_templates`, `guide_sections` and `guide_location`, is in
 `src/notebook_project/config.py`. Keep it, and its `Registry`, to write reports as before. That
 `Registry` also has `check_slug`; override it to allow other report file names.
 

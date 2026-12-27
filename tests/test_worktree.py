@@ -7,8 +7,7 @@ import pytest
 from notebook_project.config import load_reports, location_base, output_directory, shared_root
 from notebook_project.snapshot_adapter import SnapshotAdapter
 
-CONFIG = '''[[reports]]
-id = "example"
+CONFIG = '''[reports.example]
 source = "notebooks/example.py"
 slug = "example"
 title = "Example"

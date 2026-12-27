@@ -182,16 +182,25 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
 
 def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, data: dict[str, str] | None = None,
             pin: bool = True, allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
-            now: Callable[[], datetime] = _now) -> PublishResult:
+            now: Callable[[], datetime] = _now, replaces: str | None = None) -> PublishResult:
     """Publish a sealed folder's artifacts and manifest; update a location in place if it has one.
 
     `data` says where the input data is published (`{"url": ..., "record_id": ...}`: the data location and the id of
-    its data-publication.json), so someone with only this publication can find it."""
+    its data-publication.json), so someone with only this publication can find it. `replaces` is the earlier id of a
+    renamed report, whose publication this one may take the place of."""
     plan = plan_folder(folder, allow_dirty=allow_dirty, strict=strict)
     existing = _head_publication(storage)
     if existing is not None and "versioning" not in storage.capabilities and not allow_unversioned:
         raise PublishError("This location keeps no version history, so an in-place update could not be "
                            "rolled back. Pass allow_unversioned to update it anyway.")
+
+    if existing is not None and storage.stat(MANIFEST) is not None:
+        held = json.loads(storage.read(MANIFEST)).get("report_id")
+        made_by = json.loads(plan.manifest_bytes).get("report_id")
+        if held and made_by and held not in (made_by, replaces):  # one report must not take another's place
+            raise PublishError(f"This location holds a publication of the report {held!r}, not {made_by!r}; "
+                               f"publish each report to its own location (if the report {held!r} was renamed, "
+                               f"push with --replaces {held})")
 
     result = PublishResult(strays=list(plan.strays))
     result.written, result.unchanged, records = write_files(storage, [
