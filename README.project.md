@@ -16,6 +16,10 @@ The instructions below describe how to run and maintain this project.
 
 ## What you can do
 
+Commands here are written as `poetry run poe ...`. To type just `poe ...`, activate the project's
+environment in your shell (bash or zsh) with `eval $(poetry env activate)`, and `deactivate` when you
+are done. Do this in the checkout or worktree you are working in.
+
 Run `poetry run poe` to list every task with a one-line description. The baseline tool
 is a task too: `poetry run poe snapshot help` lists its commands.
 

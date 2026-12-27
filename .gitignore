@@ -21,6 +21,8 @@ __pycache__/
 build/
 dist/
 .DS_Store
+# macOS writes these beside files on FAT and other drives that cannot hold their metadata
+._*
 
 # Per-clone setup state and Poetry configuration
 /.project-setup.json

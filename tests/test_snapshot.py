@@ -917,7 +917,7 @@ def test_git_not_installed_is_recorded_as_unavailable(project,monkeypatch):
 
 def test_a_failing_git_stops_the_capture_with_its_message_unless_skipped(project,capsys):
     (project/'.git').mkdir()  # a directory that is not a valid repository: git itself fails
-    with pytest.raises(RuntimeError,match=r'git rev-parse.*failed.*--no-git'):
+    with pytest.raises(RuntimeError,match=r'(?s)git rev-parse.*failed.*--no-git'):
         capture(project)
     assert not (project/'.snapshots/first').exists()
     prefix=['--project-root',str(project)]
