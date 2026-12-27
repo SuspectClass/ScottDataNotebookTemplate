@@ -11,6 +11,7 @@ import webbrowser
 
 from .snapshot_adapter import SnapshotAdapter
 from .snapshot_base import describe_input_changes
+from .temporary import unusable_tmpdir
 
 
 # Long help text lives here: `snapshot help [command]` is the command reference.
@@ -130,6 +131,9 @@ def parser_and_commands():
 def main(argv=None):
     parser, commands = parser_and_commands()
     args = parser.parse_args(argv)
+    if problem := unusable_tmpdir():
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     if args.command in {None, "help"}:
         topic = getattr(args, "topic", None)
         if topic and topic not in commands:

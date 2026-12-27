@@ -1,13 +1,16 @@
 """Reproducing a published run: is this the right checkout, rerun with the run's settings, compare."""
 
 import re
+import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
 
 from notebook_project.reproduce import Facts, check_checkout, checkout_run, gather_facts, main, reproduce
 from notebook_project.run_manifest import file_digest
+from notebook_project.storage.base import StorageError
 from tests.test_compare import make_folder
 
 COMMIT = "a" * 40
@@ -86,10 +89,12 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
 
     assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run) == 0
     assert (seen["config"], seen["report_id"], seen["parameters"]) == ("config/reports.toml", "demo", PARAMETERS)  # the manifest's own
-    assert seen["output_root"].parent == adapter.root / "exports" / "reproduced"  # not the report's own exports
+    assert seen["output_root"].parent == Path(tempfile.gettempdir())  # under TMPDIR, not the project
+    assert not seen["output_root"].exists() and "input_root" not in seen  # identical: deleted
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {'VALUE': 1}" in output
     assert output.rstrip().endswith("Result:               identical")
+    assert str(tmp_path / "rerun") not in output  # it is not pointed at once it is deleted
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
@@ -122,6 +127,86 @@ def test_the_command_refuses_a_folder_that_is_not_a_sealed_run(tmp_path, capsys)
     (tmp_path / "plain").mkdir()
     assert main(["--project-root", str(tmp_path), "run", str(tmp_path / "plain")]) == 2
     assert "Not a sealed exports folder" in capsys.readouterr().err
+
+
+def test_keep_or_a_difference_leaves_the_rerun_and_says_where(pulled, tmp_path, adapter, monkeypatch, capsys):
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda *_: matching_facts())
+    outputs = []
+
+    def fake_run(root, **kwargs):
+        outputs.append(kwargs["output_root"])
+        return rerun_folder(tmp_path / str(len(outputs)))
+
+    assert reproduce(pulled, project_root=adapter.root, adapter=adapter, run=fake_run, keep=True) == 0
+    assert outputs[0].is_dir() and f"Kept: the rerun {outputs[0]}" in capsys.readouterr().out
+
+
+# -- the data a publication names -------------------------------------------------------------------
+
+
+@pytest.fixture
+def pointed(tmp_path, adapter, monkeypatch):
+    """A pulled publication naming its data, with a fake download; facts are those of the data folder read."""
+    data = adapter.root.parent / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("a")
+    inputs = {"a.csv": file_digest(data / "a.csv")}
+    baseline = make_folder(tmp_path / "published", git={"commit": COMMIT, "clean": True}, lock_sha256=LOCK, inputs=inputs)
+    (baseline / "publication.json").write_text(json.dumps({"data": {"url": "published/data"}}))
+    downloads = []
+
+    def fetch(url, destination, **_):
+        downloads.append((url, destination))
+        destination.mkdir(exist_ok=True)
+        (destination / "a.csv").write_text("a")
+
+    monkeypatch.setattr("notebook_project.reproduce.fetch_data", fetch)
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda adapter, manifest: matching_facts(inputs=manifest["inputs"]))
+    seen = {}
+
+    def run(root, **kwargs):
+        seen.update(kwargs)
+        return make_folder(tmp_path / "rerun", run_id="r2", git={"commit": COMMIT, "clean": True}, lock_sha256=LOCK, inputs=inputs)
+
+    return baseline, run, downloads, seen
+
+
+def test_the_data_a_publication_names_is_downloaded_read_and_deleted(pointed, adapter):
+    baseline, run, downloads, seen = pointed
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run) == 0
+    ((url, folder),) = downloads
+    assert url == "published/data" and seen["input_root"] == folder and not folder.exists()
+
+
+def test_an_input_root_is_read_and_nothing_is_downloaded(pointed, adapter):
+    baseline, run, downloads, seen = pointed
+    mine = adapter.root.parent / "data"
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run, input_root=mine) == 0
+    assert downloads == [] and seen["input_root"] == mine and (mine / "a.csv").is_file()
+
+
+def test_a_failed_download_falls_back_to_matching_local_data_only_where_allowed(pointed, adapter, monkeypatch, capsys):
+    baseline, run, _, seen = pointed
+
+    def fail(*_, **__):
+        raise StorageError("not signed in")
+
+    monkeypatch.setattr("notebook_project.reproduce.fetch_data", fail)
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run, local_fallback=False) == 2
+    assert seen == {} and "Give --input-root" in capsys.readouterr().err
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run) == 0
+    assert "input_root" not in seen and "not that the publication stands on its own" in capsys.readouterr().err
+    seen.clear()
+    (adapter.root.parent / "data" / "a.csv").write_text("changed")
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run) == 2
+    assert seen == {}
+
+
+def test_nothing_is_downloaded_for_a_checkout_that_is_refused(pointed, adapter, monkeypatch):
+    baseline, run, downloads, _ = pointed
+    monkeypatch.setattr("notebook_project.reproduce.gather_facts", lambda *_: matching_facts(commit="b" * 40, inputs={}))
+    assert reproduce(baseline, project_root=adapter.root, adapter=adapter, run=run) == 2
+    assert downloads == []
 
 
 # -- checkout-run, against a throwaway repository ---------------------------------------------------

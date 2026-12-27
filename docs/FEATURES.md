@@ -113,7 +113,7 @@ packages differ from `poetry.lock`.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
+| Copy as is | `pkg/runner.py`, `pkg/cli.py`, `pkg/temporary.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
@@ -225,7 +225,7 @@ may override to add what describes the run (such as a manifest) so every run has
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/baseline_runner.py`, `pkg/ignore_patterns.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
-| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
+| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/temporary.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
 | Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting and `directory`, where captures are kept) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
 | Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
@@ -375,7 +375,9 @@ only `complete` as one run's output.
 version history, fetches it back checked against `publication.json`, verifies and rolls back.
 `poe data` publishes and fetches the input files a run read. `poe reproduce` and `poe checkout-run`
 rerun a pulled run from the commit and lockfile its manifest names and compare the result
-(`poe compare-exports`, which uses the snapshot comparison engine). `scripts/bootstrap.sh` and
+(`poe compare-exports`, which uses the snapshot comparison engine). `poe reproduce` reruns in a temporary folder
+(`TMPDIR`), deleted after an identical result, and downloads the data a publication names unless given
+`--input-root`. `poe build-and-publish` and `poe reproduce-published` chain the publish and check steps. `scripts/bootstrap.sh` and
 `scripts/bootstrap.py` do all of it from nothing with one `curl` line. A report's guide can carry that
 line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
@@ -386,10 +388,10 @@ given as a path such as `./name`), so a misspelled name does not publish into a 
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
 | Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
-| Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py` (the `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
+| Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
@@ -477,11 +479,15 @@ report_export.py   -> config, data_methods_export, deferred_markdown, report_dis
 interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
 runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
-cli.py             -> config, ignore_patterns, runner
+cli.py             -> config, ignore_patterns, runner, temporary
+temporary.py       (no package imports)
+compare.py         -> baseline_runner, config, run_manifest, snapshot_adapter, temporary
+reproduce.py       -> compare, git_provenance, lockcheck, run_manifest, runner, snapshot_adapter, storage, temporary
+publish_cli.py     -> cli, compare, config, git_provenance, lockcheck, reproduce, storage, temporary
 snapshot_base.py    -> baseline_runner, git_provenance
 seal.py            -> config, ignore_patterns, lockcheck, run_manifest, unredacted
 snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
-snapshot_cli.py    -> snapshot_adapter, snapshot_base
+snapshot_cli.py    -> snapshot_adapter, snapshot_base, temporary
 ```
 
 `kernel.py` is not imported; the runner and the snapshot adapter launch it as the
