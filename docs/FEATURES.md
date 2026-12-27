@@ -400,6 +400,20 @@ stand-in for the Drive API (`tests/test_storage_gdrive.py`).
 
 ---
 
+## 17. Remove a worktree with its environment
+
+`poetry run poe worktree-remove NAME_OR_PATH [--force] [--delete-branch]` removes a linked Git
+worktree and the Poetry environment made for it, which `git worktree remove` alone leaves behind.
+See "From a Git worktree" in the README.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/worktree_remove.py` |
+| Poe task | `worktree-remove` |
+| Tests | `tests/test_worktree_remove.py` |
+| Agent rules | the worktree line in "Data and repository hygiene" in `AGENTS.project.md` |
+| Depends on | nothing else here; Git and Poetry on `PATH` |
+
 ## Tracking what a project has vendored
 
 Each project that copies features keeps `docs/VENDORED_FEATURES.md`. It is the
@@ -483,6 +497,7 @@ deferred_markdown.py -> report_display
 runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
 cli.py             -> config, ignore_patterns, runner, temporary
 temporary.py       (no package imports)
+worktree_remove.py (no package imports)
 compare.py         -> baseline_runner, config, run_manifest, snapshot_adapter, temporary
 reproduce.py       -> compare, git_provenance, lockcheck, run_manifest, runner, snapshot_adapter, storage, temporary
 publish_cli.py     -> cli, compare, config, git_provenance, lockcheck, reproduce, storage, temporary
