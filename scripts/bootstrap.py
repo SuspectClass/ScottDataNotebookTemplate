@@ -104,7 +104,6 @@ class Source:
     url: str
     opener: Opener = open_url
     token: str | None = None
-    google: bool = True  # False for a link: a file downloaded from its own address, not from Drive
 
     def download(self, file_id: str, destination: Path | None, sha256: str | None,
                  on_bytes: Callable[[int], None] | None = None) -> bytes:
@@ -140,18 +139,16 @@ class Source:
         if sha256 is not None and hasher.hexdigest() != sha256:
             if part:
                 part.unlink(missing_ok=True)
-            if not self.google:
-                raise Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
-                              "the run was made.")
-            raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
-                          "Google limits downloads of popular files; try again in a while.")
+            raise self.mismatch(file_id)
         if part and destination:
             part.replace(destination)
         return b"".join(kept)
 
+    def mismatch(self, file_id: str) -> Failure:
+        return Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
+                       "Google limits downloads of popular files; try again in a while.")
+
     def refused(self, file_id: str, code: int) -> Failure:
-        if not self.google:
-            return Failure(f"Downloading {file_id} failed: HTTP {code}")
         if self.token and code == 401:
             return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
                            "get a new one.")
@@ -160,6 +157,17 @@ class Source:
         if code in (401, 403, 404):
             return NotPublic(SIGN_IN)
         return Failure(f"Downloading file {file_id} failed: HTTP {code}")
+
+
+class LinkSource(Source):
+    """A linked input: one file at its publisher's own `https` address, fetched without any sign-in."""
+
+    def mismatch(self, file_id: str) -> Failure:
+        return Failure(f"{file_id} is not the file the run read (its sha256 differs), so it has changed since "
+                       "the run was made.")
+
+    def refused(self, file_id: str, code: int) -> Failure:
+        return Failure(f"Downloading {file_id} failed: HTTP {code}")
 
 
 class Bar:
@@ -261,7 +269,9 @@ def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destinati
         if "id" in record:
             source.download(record["id"], destination / safe_path(name), digest, bar.advance)
         elif record.get("url"):
-            Source(record["url"], source.opener, None, google=False).download(
+            if not record["url"].startswith("https://"):
+                raise Failure(f"The link for {name} is not an https:// address: {record['url']}")
+            LinkSource(record["url"], source.opener).download(
                 record["url"], destination / safe_path(name), digest, bar.advance)
         else:
             raise Failure(f"The published data has neither a file nor a link for {name}")

@@ -503,3 +503,12 @@ def test_runs_that_predate_the_table_are_fetched_without_it(world):
 def test_an_input_root_that_is_the_folder_beside_the_clone_puts_the_files_there(tmp_path):
     code = tmp_path / "work" / "code"
     assert bootstrap_script.data_folder({"report_contract": {"input_root": ".."}}, code) == tmp_path / "work"
+
+
+def test_a_link_that_is_not_https_is_refused_without_being_opened(world, capsys):
+    drive = with_link(world)
+    record = json.loads(drive["data-publication.json"])
+    next(f for f in record["files"] if f["path"] == "big.parquet")["url"] = "file:///etc/hosts"
+    drive["data-publication.json"] = json.dumps(record).encode()
+    assert run_script(world, "--into", str(world.tmp / "work"), "--no-run", drive=drive) == 1
+    assert "not an https:// address" in capsys.readouterr().err and "file:///etc/hosts" not in world.requested
