@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
 from civic_notebook_tools.provenance.run_manifest import COMPLETE
 from civic_notebook_tools.provenance.seal import FolderDifferences, absolute_paths, compare_folder
 from civic_notebook_tools.provenance.unredacted import MARKER
@@ -111,7 +112,8 @@ def plan_folder(folder: Path, *, allow_dirty: bool = False, strict: bool = False
     manifest = json.loads(manifest_bytes)
     check_manifest_publishable(manifest, allow_dirty=allow_dirty)
 
-    listed = manifest.get("artifacts") or {}
+    listed = {name: digest for name, digest in (manifest.get("artifacts") or {}).items()
+              if not matches_ignore_patterns(name)}  # not published, even if an earlier seal listed it
     paths = {name: normalize_path(name) for name in listed}  # a listed path must stay inside the folder
     found = compare_folder(folder, manifest)
     problems = FolderDifferences(found.missing, [], found.changed).problems()

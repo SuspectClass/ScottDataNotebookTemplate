@@ -35,7 +35,8 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 | `config.py`: `Report`, `report_entries`, loading, parameters | `civic_notebook_tools.project.registry` |
 | `config.py`: `safe_name`, `relative_path`, `location_path`, `expand_inputs` | `civic_notebook_tools.project.paths` |
 | `config.py`: `shared_root`, `location_base` | `civic_notebook_tools.project.worktree` |
-| `run_manifest.py`, `seal.py`, `input_files.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
+| `ignore_patterns.py` | `civic_notebook_tools.project.ignore_patterns` |
+| `run_manifest.py`, `seal.py`, `input_files.py`, `input_sources.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
 | `report_display.py`, `figures.py`, `report_templates.py`, `deferred_markdown.py`, `table_metadata.py` | `civic_notebook_tools.authoring.<same name>` |
 
 Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
@@ -92,7 +93,9 @@ class SnapshotAdapter(SnapshotBase):
         self.sealed_inputs[label] = self.seal(label, exports)["inputs"]
 ```
 
-The manifest has the same fields as before.
+The manifest has the same fields as before. A report with `input_sources` also needs that field on your report
+class, as `TemplateReport` has, and your adapter checks and records the table around the seal; the template's
+`finalize_exports` is the example.
 
 ## Customizing
 
@@ -147,6 +150,8 @@ and set `sealer_class = ProjectSealer`.
 
 ## Behavior changes
 
+- **Operating-system files:** `.DS_Store` and `._*` files are never inputs or outputs. `Sealer.ignored_names`
+  holds name patterns, so add yours to the library's `IGNORED` rather than replacing it.
 - **Lock check:** a package the lock takes from Git must now be installed from the locked commit.
   A matching version number is no longer enough.
 - **Error messages** name the library's modules.

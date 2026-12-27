@@ -279,22 +279,12 @@ deferred_markdown(render_markdown_template("summary", globals(), notebook_path=n
 # %% tags=["report_internal"]
 # The guide's "Reproducibility check". It is written only when the run was given the publication to point at
 # (REPRODUCE_PUBLICATION: set the location in `[storage] guide_location`, see the README), and names the script
-# by a tag, so the guide's text does not change from one commit to the next. The wording is a skeleton: a project
-# makes it its own.
-from notebook_project.storage.bootstrap import REPOSITORY, command as reproduce_command
+# by a tag, so the guide's text does not change from one commit to the next. The wording is in
+# `reproduce_section`: a project makes it its own.
+from notebook_project.storage.guide import reproduce_section
 
 GUIDE_REPRODUCE_REF = "reproduce-v1"  # the tag of this repository that holds the hosted script
-GUIDE_REPRODUCE_SECTION = (
-    "### Reproducibility check\n\n"
-    "Anyone can rerun this report from the code and data it was made from and check that the new outputs "
-    f"match the published ones. Once the [prerequisites](https://github.com/{REPOSITORY}#prerequisites) are "
-    "installed, run this in a terminal:\n\n"
-    f"```\n{reproduce_command(GUIDE_REPRODUCE_REF, REPRODUCE_PUBLICATION)}\n```\n\n"
-    "It downloads the published report, the code that produced it and the input data, installs the code's "
-    "locked environment, reruns the analysis and compares the results. It ends by saying whether the outputs "
-    "are identical."
-    if REPRODUCE_PUBLICATION else ""
-)
+GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)
 
 # %%
 # Render after all calculations; both documents are exported from the finished run.

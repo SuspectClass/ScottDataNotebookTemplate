@@ -31,6 +31,7 @@ from .baseline_runner import BaselineRunner
 from .config import load_report, output_directory
 from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE, read_manifest
 from .snapshot_adapter import SnapshotAdapter
+from .temporary import unusable_tmpdir
 
 NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
 
@@ -181,6 +182,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Sealed exports folder to check (default: the report's exports, <output_root>/<report id>)")
     parser.add_argument("--review", type=Path, help="Write an HTML review of the differences here")
     args = parser.parse_args(argv)
+    if problem := unusable_tmpdir():
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     try:
         root = args.project_root.resolve()
         candidate = args.candidate or report_exports(root, args.baseline.expanduser().resolve())

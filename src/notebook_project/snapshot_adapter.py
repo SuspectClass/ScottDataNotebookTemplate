@@ -5,7 +5,9 @@ import os
 import tomllib
 
 from .config import effective_parameters, load_reports, location_base, relative_path, shared_root
+from civic_notebook_tools.provenance import input_sources
 from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
+from civic_notebook_tools.provenance.run_manifest import read_manifest
 from civic_notebook_tools.provenance.seal import Run, Sealer
 from .snapshot_base import SnapshotBase, check_report_ids, parse_snapshot_settings, saved_selection, snapshot_directory, snapshot_timeout
 
@@ -138,7 +140,18 @@ class SnapshotAdapter(SnapshotBase):
     def finalize_exports(self, label, exports):
         # Every run ends with its exports sealed: a manifest of what is in them and what made
         # them. A capture's per-report folder is then a sealed run folder too.
+        report = self.members[label][0]
+        rows = []
+        if report.input_sources:  # checked before the seal, so that a bad row stops the run
+            table = relative_path(report.input_sources).as_posix()
+            input_root = self.input_directory(report).resolve()
+            recorded = (read_manifest(exports) or {}).get("inputs")
+            rows = input_sources.describe(input_root, recorded, table) if recorded else []
+            if rows:
+                input_sources.record_table_as_input(exports, input_root, table)
         self.sealed_inputs[label] = self.seal(label, exports)["inputs"]
+        if rows:
+            input_sources.record(exports, rows)
 
     def _artifact_value(self, path):
         """Compare each run's sealed manifest by what was asked of the run, not what it ran on.

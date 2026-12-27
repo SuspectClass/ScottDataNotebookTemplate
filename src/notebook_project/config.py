@@ -23,6 +23,7 @@ class TemplateReport(Report):
     slug: str  # the report's file name
     required_templates: list[str]
     guide_sections: list[str] = field(default_factory=list)
+    input_sources: str | None = None  # a table under the input root saying where each input came from
     guide_location: str | None = None  # the location whose publication the guide's reproduce command names (see storage/guide.py)
 
     @property

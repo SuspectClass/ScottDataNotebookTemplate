@@ -7,8 +7,10 @@ import sys
 import tempfile
 from . import labels
 from .config import load_report
+from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
 from .storage.base import StorageError
 from .storage.guide import PARAMETER
+from .temporary import unusable_tmpdir
 from .runner import clean_exports, commit_summary, execute, materialize
 
 
@@ -52,7 +54,8 @@ def _smoke(root: Path, run: Path) -> Path:
     import csv
     manifest = json.loads((run / "manifest.json").read_text())
     if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
-            str(path.relative_to(run)) for path in run.rglob("*") if path.is_file() and path.name != "manifest.json"):
+            str(path.relative_to(run)) for path in run.rglob("*")
+            if path.is_file() and path.name != "manifest.json" and not matches_ignore_patterns(path)):
         raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
     with (run / "tables" / "election_summary.tsv").open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
@@ -75,7 +78,7 @@ def _smoke(root: Path, run: Path) -> Path:
     return run
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -104,8 +107,11 @@ def main() -> int:
             sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
             sub.add_argument("--destination", type=Path, default=Path("notebooks/example_report.ipynb"))
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     root = args.project_root.resolve()
+    if problem := unusable_tmpdir():
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     try:
         if args.command == "hygiene":
             hygiene(root)
