@@ -13,6 +13,7 @@
 
     [locations.official]
     data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
+    report = "synthetic-voting"     # the one report published here; commands then need only the location
 
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
 folder ids and personal paths stay out of the repository. A worktree without its own copy uses the
@@ -57,6 +58,7 @@ class Location:
     mode: str = "update"
     name: str | None = None  # None: given directly on the command line
     data: str | None = None  # the name of the location that holds the input data of what is published here
+    report: str | None = None  # the one report published here
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -78,7 +80,7 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
         mode = table.get("mode", "update")
         if "url" not in table or mode not in MODES:
             raise LocationError(f"Location {name!r} needs a url and a mode of {' or '.join(MODES)}")
-        locations[name] = Location(table["url"], mode, name, table.get("data"))
+        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"))
     for location in locations.values():
         if location.data is not None and location.data not in locations:
             raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "

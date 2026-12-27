@@ -206,7 +206,7 @@ project root by default. From elsewhere, use the CLI's global root option:
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
-`config/reports.toml` lists only what it changes (`[reports.parameters]`), and JSON overrides
+`config/reports.toml` lists only what it changes (`[reports.<id>.parameters]`), and JSON overrides
 given to `--parameters` win over both; a name the notebook does not have is an error at either level. The runner then injects reserved
 execution paths. No
 environment variables silently override report parameters. `--input-root`,
@@ -364,7 +364,7 @@ is not a capture, so it is listed under `without_manifest` and never deleted.
 
 Reports are registered once in `config/reports.toml`. Parameter defaults live in the
 notebook's `parameters` cell, which may hold only literals; adding a parameter means
-editing only the notebook. A report entry may add `[reports.parameters]` for the values
+editing only the notebook. A report entry may add `[reports.<id>.parameters]` for the values
 that differ from those defaults, so two reports can share one notebook: a variant of a
 report is another report with its own id, slug and artifact names (the example's
 `synthetic-voting-earlier` sets `FOCUS_ELECTION`).
@@ -439,6 +439,47 @@ the tracked file key by key, so folder ids and personal paths stay out of Git.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
 
+### One location per report
+
+A location holds one report's publication. With several reports, give each its own locations and
+say which report each holds:
+
+```toml
+[reports.synthetic-voting]
+guide_location = "official"      # what this report's guide tells readers to reproduce
+
+[locations.official]
+url = "published/official"
+report = "synthetic-voting"
+```
+
+(`[reports.synthetic-voting]` here stands for the report's existing table.) A command that names a
+location then needs no `--report`, and one that names only `--report` uses the default location if
+it holds that report, else the one location that does. A `--report` that disagrees with the location
+is refused, as is a push over a publication of another report.
+
+#### Rename a report or move its publication
+
+To **move** a publication, change the location's `url` (or add a location and point `guide_location`
+at it), run the report and push. The old publication stays where it was, and reproduce lines already
+handed out still point at it. A new Google Drive location needs `publications reserve` before the run.
+
+To **rename** a report, change its table name `[reports.<id>]` and the `report =` of its locations,
+commit, run it, and push once with the earlier id:
+
+```bash
+poetry run poe publications --report new-id push --replaces old-id
+```
+
+The publication keeps its address, so reproduce lines already handed out now reproduce the renamed
+report; `publications rollback` restores the earlier one. Also:
+
+- A `new` location lists only snapshots named for the current id. Pull an earlier one by giving its
+  folder to `--from`.
+- A reservation is recorded under the report id: run `publications reserve` again.
+- `exports/old-id/` is left behind; delete it by hand.
+- Snapshot comparisons show the old id removed and the new one added: check, then accept a new capture.
+
 ### The input data
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
@@ -501,12 +542,17 @@ Pandoc, as for [setup](docs/CLONING.md).
 #### The guide's reproducibility check
 
 The Data and Methods Guide can tell readers how to reproduce the report. Name the location whose
-publication the guide points at, in `config/reports.local.toml`:
+publication the report's guide points at, in its table in `config/reports.toml`:
 
 ```toml
-[storage]
-guide_location = "official"
+[reports.synthetic-voting]
+guide_location = "official"   # added to the report's existing table
 ```
+
+`[storage] guide_location` is the default for a report with none. To point a report elsewhere on
+one computer, repeat its table with only `guide_location` in `config/reports.local.toml`; nothing
+else of a report can be changed there. A location that declares `report` can only be the guide
+location of that report.
 
 The runner looks up that publication's address before the run starts and gives it to the notebook
 as the parameter `REPRODUCE_PUBLICATION`, which the manifest records so a rerun reuses it. The
