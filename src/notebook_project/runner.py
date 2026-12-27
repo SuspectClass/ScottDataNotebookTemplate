@@ -29,6 +29,24 @@ def materialize(source: Path, destination: Path) -> None:
     nbformat.write(notebook, destination)
 
 
+def output_allowed_inside(project_root: Path, inputs: Path, destination: Path, configured: Path) -> bool:
+    """Whether a destination that lies inside the input root is still acceptable.
+
+    Local change (the template refuses every such destination): this project's reports all read from the
+    folder that holds the checkout (``input_root = ".."``) and write beside their inputs, to ``../exports/<id>``,
+    which is not an input folder. So when the input root is a strict ancestor of the project, a destination
+    inside it is allowed if it is inside the report's configured output location (``configured``, the
+    registry's ``output_root``) or inside the project checkout. A project that is its own input root, an input
+    root elsewhere, and every other folder inside the input root stay protected. A destination that contains
+    the input root is refused by the caller.
+    """
+    root = project_root.resolve()
+    if inputs == root or not root.is_relative_to(inputs):
+        return False
+    inside_configured = configured != inputs and destination.is_relative_to(configured)  # not the whole input root
+    return inside_configured or destination.is_relative_to(root)
+
+
 def execute(project_root: Path, *, config: str = "config/reports.toml", report_id: str = "synthetic-voting",
             input_root: Path | None = None, output_root: Path | None = None,
             parameters: dict | None = None, timeout: int = 120, skip_git: bool = False,
@@ -56,7 +74,8 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     destination = output_directory(root, report, output_root)
     if timeout <= 0:
         raise ValueError("Cell timeout must be positive")
-    if destination == inputs or destination.is_relative_to(inputs) or inputs.is_relative_to(destination):
+    if inputs.is_relative_to(destination) or (destination.is_relative_to(inputs) and not output_allowed_inside(
+            root, inputs, destination, output_directory(root, report, None).parent)):
         raise ValueError("Output directory and input directory must not contain each other")
     if not (root / config).resolve().is_relative_to(root):
         raise ValueError("Report config must be inside the project root")
