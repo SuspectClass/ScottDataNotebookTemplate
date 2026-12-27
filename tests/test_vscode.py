@@ -22,3 +22,12 @@ def test_vscode_leaves_a_file_it_cannot_parse(tmp_path):
     with pytest.raises(SystemExit):
         cli.vscode(tmp_path)
     assert path.read_text() == "// mine\n{}"
+
+
+def test_the_command_writes_new_settings_under_the_project_root(tmp_path, capsys):
+    assert cli.main(["--project-root", str(tmp_path), "vscode"]) == 0
+    assert json.loads((tmp_path / ".vscode" / "settings.json").read_text()) == {
+        **cli.VSCODE_SETTINGS, "python.defaultInterpreterPath": sys.executable}
+    output = capsys.readouterr().out
+    assert sys.executable in output
+    assert all(extension in output for extension in cli.VSCODE_EXTENSIONS)
