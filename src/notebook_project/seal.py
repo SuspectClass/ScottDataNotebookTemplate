@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .config import relative_path
+from .ignore_patterns import ignored_files, matches_ignore_patterns
 from .lockcheck import require_locked_environment
 from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, RUN, SCHEMA_VERSION, UNSEALED, file_digest, read_manifest, write_manifest
 from .unredacted import unredacted_inputs
@@ -28,14 +29,12 @@ from .unredacted import unredacted_inputs
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
     from .snapshot_adapter import SnapshotAdapter
 
-IGNORED = {".DS_Store"}
-
 
 def produced_files(directory: Path) -> dict[str, str]:
     """Every file in the folder except the manifest itself, as ``{relative name: sha256}``."""
     return {path.relative_to(directory).as_posix(): file_digest(path)
             for path in sorted(directory.rglob("*"))
-            if path.is_file() and path.name not in IGNORED and path.name != MANIFEST_FILE
+            if path.is_file() and not matches_ignore_patterns(path) and path.name != MANIFEST_FILE
             and FAILED_DIR not in path.relative_to(directory).parts}
 
 
@@ -136,6 +135,8 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
         "pandoc": adapter.external_version("pandoc", "--version"),
         "artifacts": produced_files(exports),
     }
+    if left_out := ignored_files(exports):
+        print(f"Not part of the run (see ignore_patterns.py), so not listed: {', '.join(left_out)}")
     if found := absolute_paths(manifest):
         raise ValueError("The manifest would record absolute paths: " + ", ".join(found))
     write_manifest(exports, manifest)

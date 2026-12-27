@@ -224,7 +224,7 @@ may override to add what describes the run (such as a manifest) so every run has
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
+| Copy as is | `pkg/baseline_runner.py`, `pkg/ignore_patterns.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
 | Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
 | Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting and `directory`, where captures are kept) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
@@ -358,9 +358,9 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/ignore_patterns.py` (the files that are never part of a run: `.DS_Store`, `._*`), `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py` |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_ignore_patterns.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
 
@@ -462,11 +462,12 @@ Which package modules import which (derived from the code; check it with
 config.py            (no package imports)
 kernel.py            (no package imports)
 report_templates.py  (no package imports)
-baseline_runner.py   (no package imports)
+baseline_runner.py   -> ignore_patterns
 data_methods_export.py (no package imports)
 table_metadata.py    (no package imports)
 git_provenance.py    (no package imports)
-run_manifest.py      (no package imports)
+run_manifest.py      -> ignore_patterns
+ignore_patterns.py   (no package imports)
 lockcheck.py         (no package imports)
 unredacted.py        (no package imports)
 input_files.py     -> config, run_manifest
@@ -476,9 +477,9 @@ report_export.py   -> config, data_methods_export, deferred_markdown, report_dis
 interactive_report.py -> config, git_provenance, report_export, run_manifest
 deferred_markdown.py -> report_display
 runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
-cli.py             -> config, runner
+cli.py             -> config, ignore_patterns, runner
 snapshot_base.py    -> baseline_runner, git_provenance
-seal.py            -> config, lockcheck, run_manifest, unredacted
+seal.py            -> config, ignore_patterns, lockcheck, run_manifest, unredacted
 snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base
 ```

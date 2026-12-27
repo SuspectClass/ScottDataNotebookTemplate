@@ -194,6 +194,30 @@ def test_a_capture_made_when_reports_had_modes_still_loads(project):
     assert adapter.saved_adapter(run/'project',data).selected_report=='example'
 
 
+def test_operating_system_files_in_the_exports_do_not_stop_a_run_or_a_verification(project, tmp_path, monkeypatch):
+    adapter=SnapshotAdapter(project)
+    workspace=tmp_path/'scratch'
+    workspace.mkdir()
+    adapter.prepare_kernel(workspace/'jupyter')
+    real_mirror=SnapshotAdapter.make_mirror
+
+    def mirror_with_a_sidecar(self, root):
+        mirror=real_mirror(self, root)
+        exports=self.exports_directory(mirror)
+        exports.mkdir(parents=True)
+        (exports/'._stale.tsv').write_bytes(b'\xb0')  # what macOS leaves beside a copied file on a FAT volume
+        return mirror
+
+    with monkeypatch.context() as patched:
+        patched.setattr(SnapshotAdapter,'make_mirror',mirror_with_a_sidecar)
+        ran=adapter.execute_run('example/default',adapter.default_kernel_name,workspace)  # not refused as "not empty"
+    assert (ran.exports/'example.md').is_file()
+    adapter,run=capture(project)
+    (run/'example/default/exports/._example.md').write_bytes(b'\xb0')
+    (run/'example/default/exports/.DS_Store').write_text('junk')
+    assert adapter.verify(run)['runs']  # the folder still matches what was captured
+
+
 @pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
 def test_verification_rejects_corruption(project,fault):
     adapter,run=capture(project)
