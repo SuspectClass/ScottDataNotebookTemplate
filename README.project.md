@@ -27,6 +27,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | --- | --- |
 | Run the example report | `poetry run poe execute` |
 | Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
+| Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
 | Report tool versions for a bug report or validation record | `poetry run poe versions` |
 | Make my first baseline | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
@@ -149,6 +150,29 @@ materialize directly from the Python source, never from a possibly newer local
 notebook. Preserve the `parameters`, `report_internal`, and `markdown-template:`
 tags. Inspect [the fixture definitions](examples/data/README.md) before changing
 analysis assumptions.
+
+### Using VS Code
+
+Each checkout or worktree needs its own setup. In its folder, run:
+
+```bash
+poetry sync --with notebook,dev
+poetry run poe vscode
+```
+
+1. Install the Python, Jupyter, Jupytext Sync, Ruff and Mypy Type Checker extensions (`poe vscode` prints
+   their ids).
+2. Open the folder in VS Code. From the Command Palette, run **Python: Select Interpreter** and choose the
+   interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**.
+3. If the `.ipynb` does not exist yet, create it with `poetry run poe materialize`.
+4. Open the `.ipynb` and choose the same interpreter as its kernel.
+
+Jupytext Sync keeps the `.py` and `.ipynb` paired files in step when you save either one. Without it, VS Code
+does not synchronize them: save the notebook, then run `poetry run poe sync`.
+
+`poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it.
+It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this
+project's configuration. `poetry run poe check-static` runs the checks the commit hook runs.
 
 ## Execute and export
 
