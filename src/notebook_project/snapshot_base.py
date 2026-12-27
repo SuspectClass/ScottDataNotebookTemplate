@@ -421,7 +421,9 @@ class SnapshotBase(BaselineRunner):
             run = destination / label
             actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*")
                       if p.is_file() and not matches_ignore_patterns(p)}
-            if actual != record["artifact_sha256"]:
+            recorded = {name: digest for name, digest in record["artifact_sha256"].items()
+                        if not matches_ignore_patterns(name)}  # an earlier capture may have counted one
+            if actual != recorded:
                 raise ValueError(f"Snapshot artifacts/notebooks changed: {label}")
         if data["snapshot_format"] == FORMAT_PRESERVED and data["inputs"] != data["preserved"]["inputs"]:
             raise ValueError("Recorded inputs differ from preserved input inventory")

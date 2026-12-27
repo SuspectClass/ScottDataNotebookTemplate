@@ -9,6 +9,8 @@ import tomllib
 
 import jupytext
 
+from .ignore_patterns import matches_ignore_patterns
+
 RESERVED = {"PROJECT_ROOT", "INPUT_ROOT", "OUTPUT_ROOT", "TEMPLATE_NOTEBOOK_PATH", "REPORT_CONFIG", "REPORT_ID",
             "AUTOMATED_RUN"}  # AUTOMATED_RUN is injected as True by execute and snapshot runs
 
@@ -86,12 +88,13 @@ def location_base(project_root: Path, value: str | Path) -> Path:
 def expand_inputs(directory: Path, patterns: list[str]) -> list[Path]:
     """The input files a report declares: exact names, or glob patterns (``*``, ``?``, ``**``).
 
-    Every entry must match at least one file; directories are not inputs. Sorted, no duplicates.
+    Every entry must match at least one file; directories are not inputs, nor are operating-system files
+    (`ignore_patterns`). Sorted, no duplicates.
     """
     files: set[Path] = set()
     missing = []
     for pattern in patterns:
-        matches = [path for path in directory.glob(pattern) if path.is_file()]
+        matches = [path for path in directory.glob(pattern) if path.is_file() and not matches_ignore_patterns(path)]
         if not matches:
             missing.append(pattern)
         files.update(matches)

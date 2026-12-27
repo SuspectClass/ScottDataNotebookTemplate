@@ -1,10 +1,10 @@
 """Files that are never part of a run's outputs, whatever lists the files of a run.
 
-One list, so that sealing a run, copying it into its output folder, checking that folder, and
-capturing or comparing a snapshot all agree on what a run contains. Add a pattern here to
+One list, so that sealing a run, copying it into its output folder, checking that folder,
+capturing or comparing a snapshot, publishing, and matching input patterns all agree on which files count. Add a pattern here to
 leave a kind of file out everywhere.
 
-The first two are written by the operating system, not by the report: macOS puts a `.DS_Store`
+These are written by the operating system, not by the report: macOS puts a `.DS_Store`
 in a folder the Finder has opened, and stores a file's extended attributes in an AppleDouble
 `._<name>` file next to it on a volume that cannot hold them (FAT, exFAT, some network shares).
 A `._` file is not text, so it must not be sealed, published or read as a table.

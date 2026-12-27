@@ -218,6 +218,14 @@ def test_operating_system_files_in_the_exports_do_not_stop_a_run_or_a_verificati
     assert adapter.verify(run)['runs']  # the folder still matches what was captured
 
 
+def test_a_capture_that_recorded_an_operating_system_file_still_verifies(project):
+    adapter,run=capture(project)
+    record=json.loads((run/'manifest.json').read_text())
+    record['runs']['example/default']['artifact_sha256']['exports/.DS_Store']='0'*64  # captured before the list
+    (run/'manifest.json').write_text(json.dumps(record))
+    assert adapter.verify(run)['runs']
+
+
 @pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
 def test_verification_rejects_corruption(project,fault):
     adapter,run=capture(project)

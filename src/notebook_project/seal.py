@@ -60,7 +60,8 @@ def compare_folder(folder: Path, manifest: dict) -> FolderDifferences:
     checked when it is relied on, here after a run has copied its files into the exports. The
     answer is true at the moment it is given; a folder can change afterwards.
     """
-    listed = manifest.get("artifacts") or {}
+    listed = {name: digest for name, digest in (manifest.get("artifacts") or {}).items()
+              if not matches_ignore_patterns(name)}  # a run sealed by earlier code may list one
     present = produced_files(folder)
     return FolderDifferences(
         missing=sorted(set(listed) - set(present)),

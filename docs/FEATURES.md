@@ -93,7 +93,7 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/config.py` |
+| Copy as is | `pkg/config.py`, `pkg/ignore_patterns.py` |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
 | Tests | `tests/test_registry.py`, `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
 | Dependencies | none (standard library) |
@@ -459,7 +459,7 @@ Which package modules import which (derived from the code; check it with
 `grep -n "^from \." src/notebook_project/*.py`):
 
 ```text
-config.py            (no package imports)
+config.py            -> ignore_patterns
 kernel.py            (no package imports)
 report_templates.py  (no package imports)
 baseline_runner.py   -> ignore_patterns
