@@ -13,6 +13,35 @@ from .storage.guide import PARAMETER
 from .temporary import unusable_tmpdir
 from .runner import clean_exports, commit_summary, execute, materialize
 
+# Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.
+VSCODE_SETTINGS = {
+    "python.analysis.ignore": ["*"],
+    "ruff.importStrategy": "fromEnvironment",
+    "mypy-type-checker.importStrategy": "fromEnvironment",
+}
+VSCODE_EXTENSIONS = ("ms-python.python", "ms-toolsai.jupyter", "caenrigen.jupytext-sync", "charliermarsh.ruff", "ms-python.mypy-type-checker")
+
+
+def vscode(root: Path) -> None:
+    """Add this project's settings to .vscode/settings.json, keeping any others."""
+    path = root / ".vscode" / "settings.json"
+    settings = {}
+    if path.exists():
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise SystemExit(
+                f"{path} is not plain JSON ({error}); it is unchanged. "
+                "Remove its comments and trailing commas, then run this again."
+            )
+    # The environment running this task is the one VS Code should use, wherever Poetry created it.
+    settings = {**settings, **VSCODE_SETTINGS, "python.defaultInterpreterPath": sys.executable}
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {path}")
+    print("Install the VS Code extensions: " + ", ".join(VSCODE_EXTENSIONS))
+    print(f"Then run 'Python: Select Interpreter' ({sys.executable}) and 'Developer: Reload Window'.")
+
 
 def hygiene(root: Path) -> None:
     paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
@@ -89,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         "smoke": "Run the synthetic report end to end and check its outputs",
         "hygiene": "Check that generated or private files are not tracked by Git",
         "versions": "Print the Python, package and tool versions a run depends on",
+        "vscode": "Set up VS Code for this checkout (.vscode/settings.json)",
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
@@ -117,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
             hygiene(root)
         elif args.command == "versions":
             print("\n".join(f"{name}: {value}" for name, value in versions().items()))
+        elif args.command == "vscode":
+            vscode(root)
         elif args.command == "smoke":
             print(smoke(root))
         elif args.command == "materialize":

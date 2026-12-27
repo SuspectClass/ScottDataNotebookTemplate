@@ -54,6 +54,7 @@ clean-exports = { cmd = "notebook-project clean-exports", help = "Delete the rep
 materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copy from the tracked source" }
 sync = { cmd = "jupytext --sync notebooks/example_report.py", help = "Sync the notebook's .py source and .ipynb working copy (Jupytext)" }
 notebook = { cmd = "jupyter lab notebooks/example_report.ipynb", help = "Open the example notebook in JupyterLab" }
+vscode = { cmd = "notebook-project vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
 integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
 enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
 worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
