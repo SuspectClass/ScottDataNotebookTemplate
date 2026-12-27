@@ -358,9 +358,9 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/ignore_patterns.py` (the files that are never part of a run: `.DS_Store`, `._*`), `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py` |
+| Copy as is | `pkg/run_manifest.py`, `pkg/ignore_patterns.py` (the files that are never part of a run: `.DS_Store`, `._*`), `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py`, `pkg/input_sources.py` (where each input came from; off unless a report sets `input_sources`) |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_ignore_patterns.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Tests | `tests/test_run_manifest.py`, `tests/test_ignore_patterns.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_input_sources.py`, `tests/test_input_files_sources.py`, `tests/test_adapter_input_sources.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
 
@@ -388,7 +388,7 @@ given as a path such as `./name`), so a misspelled name does not publish into a 
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
 | Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
 | Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
@@ -472,7 +472,9 @@ run_manifest.py      -> ignore_patterns
 ignore_patterns.py   (no package imports)
 lockcheck.py         (no package imports)
 unredacted.py        (no package imports)
-input_files.py     -> config, run_manifest
+input_sources.py   -> run_manifest
+link_download.py   (no package imports)
+input_files.py     -> config, input_sources, run_manifest
 report_display.py  -> config
 figures.py         -> config, report_display, run_manifest
 report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates, run_manifest
@@ -486,7 +488,7 @@ reproduce.py       -> compare, git_provenance, lockcheck, run_manifest, runner, 
 publish_cli.py     -> cli, compare, config, git_provenance, lockcheck, reproduce, storage, temporary
 snapshot_base.py    -> baseline_runner, git_provenance
 seal.py            -> config, ignore_patterns, lockcheck, run_manifest, unredacted
-snapshot_adapter.py-> config, git_provenance, report_export, seal, snapshot_base
+snapshot_adapter.py-> config, git_provenance, input_sources, report_export, run_manifest, seal, snapshot_base
 snapshot_cli.py    -> snapshot_adapter, snapshot_base, temporary
 ```
 

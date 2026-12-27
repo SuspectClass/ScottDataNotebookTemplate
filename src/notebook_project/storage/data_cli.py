@@ -2,6 +2,7 @@
 
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
     poe data push --dry-run                   # what would be uploaded; nothing is written
+                                              # (inputs the run recorded as `link` are recorded as URLs, not uploaded)
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
     poe data pull --for-publication ../pulled/synthetic-voting   # the data that pulled publication was made from
 
@@ -80,8 +81,17 @@ def main(argv: list[str] | None = None) -> int:
                 raise PublishError(f"Not a sealed export folder (no {MANIFEST}): {run}")
             if manifest.get("report_id") not in (None, report_id):
                 raise PublishError(f"{run} was made by the report {manifest['report_id']!r}, not {report_id!r}")
-            files = plan_data(data_dir, files_of_run(manifest, data_dir))
-            megabytes = sum(f.size for f in files) / 1_000_000
+            links = {name: info.get("download_url", "") for name, info in (manifest.get("input_sources") or {}).items()
+                     if info.get("type") == "link"}
+            table = adapter.reports[0].input_sources
+            if table and table not in manifest.get("inputs", {}):
+                raise PublishError(f"{run} does not list {table} among its inputs (it was sealed before the report "
+                                   "named that table), so it does not say which inputs are links: pushing it would "
+                                   "upload every input, large ones included. Run the report again, then push.")
+            files = plan_data(data_dir, files_of_run(manifest, data_dir), links)
+            megabytes = sum(f.size for f in files if f.url is None) / 1_000_000
+            n_links = sum(f.url is not None for f in files)
+            linked = f"; {n_links} link(s) recorded as URLs, not stored" if n_links else ""
             if args.dry_run:
                 storage, label = open_for_push(location, project_root, report_id)
                 result = preview_data(files, storage)
@@ -90,18 +100,18 @@ def main(argv: list[str] | None = None) -> int:
                 print("\nDry run: nothing was published")
                 labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
                             ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} would be written, "
-                                      f"{len(result.unchanged)} unchanged)"),
+                                      f"{len(result.unchanged)} unchanged{linked})"),
                             ("Not in this data", ", ".join(result.orphaned) if result.orphaned else None))
                 return 0
-            if not args.yes and not confirmed(f"Publish {len(files)} data file(s) ({megabytes:,.1f} MB) from "
-                                              f"{data_dir.resolve()} to {location.name or location.url}?"):
+            if not args.yes and not confirmed(f"Publish {len(files) - n_links} data file(s) ({megabytes:,.1f} MB) from "
+                                              f"{data_dir.resolve()} to {location.name or location.url}{linked}?"):
                 print("Nothing was published.")
                 return 1
             storage, label = open_for_push(location, project_root, report_id)
             result = publish_data(files, storage, report=report_id, pin=args.pin)
             labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
                         ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} written, "
-                                  f"{len(result.unchanged)} unchanged)"),
+                                  f"{len(result.unchanged)} unchanged{linked})"),
                         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
             return 0
         storage, label = open_for_pull(location, project_root, report_id, record=DATA_PUBLICATION)
@@ -112,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             if manifest is None:
                 raise PublishError(f"Not a pulled publication (no {MANIFEST}): {args.publication}")
             version = version_matching(storage, manifest["inputs"])
-        pulled = pull_data(storage, destination, version=version)
+        pulled = pull_data(storage, destination, version=version, say=lambda line: print(line, file=sys.stderr))
         labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Data", destination),
                     ("Files", f"{pulled.files} ({pulled.bytes:,} bytes), every file matched its published hash"))
         return 0

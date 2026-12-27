@@ -502,6 +502,43 @@ against the hash the run recorded) to the location named by `data = "<name>"` on
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.
 
+### Where each input came from, and inputs that are linked
+
+A report can keep a table saying where each of its input files came from. Name it, as a path under
+the report's `input_root`, in the report's table in `config/reports.toml`:
+
+```toml
+[reports.synthetic-voting]
+input_sources = "input_sources.csv"   # added to the report's existing table
+```
+
+The file is a CSV you maintain by hand, one row per input:
+
+| Column | |
+| --- | --- |
+| `source_file` (required) | the path under the input root, as the manifest names it |
+| `capture_basis` (required) | how you know where it came from, even `made by hand` |
+| `sha256` (required) | the file's hash |
+| `type` | blank or `stored`: published with your data. `link`: fetched again from `download_url` |
+| `title`, `publisher`, `description`, `release` | what it is, for readers |
+| `download_url`, `landing_url` | where it is downloaded from, and the page that links to it |
+| `captured_utc` | when you got it, ISO 8601 with an offset |
+| `processing`, `license`, `notes` | what you changed, the terms, and notes for yourself |
+
+A run then refuses an input that has no row or whose bytes do not match its row, lists the table
+among the inputs, and records each row in `manifest.json` as `input_sources`. A notebook can put the
+list in its guide with `inputs.sources_markdown("input_sources.csv")`.
+
+Use `link` for a file that is too large, or that you may not redistribute. Its `download_url` must be
+an `https` link. `poe data push` records the link and does not upload the file; `poe data pull`,
+`poe reproduce` and the one-line command download it and keep it only if the hash matches. A run made
+before the report named the table is refused by `data push`; run the report again first.
+
+The one-line command downloads linked inputs only with a script that knows about links. The line a
+push prints uses the current commit, so it does. A tag made earlier, such as `reproduce-v1`, does
+not: cut a new tag and set `GUIDE_REPRODUCE_REF` to it before publishing a guide for a report with
+linked inputs.
+
 ### Reproduce a run
 
 ```bash
