@@ -8,7 +8,7 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
-  "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@04d22b78e8c78ad1b92cbd580798bfc986886306",
+  "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@b92ab03e45e7919d74675e6e6e6e750165e33b59",
 ]
 
 [project.scripts]

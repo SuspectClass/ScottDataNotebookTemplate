@@ -14,8 +14,7 @@ from notebook_project.storage.locations import LocationError, load_locations, re
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
 CONFIG = """
-[[reports]]
-id = "demo"
+[reports.demo]
 source = "notebooks/demo.py"
 slug = "demo"
 title = "Demo"

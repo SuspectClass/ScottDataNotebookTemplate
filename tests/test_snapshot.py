@@ -18,8 +18,7 @@ from notebook_project.snapshot_cli import main
 from notebook_project.baseline_runner import BaselineRunner
 from notebook_project.config import load_reports, effective_parameters
 
-CONFIG = '''[[reports]]
-id = "example"
+CONFIG = '''[reports.example]
 source = "notebooks/example.py"
 slug = "example"
 title = "Example"
@@ -847,7 +846,7 @@ def test_captures_in_earlier_layouts_still_verify(project):
 
 @pytest.mark.parametrize('name',['project','jupyter'])  # the file names cannot be report ids anyway
 def test_report_ids_cannot_clash_with_the_capture_layout(project,name):
-    (project/'config/reports.toml').write_text(CONFIG.replace('id = "example"',f'id = "{name}"',1))
+    (project/'config/reports.toml').write_text(CONFIG.replace('[reports.example]',f'[reports.{name}]',1))
     with pytest.raises(ValueError,match='reserved'):
         SnapshotAdapter(project)
 
@@ -1151,7 +1150,7 @@ def test_folders_are_compared_with_their_manifest_file_by_file(tmp_path):
 
 
 def test_two_reports_may_share_one_notebook(project):
-    second = CONFIG.replace('id = "example"', 'id = "second"').replace('slug = "example"', 'slug = "second"')
+    second = CONFIG.replace('[reports.example]', '[reports.second]').replace('slug = "example"', 'slug = "second"')
     second = second.replace('"example.md", "example.docx"', '"second.md", "second.docx"')
     second += 'parameters = { VALUE = 50 }\n'
     (project/'config/reports.toml').write_text(CONFIG + "\n" + VARIANT + "\n" + second)

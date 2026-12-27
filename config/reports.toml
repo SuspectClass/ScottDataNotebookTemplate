@@ -1,5 +1,4 @@
-[[reports]]
-id = "synthetic-voting"
+[reports.synthetic-voting]
 source = "notebooks/example_report.py"
 slug = "synthetic-voting"
 title = "Synthetic voting participation"
@@ -8,10 +7,9 @@ guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduct
 required_templates = ["summary", "overview", "precincts", "conclusion"]
 
 # Parameters and their defaults are in the notebook's parameters cell. A report lists only what
-# differs, as [reports.parameters]. A variant of a report is another report: it may share the
+# differs, as [reports.<id>.parameters]. A variant of a report is another report: it may share the
 # notebook, and needs its own id and slug (its report files are named from the slug).
-[[reports]]
-id = "synthetic-voting-earlier"
+[reports.synthetic-voting-earlier]
 source = "notebooks/example_report.py"
 slug = "synthetic-voting-earlier"
 title = "Synthetic voting participation, earlier election"
@@ -19,7 +17,7 @@ input_root = "examples/data"
 guide_sections = ["introduction", "inputs", "elections", "precincts", "reproduction"]
 required_templates = ["summary", "overview", "precincts", "conclusion"]
 
-[reports.parameters]
+[reports.synthetic-voting-earlier.parameters]
 FOCUS_ELECTION = "2024-11-05"
 
 # Where `poe publications push` and `poe publications pull` publish. A relative folder is measured
@@ -29,8 +27,11 @@ FOCUS_ELECTION = "2024-11-05"
 # config/reports.local.toml, which is not tracked and overrides this file key by key.
 #   mode = "update": publish in place, keeping the host's version history
 #   mode = "new":    every push creates a <report id>-<time> folder under url
-# `guide_location` names the location whose publication the report's guide tells readers to
+# `guide_location` names the location whose publication a report's guide tells readers to
 # reproduce (see README, "Preserve and reproduce a run"); leave it out for no such section.
+# Put it in a report's table, or here as the default for every report.
+# `report = "<report id>"` on a location says it holds that one report's publication: commands
+# then need only --to / --from / --at, or only --report.
 [storage]
 default = "official"
 # guide_location = "official"
