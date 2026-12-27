@@ -1,6 +1,6 @@
 # Planning notes remain local, following the existing repository policy.
 /plans/
-.venv/
+.venv
 __pycache__/
 *.py[cod]
 .pytest_cache/
