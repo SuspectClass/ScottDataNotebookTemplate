@@ -9,7 +9,9 @@ tree, lockfile, environment built from it, inputs), because a rerun from anythin
 nothing; with `--force` it runs anyway and the comparison reports what differed. It then reruns the
 report with the manifest's own settings (`poe execute`, into `exports/reproduced/`) and compares the rerun's sealed
 exports with the pulled ones (`poe compare-exports`). `checkout-run` moves to the commit the
-manifest names, if the working tree is clean, and brings the environment in line with its lockfile.
+manifest names, if the working tree is clean, and brings the environment in line with its lockfile. It adds
+what is missing (`poetry install`) and removes nothing, unless installed packages disagree with the lockfile:
+then it says so and runs `poetry sync`, which also removes optional groups such as `storage`.
 """
 
 from __future__ import annotations
@@ -129,8 +131,12 @@ def poetry_sync(root: Path) -> None:
     subprocess.run(["poetry", "sync"], cwd=root, check=True)
 
 
-def checkout_run(baseline: Path, *, root: Path,
-                 sync: Callable[[Path], None] = poetry_sync) -> int:
+def poetry_install(root: Path) -> None:
+    subprocess.run(["poetry", "install"], cwd=root, check=True)
+
+
+def checkout_run(baseline: Path, *, root: Path, sync: Callable[[Path], None] = poetry_sync,
+                 install: Callable[[Path], None] = poetry_install) -> int:
     """Move this checkout to the commit the run's manifest names, and its environment to the lockfile."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
     wanted = manifest["git"]["commit"]
@@ -155,7 +161,14 @@ def checkout_run(baseline: Path, *, root: Path,
             print(checkout.stderr.strip(), file=sys.stderr)
             return 2
         print(f"Checked out {wanted[:8]} (detached). To come back: `git switch -`.")
-    sync(root)
+    try:
+        require_locked_environment(root)  # finds packages the lock does not allow, not ones that are missing
+    except RuntimeError as error:
+        print(f"{error}\nSyncing. This also removes optional groups such as storage "
+              "(`poetry install --with storage` brings that one back).", flush=True)
+        sync(root)
+    else:
+        install(root)  # adds what is missing and leaves optional groups in place
     print(f"Now: poetry run poe reproduce {baseline}")
     return 0
 

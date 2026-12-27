@@ -151,27 +151,36 @@ def baseline_at(tmp_path, commit):
     return make_folder(tmp_path / "pulled", git={"commit": commit, "clean": True})
 
 
-def test_checkout_run_moves_to_the_runs_commit_and_syncs_the_environment(repo, tmp_path, capsys):
+def test_checkout_run_moves_to_the_runs_commit_and_installs_what_is_missing(repo, tmp_path, capsys):
     root, first = repo
-    synced = []
-    assert checkout_run(baseline_at(tmp_path, first), root=root, sync=synced.append) == 0
+    installed, synced = [], []
+    assert checkout_run(baseline_at(tmp_path, first), root=root, sync=synced.append, install=installed.append) == 0
     assert git(root, "rev-parse", "HEAD") == first and (root / "f.txt").read_text() == "one"
-    assert synced == [root]
+    assert installed == [root] and synced == []  # a sync would remove optional groups for nothing
     assert "git switch -" in capsys.readouterr().out
 
 
-def test_checkout_run_when_already_there_only_syncs(repo, tmp_path, capsys):
+def test_checkout_run_syncs_with_a_warning_when_the_environment_disagrees_with_the_lock(repo, tmp_path, capsys,
+                                                                                         monkeypatch):
     root, _ = repo
-    synced = []
-    assert checkout_run(baseline_at(tmp_path, git(root, "rev-parse", "HEAD")), root=root, sync=synced.append) == 0
-    assert synced == [root] and "Already at" in capsys.readouterr().out
+
+    def drifted(root):
+        raise RuntimeError("The installed environment does not match poetry.lock:\n  extra 1.0")
+
+    monkeypatch.setattr("notebook_project.reproduce.require_locked_environment", drifted)
+    installed, synced = [], []
+    baseline = baseline_at(tmp_path, git(root, "rev-parse", "HEAD"))
+    assert checkout_run(baseline, root=root, sync=synced.append, install=installed.append) == 0
+    out = capsys.readouterr().out
+    assert synced == [root] and installed == []
+    assert "Already at" in out and "extra 1.0" in out and "removes optional groups such as storage" in out
 
 
 def test_checkout_run_refuses_to_move_with_uncommitted_changes(repo, tmp_path, capsys):
     root, first = repo
     (root / "f.txt").write_text("edited and not committed")
     synced = []
-    assert checkout_run(baseline_at(tmp_path, first), root=root, sync=synced.append) == 2
+    assert checkout_run(baseline_at(tmp_path, first), root=root, sync=synced.append, install=synced.append) == 2
     assert (root / "f.txt").read_text() == "edited and not committed" and synced == []
     assert "commit or stash" in capsys.readouterr().err
 
