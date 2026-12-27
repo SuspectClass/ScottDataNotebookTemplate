@@ -194,6 +194,38 @@ def test_a_capture_made_when_reports_had_modes_still_loads(project):
     assert adapter.saved_adapter(run/'project',data).selected_report=='example'
 
 
+def test_operating_system_files_in_the_exports_do_not_stop_a_run_or_a_verification(project, tmp_path, monkeypatch):
+    adapter=SnapshotAdapter(project)
+    workspace=tmp_path/'scratch'
+    workspace.mkdir()
+    adapter.prepare_kernel(workspace/'jupyter')
+    real_mirror=SnapshotAdapter.make_mirror
+
+    def mirror_with_a_sidecar(self, root):
+        mirror=real_mirror(self, root)
+        exports=self.exports_directory(mirror)
+        exports.mkdir(parents=True)
+        (exports/'._stale.tsv').write_bytes(b'\xb0')  # what macOS leaves beside a copied file on a FAT volume
+        return mirror
+
+    with monkeypatch.context() as patched:
+        patched.setattr(SnapshotAdapter,'make_mirror',mirror_with_a_sidecar)
+        ran=adapter.execute_run('example/default',adapter.default_kernel_name,workspace)  # not refused as "not empty"
+    assert (ran.exports/'example.md').is_file()
+    adapter,run=capture(project)
+    (run/'example/default/exports/._example.md').write_bytes(b'\xb0')
+    (run/'example/default/exports/.DS_Store').write_text('junk')
+    assert adapter.verify(run)['runs']  # the folder still matches what was captured
+
+
+def test_a_capture_that_recorded_an_operating_system_file_still_verifies(project):
+    adapter,run=capture(project)
+    record=json.loads((run/'manifest.json').read_text())
+    record['runs']['example/default']['artifact_sha256']['exports/.DS_Store']='0'*64  # captured before the list
+    (run/'manifest.json').write_text(json.dumps(record))
+    assert adapter.verify(run)['runs']
+
+
 @pytest.mark.parametrize('fault',['source','artifact','notebook','missing','parameter','error'])
 def test_verification_rejects_corruption(project,fault):
     adapter,run=capture(project)
@@ -1200,3 +1232,10 @@ def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
     (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))
     with pytest.raises((ValueError,RuntimeError)):
         seal.seal_exports(SnapshotAdapter(project),'example/default',exports)
+
+
+@pytest.mark.parametrize('name',['t.csv','t.tsv'])
+def test_the_review_shows_a_table_that_is_not_utf8(project,tmp_path,name):
+    (tmp_path/name).write_bytes(b'id\n\xb0\n')
+    preview=SnapshotAdapter(project)._review_diff(None,tmp_path/name,name)
+    assert '+id' in preview and '\ufffd' in preview

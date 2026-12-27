@@ -158,6 +158,10 @@ The manifest's `status` says how far to trust the directory:
   `failed-run/executed.ipynb` keeps the executed notebook for diagnosis. A run interrupted while
   copying its files in also leaves `failed`, and the files may then be part old, part new.
 
+Files the operating system adds, `.DS_Store` and the `._*` files macOS writes on FAT drives, are
+never part of a run: they are not sealed, compared, published or matched by input patterns. A run
+names any it left out.
+
 The manifest holds no absolute paths, so it describes the run, not the machine. With a clean
 tree, another person can rerun it: check out `git.commit`, `poetry sync` (the lockfile hash is
 `lock_sha256`), restore inputs that match the hashes in `inputs`, use the recorded Python and

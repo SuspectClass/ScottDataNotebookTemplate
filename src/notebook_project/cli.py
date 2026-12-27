@@ -7,6 +7,7 @@ import sys
 import tempfile
 from . import labels
 from .config import load_report
+from .ignore_patterns import matches_ignore_patterns
 from .storage.base import StorageError
 from .storage.guide import PARAMETER
 from .runner import clean_exports, commit_summary, execute, materialize
@@ -52,7 +53,8 @@ def _smoke(root: Path, run: Path) -> Path:
     import csv
     manifest = json.loads((run / "manifest.json").read_text())
     if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
-            str(path.relative_to(run)) for path in run.rglob("*") if path.is_file() and path.name != "manifest.json"):
+            str(path.relative_to(run)) for path in run.rglob("*")
+            if path.is_file() and path.name != "manifest.json" and not matches_ignore_patterns(path)):
         raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
     with (run / "tables" / "election_summary.tsv").open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))

@@ -21,6 +21,7 @@ from typing import Any
 from urllib.parse import quote
 
 from ..config import location_base
+from ..ignore_patterns import matches_ignore_patterns
 from .base import (
     VERSIONS_DIR,
     Entry,
@@ -102,7 +103,8 @@ class LocalStorage(Storage):
         entries: list[Entry] = []
         for file in sorted(self.root.rglob("*")):
             relative = file.relative_to(self.root).as_posix()
-            if not file.is_file() or relative.split("/")[0] == VERSIONS_DIR or _TMP_MARK in file.name:
+            if (not file.is_file() or relative.split("/")[0] == VERSIONS_DIR or _TMP_MARK in file.name
+                    or matches_ignore_patterns(file)):
                 continue
             if prefix and relative != prefix and not relative.startswith(prefix + "/"):
                 continue

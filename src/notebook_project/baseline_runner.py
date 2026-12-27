@@ -27,6 +27,8 @@ from zipfile import ZipFile, is_zipfile
 import papermill as pm
 import jupytext
 
+from .ignore_patterns import matches_ignore_patterns
+
 
 # Package part -> field name -> XML tag. Differences confined to these fields are
 # incidental (generation timestamps) and are reported as ignored, not as changes.
@@ -394,7 +396,8 @@ class BaselineRunner(ABC):
         # The exports must start empty: whatever describes the run (see finalize_exports) says the
         # folder holds this run's output, which would be false over files that were already there.
         # A fresh mirror is empty; an adapter whose mirror is a copy of a project may not be.
-        if stale := sorted(p.relative_to(exports).as_posix() for p in exports.rglob("*") if p.is_file()):
+        if stale := sorted(p.relative_to(exports).as_posix() for p in exports.rglob("*")
+                       if p.is_file() and not matches_ignore_patterns(p)):
             raise FileExistsError(f"The exports must be empty before a run, but hold: {', '.join(stale[:10])}")
         executed_notebooks: list[tuple[str, Path]] = []
         for notebook_source, notebook_name in self.notebooks_for_run(label):
@@ -501,7 +504,7 @@ class BaselineRunner(ABC):
                     "artifact_sha256": {
                         str(path.relative_to(run_dir)): self.sha256(path)
                         for path in sorted(run_dir.rglob("*"))
-                        if path.is_file()
+                        if path.is_file() and not matches_ignore_patterns(path)
                     },
                 }
 
@@ -580,7 +583,7 @@ class BaselineRunner(ABC):
                 "executed_notebooks": notebook_paths,
                 **self.verification_summary(notebook_parameters[-1]),
                 "error_outputs": 0,
-                "export_files": sum(path.is_file() for path in exports.rglob("*")),
+                "export_files": sum(path.is_file() and not matches_ignore_patterns(path) for path in exports.rglob("*")),
             }
         return {"verified": True, "runs": verified}
 
@@ -606,6 +609,7 @@ class BaselineRunner(ABC):
             str(path.relative_to(run))
             for path in run.rglob("*")
             if path.is_file()
+            and not matches_ignore_patterns(path)
             and self.include_artifact(str(path.relative_to(run)))
             and path.suffix.lower() != ".ipynb"
             and not self.ignore_png_copy(str(path.relative_to(run)), linked_images)
@@ -618,13 +622,13 @@ class BaselineRunner(ABC):
         if suffix in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
             def lines(path: Path) -> list[str]:
                 if suffix == ".tsv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         reader = csv.reader(stream, delimiter="\t")
                         rows = list(reader)
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return (["\t".join(rows[0])] if rows else []) + ["\t".join(row) for row in body]
                 if suffix == ".csv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         rows = list(csv.reader(stream))
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return ([",".join(rows[0])] if rows else []) + [",".join(row) for row in body]

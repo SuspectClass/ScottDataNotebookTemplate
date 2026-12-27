@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .baseline_runner import BaselineRunner, _normalized_member
+from .baseline_runner import BaselineRunner, _normalized_member, matches_ignore_patterns  # not imported from ignore_patterns: this module imports only the runner and git_provenance (tests/test_snapshot_base.py)
 from .git_provenance import git_state as read_git_state, warn_if_unclean
 
 
@@ -419,8 +419,11 @@ class SnapshotBase(BaselineRunner):
             for name in [*record["artifact_sha256"], *record["executed_notebooks"]]:
                 relative_name(name)
             run = destination / label
-            actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*") if p.is_file()}
-            if actual != record["artifact_sha256"]:
+            actual = {p.relative_to(run).as_posix(): self.sha256(p) for p in run.rglob("*")
+                      if p.is_file() and not matches_ignore_patterns(p)}
+            recorded = {name: digest for name, digest in record["artifact_sha256"].items()
+                        if not matches_ignore_patterns(name)}  # an earlier capture may have counted one
+            if actual != recorded:
                 raise ValueError(f"Snapshot artifacts/notebooks changed: {label}")
         if data["snapshot_format"] == FORMAT_PRESERVED and data["inputs"] != data["preserved"]["inputs"]:
             raise ValueError("Recorded inputs differ from preserved input inventory")
