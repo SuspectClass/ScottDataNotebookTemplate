@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import nbformat
 import pytest
 from IPython.core.interactiveshell import InteractiveShell
@@ -230,3 +231,20 @@ def test_images_are_embedded_in_the_preview(tmp_path):
         IPython.display.display = original
     assert "](data:image/png;base64," in seen[0].data and "](media/missing.png)" in seen[0].data
 
+
+
+def test_a_subclass_can_change_what_write_and_export_make(session, shell, tmp_path, monkeypatch):
+    seen = []
+
+    def documents(notebook, destination, report, *, partial):
+        seen.append(Path(destination))
+        Path(destination).mkdir(parents=True, exist_ok=True)
+        (Path(destination) / f"{report.slug}.md").write_text("mine\n")
+        return []
+
+    interactive, _ = session
+    monkeypatch.setattr(interactive, "export_documents", documents)
+    run(shell, SETUP, "setup")
+    run(shell, INTRO, "intro")
+    assert interactive.write(REPORT, tmp_path / "out") == []
+    assert seen == [tmp_path / "out"] and (tmp_path / "out" / "demo.md").read_text() == "mine\n"

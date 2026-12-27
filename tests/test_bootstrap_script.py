@@ -69,12 +69,18 @@ def world(tmp_path):
 
 
 def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
-               reproduce_status=0):
-    """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
+               reproduce_status=0, links=None):
+    """`private` is the access token that unlocks the fake Drive's files; without it they are not shared.
+    `links` maps an address outside Drive to its content (a missing one answers HTTP 404)."""
     drive = world.drive if drive is None else drive
 
     def opener(url, token):
         world.tokens.append(token)
+        if url.startswith("https://links.example/"):
+            world.requested.append(url)
+            if url not in (links or {}):
+                raise urllib.error.HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+            return io.BytesIO(links[url])
         file_id = re.search(r"[?&]id=([^&]+)|/files/([^?]+)", url)
         file_id = file_id.group(1) or file_id.group(2)
         world.requested.append(file_id)
@@ -160,7 +166,8 @@ def test_a_private_data_folder_is_found_before_the_published_run_is_downloaded(w
 def test_a_download_that_is_not_the_published_file_is_refused_and_leaves_nothing(world, capsys):
     bad = {**world.drive, "tables/a.tsv": b"not what was published"}
     assert run_script(world, "--into", str(world.tmp / "work"), drive=bad) == 1
-    assert "did not download correctly" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "is not the expected one. The server answered" in err and "bytes of" in err and "Google limits" not in err
     assert not list((world.tmp / "work").rglob("*.part")) and not (world.tmp / "work" / "published" / "tables" / "a.tsv").exists()
 
 
@@ -424,3 +431,85 @@ def test_the_input_files_go_where_the_report_reads_them_measured_from_the_clone(
     assert folder({}, code) == tmp_path / "work" / "data"  # a manifest that does not say: the usual place
     with pytest.raises(bootstrap_script.Failure, match="outside the folder"):
         folder({"report_contract": {"input_root": "../../elsewhere"}}, code)
+
+
+# -- linked inputs, and the table of where each input came from ------------------------------------
+
+LINK = "https://links.example/big.parquet"
+
+
+def with_link(world, content=b"big,2\n", published_as=None, sources=True):
+    """The fixture's data publication, republished with one more input that is a link (not stored in Drive), and
+    optionally `data/input_sources.csv`; the run's manifest lists both big.parquet and a.csv as its inputs."""
+    data = world.tmp / "data2"
+    data.mkdir()
+    (data / "a.csv").write_text("a,1\n")
+    (data / "big.parquet").write_bytes(content)
+    files = [data / "a.csv", data / "big.parquet"]
+    if sources:
+        (data / "data").mkdir()
+        (data / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
+        files.append(data / "data" / "input_sources.csv")
+    store = LocalStorage(world.tmp / "data-location2")
+    publish_data(plan_data(data, files, {"big.parquet": published_as or LINK}), store, report="demo")
+    manifest = json.loads(world.drive["manifest.json"])
+    manifest["inputs"] = {"a.csv": sha256_hex(b"a,1\n"), "big.parquet": sha256_hex(content),
+                          **({"data/input_sources.csv": sha256_hex(b"source_file,capture_basis,sha256\n")} if sources else {})}
+    raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    publication = json.loads(world.drive["publication.json"])
+    publication["manifest_sha256"] = sha256_hex(raw)
+    next(f for f in publication["files"] if f["path"] == "manifest.json")["sha256"] = sha256_hex(raw)
+    drive = {**world.drive, "manifest.json": raw, "publication.json": json.dumps(publication).encode()}
+    drive.update({e.path: store.read(e.path) for e in store.entries()})
+    return drive
+
+
+def test_an_input_published_as_a_link_is_downloaded_from_its_address_and_checked(world):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert (into / "data" / "big.parquet").read_bytes() == b"big,2\n" and (into / "data" / "a.csv").is_file()
+    assert LINK in world.requested
+
+
+def test_a_link_that_no_longer_answers_names_the_file_and_the_error_without_advice_about_signing_in(world, capsys):
+    drive = with_link(world)
+    assert run_script(world, "--into", str(world.tmp / "work"), "--no-run", drive=drive, links={}) == 1
+    err = capsys.readouterr().err
+    assert f"Downloading {LINK} failed: HTTP 404 Not Found" in err and "sign-in" not in err and "shared publicly" not in err
+
+
+def test_a_link_whose_file_has_changed_is_refused_and_nothing_is_kept(world, capsys):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"other\n"}) == 1
+    assert "is not the expected one" in capsys.readouterr().err
+    assert not (into / "data" / "big.parquet").exists() and not (into / "data" / "big.parquet.part").exists()
+
+
+def test_the_table_of_where_inputs_came_from_is_fetched_like_any_input_because_the_manifest_lists_it(world):
+    drive = with_link(world)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert (into / "data" / "data" / "input_sources.csv").read_text() == "source_file,capture_basis,sha256\n"
+
+
+def test_runs_that_predate_the_table_are_fetched_without_it(world):
+    drive = with_link(world, sources=False)
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive, links={LINK: b"big,2\n"}) == 0
+    assert not (into / "data" / "data" / "input_sources.csv").exists()
+
+
+def test_an_input_root_that_is_the_folder_beside_the_clone_puts_the_files_there(tmp_path):
+    code = tmp_path / "work" / "code"
+    assert bootstrap_script.data_folder({"report_contract": {"input_root": ".."}}, code) == tmp_path / "work"
+
+
+def test_a_link_that_is_not_https_is_refused_without_being_opened(world, capsys):
+    drive = with_link(world)
+    record = json.loads(drive["data-publication.json"])
+    next(f for f in record["files"] if f["path"] == "big.parquet")["url"] = "file:///etc/hosts"
+    drive["data-publication.json"] = json.dumps(record).encode()
+    assert run_script(world, "--into", str(world.tmp / "work"), "--no-run", drive=drive) == 1
+    assert "not an https:// address" in capsys.readouterr().err and "file:///etc/hosts" not in world.requested

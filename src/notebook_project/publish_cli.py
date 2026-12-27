@@ -1,0 +1,208 @@
+"""`poe build-and-publish` and `poe reproduce-published`: the publish and check cycle as single commands.
+
+    poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--check-reproduce]
+    poe reproduce-published --from official [--report ID] [--dir DIR] [--keep]
+
+`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`,
+and with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from
+this checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway,
+with a note that names the commit). A location that declares `report = "<id>"` supplies the report; otherwise give
+`--report` when more than one report is configured.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import shutil
+import sys
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+from . import cli, compare, reproduce
+from .config import load_reports
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from .storage import cli as publications_cli
+from .storage import gdrive_google
+from .storage.base import StorageError
+from .storage.locations import Location, load_locations, resolve
+from .temporary import unusable_tmpdir
+
+
+def google_ready() -> bool:
+    """Whether the Google packages are installed and a sign-in has been saved (nothing is sent to Google)."""
+    return importlib.util.find_spec("googleapiclient") is not None and gdrive_google.TOKEN_FILE.is_file()
+
+
+def refuse(message: str) -> int:
+    print(f"error: {message}", file=sys.stderr)
+    return 2
+
+
+def common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--report", help="Report id; needed only when the location does not say which")
+    parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Project root (default: the current directory)")
+    parser.add_argument("--config", default="config/reports.toml",
+                        help="Report config, relative to the project root (default: config/reports.toml)")
+
+
+def locate(command: str, report: str | None, choice: str | None, root: Path, config: str
+           ) -> tuple[str, str, Location]:
+    """The report, the location's name (or folder) and the location, as `poe publications` would find them."""
+    locations, default = load_locations(root / config)
+    reports = [entry.id for entry in load_reports(root, config)]
+    report, choice = publications_cli.locate(command, report, choice, locations, default)
+    choice = choice or default
+    location = resolve(choice, locations, default)
+    if report is None:
+        if len(reports) != 1:
+            option = publications_cli.LOCATION_OPTION[command]
+            raise StorageError(f"Which report? Give --report ({', '.join(reports)}), or add report = \"<id>\" to the "
+                               f"location named by {option}")
+        report = reports[0]
+    if report not in reports:
+        raise StorageError(f"Unknown report: {report} (known: {', '.join(reports)})")
+    return report, str(choice), location
+
+
+def occupied(folder: str | None) -> bool:
+    path = Path(folder) if folder else None
+    return path is not None and path.exists() and (not path.is_dir() or any(path.iterdir()))
+
+
+def build_and_publish(argv: list[str]) -> int:
+    """Rebuild one report as a sealed run and publish it to its location, checking first what could fail afterwards."""
+    parser = argparse.ArgumentParser(
+        prog="build-and-publish",
+        description="Delete a report's exports folder, run the report as a sealed run into it, then publish it to a "
+                    "location. Checks the location, the Git tree, the environment and the Google sign-in first.")
+    parser.add_argument("--to", help="The location to publish to, or a folder (default: [storage] default)")
+    common(parser)
+    parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
+    parser.add_argument("--check-reproduce", action="store_true",
+                        help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
+    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
+    parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
+    parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
+    args = parser.parse_args(argv)
+    root = args.project_root.resolve()
+    try:
+        report, where, location = locate("push", args.report, args.to, root, args.config)
+    except StorageError as error:
+        return refuse(str(error))
+    if location.url.startswith("gdrive:") and not google_ready():
+        return refuse("Google Drive needs the optional packages and a saved sign-in: `poetry install --with storage`, "
+                      "then `poe gdrive-login --write`.")
+    if not args.skip_build:
+        if (state := git_state(root))["clean"] is not True:
+            return refuse("the Git tree is not clean, so the run could not be published: "
+                          + (", ".join(state["changed_files"][:6]) or state.get("note") or "unknown"))
+        try:
+            require_locked_environment(root)
+        except RuntimeError as error:
+            return refuse(str(error))
+    if occupied(args.dir):
+        return refuse(f"{args.dir} exists and is not empty; choose a new folder")
+    paths = ["--project-root", str(root)]
+    shared = [*paths, "--config", args.config, "--report", report]
+    check = [*shared, "--from", where, *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])]
+    build = [] if args.skip_build else [
+        ("clean-exports", cli.main, [*paths, "clean-exports", "--config", args.config, "--report", report]),
+        ("execute", cli.main, [*paths, "execute", "--config", args.config, "--report", report])]
+    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where])]
+    if args.check_reproduce:
+        steps.append(("reproduce-published", reproduce_published, check))
+    for name, step, arguments in steps:
+        if args.dry_run:
+            print(f"would run: {name} (report {report}, location {where})")
+            continue
+        print(f"running: {name}", flush=True)
+        if (code := step(arguments)) != 0:
+            print(f"error: build-and-publish stopped at {name}"
+                  + (" (the publication is already on the location; `poe publications rollback` can restore the "
+                     "earlier one)" if name == "reproduce-published" else ""), file=sys.stderr)
+            return code
+    return 0
+
+
+def reproduce_published(argv: list[str]) -> int:
+    """Pull a publication back and rerun its report from this checkout, and compare.
+
+    The pulled copy goes in a new temporary folder, or in exactly `--dir` (its data beside it, as `<dir>-data`).
+    Nothing is deleted if the rerun differs or anything fails; with an identical result the pulled copy, the data
+    and the rerun are deleted unless `--keep` was given.
+    """
+    parser = argparse.ArgumentParser(
+        prog="reproduce-published",
+        description="Pull a publication, rerun its report from this checkout and compare. This checkout is never moved; "
+                    "from a commit other than the one that made the publication it still runs, with a note saying so.")
+    parser.add_argument("--from", dest="source", required=True, help="The location to pull from, or a folder")
+    common(parser)
+    parser.add_argument("--dir", help="Pull into this new or empty folder, not a temporary one; deleted unless --keep")
+    parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and the rerun, and print where they are")
+    args = parser.parse_args(argv)
+    root = args.project_root.resolve()
+    try:
+        report, where, _ = locate("pull", args.report, args.source, root, args.config)
+    except StorageError as error:
+        return refuse(str(error))
+    if occupied(args.dir):
+        return refuse(f"{args.dir} exists and is not empty; choose a new folder")
+    data_dir = Path(args.dir).resolve().with_name(Path(args.dir).resolve().name + "-data") if args.dir else None
+    if data_dir and data_dir.exists():
+        return refuse(f"{data_dir} exists; choose another folder or remove it")
+    pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-")).resolve()
+
+    def finish(code: int) -> int:
+        if code == 0 and not args.keep:
+            shutil.rmtree(pulled, ignore_errors=True)
+        else:
+            print(f"Kept: the pulled copy {pulled}", file=sys.stderr if code else sys.stdout)
+        return code
+
+    code = publications_cli.main(["--project-root", str(root), "--config", args.config, "--report", report,
+                                  "pull", "--from", where, "--to", str(pulled)])
+    if code != 0:
+        return finish(code)
+    published = json.loads((pulled / "manifest.json").read_text()).get("git", {}).get("commit")
+    here = git_state(root)
+    force = here["commit"] != published or here["clean"] is not True
+    if force:  # the rerun is still worth running: it shows whether this code still reproduces the publication
+        changed = ", ".join(here["changed_files"][:6])
+        print(f"note: the publication was made at commit {str(published)[:8]}; this checkout is at "
+              f"{str(here['commit'])[:8]}" + ("" if here["clean"] else f" and has uncommitted changes ({changed or 'unknown'})")
+              + ". The rerun uses this checkout's code, so a difference may come from changes since. To rerun the exact "
+              f"code instead: `git switch --detach {str(published)[:8]}` (your branch is untouched; `git switch -` "
+              "returns) and run this again. This checkout was not moved.", file=sys.stderr)
+    if reproduce.data_pointer(pulled) is None:
+        print("note: this publication does not say where its input data is published, so the rerun reads this "
+              "checkout's data folder; that shows the code reproduces it, not that the publication stands on its own.",
+              file=sys.stderr)
+    try:
+        code = reproduce.reproduce(pulled, project_root=root, force=force, keep=args.keep, data_to=data_dir,
+                                   local_fallback=False)
+    except compare.CompareError as error:
+        print(f"error: {error}", file=sys.stderr)
+        code = 2
+    if code != 0:
+        print("error: the rerun differs from the publication, or failed; see above", file=sys.stderr)
+    return finish(code)
+
+
+COMMANDS = {"build-and-publish": build_and_publish, "reproduce-published": reproduce_published}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] not in COMMANDS:
+        print(f"usage: python -m notebook_project.publish_cli {{{','.join(COMMANDS)}}} [options]", file=sys.stderr)
+        return 2
+    if problem := unusable_tmpdir():
+        return refuse(problem)
+    return COMMANDS[args[0]](args[1:])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

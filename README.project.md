@@ -16,6 +16,10 @@ The instructions below describe how to run and maintain this project.
 
 ## What you can do
 
+Commands here are written as `poetry run poe ...`. To type just `poe ...`, activate the project's
+environment in your shell (bash or zsh) with `eval $(poetry env activate)`, and `deactivate` when you
+are done. Do this in the checkout or worktree you are working in.
+
 Run `poetry run poe` to list every task with a one-line description. The baseline tool
 is a task too: `poetry run poe snapshot help` lists its commands.
 
@@ -30,6 +34,8 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
 | Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
 | Publish a finished run to a folder or Google Drive | `poetry run poe publications push` ([details](#publish-and-reproduce-a-run)) |
+| Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to <location>` |
+| Check that a publication reproduces, in one command | `poetry run poe reproduce-published --from <location>` |
 | Rerun a published run on another computer and check it matches | `poetry run poe publications pull --to ../pulled/run`, then `poetry run poe reproduce ../pulled/run` |
 | Update a template feature this project took | [the feature list](docs/FEATURES.md), [what this project vendored](docs/VENDORED_FEATURES.md) |
 
@@ -55,7 +61,9 @@ my-analysis/            <- any name
 Point the config at them with paths relative to the repository root, which may start with
 `..`: `input_root = "../data"` on each report, and `directory = "../snapshots"` in the
 `[snapshot]` table of `config/reports.toml`. Absolute paths are not accepted, so the config
-works on any machine with the same layout. Input names in a capture's manifest are recorded
+works on any machine with the same layout. The repository may also sit inside its input folder
+(`input_root = ".."`): runs may then write to the report's `output_root` or inside the repository, and
+snapshots may be saved inside the repository, but nowhere else in the input folder. Input names in a capture's manifest are recorded
 relative to the nearest directory holding both the repository and its input roots
 (`data/...` here).
 
@@ -154,6 +162,10 @@ The manifest's `status` says how far to trust the directory:
   `failed-run/executed.ipynb` keeps the executed notebook for diagnosis. A run interrupted while
   copying its files in also leaves `failed`, and the files may then be part old, part new.
 
+Files the operating system adds, `.DS_Store` and the `._*` files macOS writes on FAT drives, are
+never part of a run: they are not sealed, compared, published or matched by input patterns. A run
+names any it left out.
+
 The manifest holds no absolute paths, so it describes the run, not the machine. With a clean
 tree, another person can rerun it: check out `git.commit`, `poetry sync` (the lockfile hash is
 `lock_sha256`), restore inputs that match the hashes in `inputs`, use the recorded Python and
@@ -194,7 +206,8 @@ if that is earlier than your last cell run, and records it in the manifest. Save
 (Cmd/Ctrl-S) before exporting. Pass `allow_partial=True` to
 preview work in progress, which lists what the report still lacks. The manifest it writes is
 always `mixed`, because a session is not a fresh run from the top: use `poe execute` for a
-complete run. Create the session in the first cells, since cells above it ran before
+complete run. To change the files the report is written as, subclass `InteractiveReport` and override
+`export_documents`. Create the session in the first cells, since cells above it ran before
 recording began. Cells are matched by the id JupyterLab reports, or by source text, and
 identical source without ids is rejected.
 
@@ -289,7 +302,8 @@ note (naming `export_name` when rows were cut). `display_table` and `table` also
 accept a pandas Styler: its formatted text, `na_rep`, hidden index and caption are
 kept, CSS is not (multi-level column headers are joined with " / "; newlines in cells are rejected), and the TSV holds the unformatted data (give the caption to
 `display_table`, not the Styler). `FigureManager(export_dir=None,
-dpi=180)` publishes figures as notebook outputs; with `export_dir` it also
+dpi=180, software="notebook-report")` publishes figures as notebook outputs (`software` is the PNG
+files' `Software` text; `None` keeps matplotlib's own); with `export_dir` it also
 writes `<name>.png` and `figures-unnumbered/<name>.png` at once, never inside
 `.snapshots` or any `protected_dirs`. Exported DOCX files keep table rows on one
 page, use Word's Title style for the guide's `# ` title, and carry figure alt text
@@ -488,6 +502,43 @@ against the hash the run recorded) to the location named by `data = "<name>"` on
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.
 
+### Where each input came from, and inputs that are linked
+
+A report can keep a table saying where each of its input files came from. Name it, as a path under
+the report's `input_root`, in the report's table in `config/reports.toml`:
+
+```toml
+[reports.synthetic-voting]
+input_sources = "input_sources.csv"   # added to the report's existing table
+```
+
+The file is a CSV you maintain by hand, one row per input:
+
+| Column | |
+| --- | --- |
+| `source_file` (required) | the path under the input root, as the manifest names it |
+| `capture_basis` (required) | how you know where it came from, even `made by hand` |
+| `sha256` (required) | the file's hash |
+| `type` | blank or `stored`: published with your data. `link`: fetched again from `download_url` |
+| `title`, `publisher`, `description`, `release` | what it is, for readers |
+| `download_url`, `landing_url` | where it is downloaded from, and the page that links to it |
+| `captured_utc` | when you got it, ISO 8601 with an offset |
+| `processing`, `license`, `notes` | what you changed, the terms, and notes for yourself |
+
+A run then refuses an input that has no row or whose bytes do not match its row, lists the table
+among the inputs, and records each row in `manifest.json` as `input_sources`. A notebook can put the
+list in its guide with `inputs.sources_markdown("input_sources.csv")`.
+
+Use `link` for a file that is too large, or that you may not redistribute. Its `download_url` must be
+an `https` link. `poe data push` records the link and does not upload the file; `poe data pull`,
+`poe reproduce` and the one-line command download it and keep it only if the hash matches. A run made
+before the report named the table is refused by `data push`; run the report again first.
+
+The one-line command downloads linked inputs only with a script that knows about links. The line a
+push prints uses the current commit, so it does. A tag made earlier, such as `reproduce-v1`, does
+not: cut a new tag and set `GUIDE_REPRODUCE_REF` to it before publishing a guide for a report with
+linked inputs.
+
 ### Reproduce a run
 
 ```bash
@@ -499,9 +550,34 @@ poetry run poe compare-exports ../pulled/run  # compare it with the report's own
 
 `reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
 tree, lockfile, environment, and the input files the manifest names), because a rerun from anything
-else proves nothing. It cannot see an input file the run did not read. It reruns into
-`exports/reproduced/` and ends with `Result: identical` or the differences (DOCX and PPTX
-files differing only in embedded timestamps count as equivalent).
+else proves nothing. It cannot see an input file the run did not read. It reruns into a new
+temporary folder and ends with `Result: identical` or the differences (DOCX and PPTX
+files differing only in embedded timestamps count as equivalent). An identical rerun is deleted
+unless you give `--keep`; otherwise its path is printed.
+
+If the publication names where its data is, `reproduce` downloads that data into a temporary folder
+and reruns on it, which shows that the publication stands on its own. `--input-root <folder>` reads
+a folder of yours instead. If the download fails (no Google packages or sign-in, say) and the
+report's data folder holds exactly the run's inputs, that folder is used and a note says so.
+
+#### Publish and check in one command
+
+```bash
+poetry run poe build-and-publish --to official --check-reproduce
+poetry run poe reproduce-published --from official
+```
+
+`build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
+before it deletes `exports/<report id>/`, runs the report and pushes it (`--skip-build` only pushes,
+`--dry-run` only checks). `reproduce-published` pulls the publication, downloads its data and reruns
+from your checkout, without moving it; from another commit it says so and compares anyway. Everything
+it made is deleted after an identical result unless `--keep` is given (`--dir` chooses where).
+
+#### Where temporary files go
+
+Reruns, pulled publications and downloaded data go in temporary folders made with Python's
+[`tempfile`](https://docs.python.org/3/library/tempfile.html#tempfile.mkdtemp), so `TMPDIR` moves
+them, for example to a larger disk. A `TMPDIR` that cannot be used stops the command.
 
 #### From nothing, with one command
 

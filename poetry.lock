@@ -779,8 +779,8 @@ runner = ["jupytext (>=1.17,<2)"]
 [package.source]
 type = "git"
 url = "https://github.com/SuspectClass/CivicNotebookTools.git"
-reference = "b92ab03e45e7919d74675e6e6e6e750165e33b59"
-resolved_reference = "b92ab03e45e7919d74675e6e6e6e750165e33b59"
+reference = "045788499d331449a1a135f8893b3bbff54d2ce3"
+resolved_reference = "045788499d331449a1a135f8893b3bbff54d2ce3"
 
 [[package]]
 name = "click"
@@ -5265,4 +5265,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "f2253a053dcbec38eb060a8c4f6ce117050d41460d87ce36db2e8990649d1dea"
+content-hash = "ed9eda5a8d01e39616cd74c5db3eb4b9e25302e4e5a88a6f454794dc642b638b"
