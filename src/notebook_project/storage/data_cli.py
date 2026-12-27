@@ -16,7 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .. import input_sources, labels
+from .. import labels
 from ..run_manifest import read_manifest
 from .base import StorageError
 from .cli import default_source, report_settings
@@ -83,11 +83,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise PublishError(f"{run} was made by the report {manifest['report_id']!r}, not {report_id!r}")
             links = {name: info.get("download_url", "") for name, info in (manifest.get("input_sources") or {}).items()
                      if info.get("type") == "link"}
-            if (data_dir / input_sources.SOURCES_FILE).is_file() and input_sources.SOURCES_FILE not in manifest.get("inputs", {}):
-                raise PublishError(f"{run} was sealed before runs listed {input_sources.SOURCES_FILE} among their inputs, "
-                                   "so it does not say which inputs are links, or carry that file (a run will not start "
-                                   "without it): pushing it would upload every input, large ones included. "
-                                   "Run the report again, then push.")
+            table = adapter.reports[0].input_sources
+            if table and table not in manifest.get("inputs", {}):
+                raise PublishError(f"{run} does not list {table} among its inputs (it was sealed before the report "
+                                   "named that table), so it does not say which inputs are links: pushing it would "
+                                   "upload every input, large ones included. Run the report again, then push.")
             files = plan_data(data_dir, files_of_run(manifest, data_dir), links)
             megabytes = sum(f.size for f in files if f.url is None) / 1_000_000
             n_links = sum(f.url is not None for f in files)

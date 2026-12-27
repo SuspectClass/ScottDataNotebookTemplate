@@ -263,6 +263,14 @@ def test_the_data_of_another_run_can_be_published_from_its_exports(project, caps
     assert not (tmp_path / "published" / "source-data" / "b.csv").exists()
 
 
+def keeps_a_table(project):
+    """Make the demo report name `data/input_sources.csv` as its table of where inputs came from."""
+    config = project / "config" / "reports.toml"
+    text = config.read_text()
+    assert "input_root" in text
+    config.write_text(text.replace("input_root", 'input_sources = "data/input_sources.csv"\ninput_root', 1))
+
+
 def link_run(project, tmp_path, url="https://example.org/b.csv", with_table=False):
     """The exports of a run that read a.csv (stored) and b.csv (a link), as `input_sources` records them; with
     `with_table`, the run lists `data/input_sources.csv` among its inputs too, as runs now do."""
@@ -313,7 +321,7 @@ def served(content):
 
 
 def test_pull_downloads_a_link_checked_and_reads_the_rest_from_the_location(project, capsys, tmp_path, monkeypatch):
-    from deportation import link_download
+    from notebook_project import link_download
     link_run(project, tmp_path)
     assert run(project, "push", "--yes") == 0
     opener = served({"https://example.org/b.csv": b"b,2\n"})
@@ -326,7 +334,7 @@ def test_pull_downloads_a_link_checked_and_reads_the_rest_from_the_location(proj
 
 
 def test_a_link_that_serves_other_bytes_leaves_nothing_behind(project, capsys, tmp_path, monkeypatch):
-    from deportation import link_download
+    from notebook_project import link_download
     link_run(project, tmp_path)
     assert run(project, "push", "--yes") == 0
     monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"CHANGED"}))
@@ -336,7 +344,7 @@ def test_a_link_that_serves_other_bytes_leaves_nothing_behind(project, capsys, t
 
 
 def test_pulling_for_a_publication_finds_data_that_includes_a_link(project, capsys, tmp_path, monkeypatch):
-    from deportation import link_download
+    from notebook_project import link_download
     link_run(project, tmp_path)
     assert run(project, "push", "--yes") == 0
     monkeypatch.setattr(link_download, "open_url", served({"https://example.org/b.csv": b"b,2\n"}))
@@ -352,12 +360,13 @@ def test_the_inputs_provenance_file_is_published_like_any_input_because_the_run_
     assert (tmp_path / "published" / "source-data" / "data" / "input_sources.csv").is_file()
 
 
-def test_a_run_that_did_not_list_the_table_as_an_input_is_not_pushed_when_the_project_keeps_one(project, capsys, tmp_path):
+def test_a_run_that_did_not_list_the_table_as_an_input_is_not_pushed_when_the_report_names_one(project, capsys, tmp_path):
+    keeps_a_table(project)
     (tmp_path / "data" / "data").mkdir()
     (tmp_path / "data" / "data" / "input_sources.csv").write_text("source_file,capture_basis,sha256\n")
     assert run(project, "push", "--yes") == 1  # the fixture's manifest is from before the table was recorded at all
-    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
+    assert "does not list data/input_sources.csv among its inputs" in capsys.readouterr().err
     link_run(project, tmp_path)  # sealed after `input_sources` was recorded, but before the table was listed as an input
     assert run(project, "push", "--yes") == 1
-    assert "sealed before runs listed data/input_sources.csv among their inputs" in capsys.readouterr().err
+    assert "does not list data/input_sources.csv among its inputs" in capsys.readouterr().err
     assert not (tmp_path / "published").exists()

@@ -69,12 +69,18 @@ def world(tmp_path):
 
 
 def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
-               reproduce_status=0):
-    """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
+               reproduce_status=0, links=None):
+    """`private` is the access token that unlocks the fake Drive's files; without it they are not shared.
+    `links` maps an address outside Drive to its content (a missing one answers HTTP 404)."""
     drive = world.drive if drive is None else drive
 
     def opener(url, token):
         world.tokens.append(token)
+        if url.startswith("https://links.example/"):
+            world.requested.append(url)
+            if url not in (links or {}):
+                raise urllib.error.HTTPError(url, 404, "no", None, None)  # type: ignore[arg-type]
+            return io.BytesIO(links[url])
         file_id = re.search(r"[?&]id=([^&]+)|/files/([^?]+)", url)
         file_id = file_id.group(1) or file_id.group(2)
         world.requested.append(file_id)
@@ -426,7 +432,7 @@ def test_the_input_files_go_where_the_report_reads_them_measured_from_the_clone(
         folder({"report_contract": {"input_root": "../../elsewhere"}}, code)
 
 
-# -- this project's inputs: links, and the table of where each input came from ------------------------------------
+# -- linked inputs, and the table of where each input came from ------------------------------------
 
 LINK = "https://links.example/big.parquet"
 
