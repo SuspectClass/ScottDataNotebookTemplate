@@ -174,6 +174,14 @@ class InteractiveReport:
                              + ". Run them, or export with allow_partial=True to preview what exists")
         return notebook
 
+    def export_documents(self, notebook, destination: Path, report: Report, *, partial: bool) -> list[str]:
+        """Turn the executed notebook into the report's files in ``destination``; returns what is missing.
+
+        `write` and `export` both make the documents here. Override it in a subclass to change the files or their
+        layout; call ``super()`` to start from the template's.
+        """
+        return export_notebook(notebook, destination, report, partial=partial)
+
     def write(self, report: Report, destination, *, allow_partial: bool = False) -> list[str]:
         """Write the report's files into ``destination`` and nothing else: no manifest, no publishing.
 
@@ -185,7 +193,7 @@ class InteractiveReport:
         refuses the report. Returns what a partial report still lacks (empty when complete).
         """
         destination = Path(destination)
-        missing = export_notebook(self.notebook(allow_partial=allow_partial), destination, report, partial=allow_partial)
+        missing = self.export_documents(self.notebook(allow_partial=allow_partial), destination, report, partial=allow_partial)
         # Files of a sealed run may have just been replaced, so the folder no longer holds exactly that run.
         mark_mixed(destination, "the report was rewritten by InteractiveReport.write")
         return missing
@@ -212,7 +220,7 @@ class InteractiveReport:
         destination = output_directory(project_root, report)
         with tempfile.TemporaryDirectory(prefix="notebook-export-") as scratch_name:
             produced_dir = Path(scratch_name) / "report"
-            missing = export_notebook(notebook, produced_dir, report, partial=allow_partial)
+            missing = self.export_documents(notebook, produced_dir, report, partial=allow_partial)
             previous = read_manifest(destination)
             produced = publish_files(produced_dir, destination, previous)
             markdown = (destination / f"{report.slug}.md").read_text(encoding="utf-8")

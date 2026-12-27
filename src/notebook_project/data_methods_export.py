@@ -60,7 +60,17 @@ def write_data_and_methods_guide(
 def finish_docx(
     docx_path: Path, *, figure_descriptions: Mapping[str, str] | None = None,
 ) -> None:
-    """Add figure descriptions and keep individual table rows on one page."""
+    """Add figure descriptions and keep individual table rows on one page.
+
+    Pandoc has already turned the Markdown into ``docx_path``; this edits that Word file
+    afterwards, because Pandoc cannot do either of these:
+
+    * every table row gets ``cantSplit``, so a row never breaks across a page;
+    * a picture's alt text is set from ``figure_descriptions`` (image file name -> text).
+
+    A ``.docx`` is a zip; both changes are made in ``word/document.xml``, which is why the
+    XML namespaces below are needed to find the rows (``w:tr``) and pictures (``wp:inline``).
+    """
     ns = {
         "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
         "wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",

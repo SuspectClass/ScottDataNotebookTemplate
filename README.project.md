@@ -61,7 +61,9 @@ my-analysis/            <- any name
 Point the config at them with paths relative to the repository root, which may start with
 `..`: `input_root = "../data"` on each report, and `directory = "../snapshots"` in the
 `[snapshot]` table of `config/reports.toml`. Absolute paths are not accepted, so the config
-works on any machine with the same layout. Input names in a capture's manifest are recorded
+works on any machine with the same layout. The repository may also sit inside its input folder
+(`input_root = ".."`): runs may then write to the report's `output_root` or inside the repository, and
+snapshots may be saved inside the repository, but nowhere else in the input folder. Input names in a capture's manifest are recorded
 relative to the nearest directory holding both the repository and its input roots
 (`data/...` here).
 
@@ -204,7 +206,8 @@ if that is earlier than your last cell run, and records it in the manifest. Save
 (Cmd/Ctrl-S) before exporting. Pass `allow_partial=True` to
 preview work in progress, which lists what the report still lacks. The manifest it writes is
 always `mixed`, because a session is not a fresh run from the top: use `poe execute` for a
-complete run. Create the session in the first cells, since cells above it ran before
+complete run. To change the files the report is written as, subclass `InteractiveReport` and override
+`export_documents`. Create the session in the first cells, since cells above it ran before
 recording began. Cells are matched by the id JupyterLab reports, or by source text, and
 identical source without ids is rejected.
 
@@ -299,7 +302,8 @@ note (naming `export_name` when rows were cut). `display_table` and `table` also
 accept a pandas Styler: its formatted text, `na_rep`, hidden index and caption are
 kept, CSS is not (multi-level column headers are joined with " / "; newlines in cells are rejected), and the TSV holds the unformatted data (give the caption to
 `display_table`, not the Styler). `FigureManager(export_dir=None,
-dpi=180)` publishes figures as notebook outputs; with `export_dir` it also
+dpi=180, software="notebook-report")` publishes figures as notebook outputs (`software` is the PNG
+files' `Software` text; `None` keeps matplotlib's own); with `export_dir` it also
 writes `<name>.png` and `figures-unnumbered/<name>.png` at once, never inside
 `.snapshots` or any `protected_dirs`. Exported DOCX files keep table rows on one
 page, use Word's Title style for the guide's `# ` title, and carry figure alt text

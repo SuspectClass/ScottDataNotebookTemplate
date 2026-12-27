@@ -27,7 +27,7 @@ class FigureManager:
     """
 
     def __init__(self, *, number_figures: bool = True,
-                 export_dir=None, dpi: int = 180, protected_dirs=()):
+                 export_dir=None, dpi: int = 180, protected_dirs=(), software: str | None = "notebook-report"):
         if not dpi > 0:
             raise ValueError(f"dpi must be positive: {dpi!r}")
         self.number_figures = number_figures
@@ -35,12 +35,15 @@ class FigureManager:
         self.numbers: dict[str, int] = {}
         self.names: set[str] = set()
         self.dpi = dpi
+        # The PNG files' `Software` text: a fixed one, so a matplotlib upgrade alone changes no bytes; None keeps
+        # matplotlib's own.
+        self.metadata = None if software is None else {"Software": software}
         self.export_dir = None if export_dir is None else _checked_directory(Path(export_dir), protected_dirs)
         self.unnumbered_dir = None if self.export_dir is None else self.export_dir / "figures-unnumbered"
 
     def _save(self, fig, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(path, dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
+        fig.savefig(path, dpi=self.dpi, bbox_inches="tight", metadata=self.metadata)
         # A figure written outside a full run means the directory is no longer one run's output.
         if self.export_dir is not None:
             mark_mixed(self.export_dir, f"figure written by the figure manager: {path.name}")
@@ -70,7 +73,7 @@ class FigureManager:
         if self.export_dir is not None:
             self._save(fig, self.export_dir / f"{name}.png")
         stream = io.BytesIO()
-        fig.savefig(stream, format="png", dpi=self.dpi, bbox_inches="tight", metadata={"Software": "notebook-report"})
+        fig.savefig(stream, format="png", dpi=self.dpi, bbox_inches="tight", metadata=self.metadata)
         encoded = base64.b64encode(stream.getvalue()).decode("ascii")
         emit({"kind": "figure", "name": name, "alt": description, "png": encoded}, **{"image/png": encoded})
         plt.close(fig)
