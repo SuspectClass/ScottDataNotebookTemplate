@@ -1,0 +1,9 @@
+manifest.json
+media/election_participation.png
+media/precinct_participation.png
+synthetic-voting-data-and-methods.docx
+synthetic-voting-data-and-methods.md
+synthetic-voting.docx
+synthetic-voting.md
+tables/election_summary.tsv
+tables/precinct_summary.tsv

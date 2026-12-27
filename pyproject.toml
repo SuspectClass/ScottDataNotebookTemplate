@@ -34,6 +34,7 @@ mypy = ">=1.13,<2"
 ruff = ">=0.14,<1"
 poethepoet = ">=0.37,<1"
 pre-commit = ">=3.2,<5"
+pytest-regressions = ">=2.7,<3"
 
 [build-system]
 requires = ["poetry-core>=2,<3"]
@@ -43,6 +44,7 @@ build-backend = "poetry.core.masonry.api"
 lint = { cmd = "ruff check .", help = "Ruff lint checks" }
 lint-fix = { cmd = "ruff check --fix .", help = "Ruff lint checks, applying automatic fixes" }
 typecheck = { cmd = "mypy src/notebook_project notebooks/example_report.py", help = "MyPy type check" }
+update-expected = { cmd = "pytest tests/template/test_expected_outputs.py --regen-all", help = "Rewrite the expected copies of the example reports, then review `git diff tests/template`" }  # template only
 check-static = { sequence = ["lint", "typecheck"], help = "Lint and type check (the pre-commit hook runs this)" }
 test = { cmd = "pytest", help = "Run the unit tests" }
 smoke = { cmd = "notebook-project smoke", help = "Run the synthetic report end to end in a fresh kernel" }
