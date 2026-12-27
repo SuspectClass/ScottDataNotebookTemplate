@@ -11,7 +11,7 @@ worktree without its own pyproject.toml would make `poetry env remove --all` del
 That, a locked worktree, a worktree folder that is already gone, and a detached HEAD whose commit is on no branch
 are all refused before Poetry runs.
 
-    python -m flock.worktree_remove NAME_OR_PATH [--force] [--delete-branch]
+    python -m notebook_project.worktree_remove NAME_OR_PATH [--force] [--delete-branch]
 """
 import argparse
 import os
@@ -110,8 +110,8 @@ def remove(name_or_path: str, cwd: Path, *, force: bool = False, delete_branch: 
     if not target.path.is_dir():
         raise RefusedError(f'The folder {target.path} no longer exists, but Git still lists it as a worktree. Run '
                            f'`git worktree prune` to drop the stale entry, then delete any orphan Poetry environment '
-                           f'(flock-data-<hash>-py3.14 in ~/Library/Caches/pypoetry/virtualenvs) by hand when no '
-                           f'worktree uses it. Nothing was removed.')
+                           f'(<project>-<hash>-py<version> in the folder `poetry config virtualenvs.path` prints) by hand '
+                           f'when no checkout uses it. Nothing was removed.')
     if target.locked is not None:
         reason = f' (reason: {target.locked})' if target.locked else ''
         raise RefusedError(f'{target.path} is locked{reason}. Nothing was removed; if it is safe to proceed, run '
@@ -120,8 +120,8 @@ def remove(name_or_path: str, cwd: Path, *, force: bool = False, delete_branch: 
         raise RefusedError(f'{target.path} has no pyproject.toml of its own, so Poetry would use the project it sits '
                            f'inside, and its environment cannot be told apart from the main checkout\'s. Nothing was '
                            f'removed. Remove the worktree by hand: `git worktree remove {target.path}`, then delete '
-                           f'its environment (flock-data-<hash>-py3.14 in ~/Library/Caches/pypoetry/virtualenvs) '
-                           f'if there is one.')
+                           f'its environment (<project>-<hash>-py<version> in the folder `poetry config virtualenvs.path` '
+                           f'prints) if there is one.')
     if target.detached and not force:
         contained = git(['for-each-ref', '--contains', 'HEAD', '--format=%(refname)', 'refs/heads', 'refs/remotes'],
                         target.path)

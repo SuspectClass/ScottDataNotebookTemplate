@@ -75,6 +75,27 @@ Set `NOTEBOOK_PROJECT_ROOT` to the main checkout's root to name it yourself. A w
 own `poetry install`, and worktrees that run the same report share one output folder, so pass
 `--output-root` to give each its own.
 
+Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout (NAME is a
+folder under `.claude/worktrees`, or give a path), not with a bare `git worktree remove`, which
+leaves the worktree's Poetry environment behind. It removes that environment with
+`poetry env remove --all`, then the worktree. It keeps the branch; add `--delete-branch` once it
+is merged. Run it from outside the worktree; a relative path is resolved from the repository root.
+It refuses, removing nothing:
+
+- uncommitted changes (`--force` removes them anyway);
+- a detached HEAD whose commit is on no branch (`--force` removes it anyway);
+- a locked worktree (run `git worktree unlock PATH` first);
+- a worktree with no `pyproject.toml` of its own, because Poetry would then act on the main
+  checkout's environment (remove that one by hand);
+- a worktree folder that is already gone (run `git worktree prune`).
+
+Git-ignored files in the worktree are deleted without asking, including its `.snapshots/`,
+`exports/` and `published/`, so copy out anything you want first.
+
+A worktree deleted some other way leaves its environment in Poetry's virtualenvs folder
+(`poetry config virtualenvs.path`), named `<project>-<hash>-py<version>`; delete by hand the
+ones no checkout uses.
+
 ## Manual environment setup
 
 For an existing configured project or recovery from an interrupted installation:
