@@ -622,13 +622,13 @@ class BaselineRunner(ABC):
         if suffix in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
             def lines(path: Path) -> list[str]:
                 if suffix == ".tsv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         reader = csv.reader(stream, delimiter="\t")
                         rows = list(reader)
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return (["\t".join(rows[0])] if rows else []) + ["\t".join(row) for row in body]
                 if suffix == ".csv":
-                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                    with path.open(encoding="utf-8-sig", errors="replace", newline="") as stream:
                         rows = list(csv.reader(stream))
                     body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
                     return ([",".join(rows[0])] if rows else []) + [",".join(row) for row in body]

@@ -1232,3 +1232,10 @@ def test_a_malformed_record_of_inputs_is_refused(project,tmp_path,bad):
     (exports/'manifest.json').write_text(json.dumps({'status':'unsealed','inputs':bad}))
     with pytest.raises((ValueError,RuntimeError)):
         seal.seal_exports(SnapshotAdapter(project),'example/default',exports)
+
+
+@pytest.mark.parametrize('name',['t.csv','t.tsv'])
+def test_the_review_shows_a_table_that_is_not_utf8(project,tmp_path,name):
+    (tmp_path/name).write_bytes(b'id\n\xb0\n')
+    preview=SnapshotAdapter(project)._review_diff(None,tmp_path/name,name)
+    assert '+id' in preview and '\ufffd' in preview
