@@ -52,7 +52,7 @@ When asked to set up your worktree for VS Code, do the first two setup steps abo
 
 3. `poetry run poe vscode`
 4. `poetry run poe check`
-5. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize` for `notebooks/example_report.py`, or `poetry run jupytext --to ipynb <notebook>.py` for another.
+5. Run `poetry run poe materialize`. It creates the missing `.ipynb` files and keeps existing ones, which may hold unsaved work.
 
 Then tell the user what is left to do in VS Code: install the extensions `poe vscode` printed, open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
 
