@@ -26,7 +26,7 @@ from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
-from .locking import set_locks, unlocked
+from .locking import published_paths, set_locks, unlocked
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
 from . import reservations
@@ -370,9 +370,14 @@ def run_lock(lock: bool, location: Location, project_root: Path, report_id: str)
         raise LocationError(f"{location.name or location.url} holds snapshots; lock a location that is updated in place")
     storage, label = open_for_pull(location, project_root, report_id, write=True)
     changed = set_locks(storage, lock)
-    word = "Locked" if lock else "Unlocked"
-    print(f"{word} {len(changed)} file(s) of {label}; the rest already were."
-          + ("" if lock else " A push or rollback locks them again; `lock` does too."))
+    state = "locked" if lock else "unlocked"
+    rest = len(published_paths(storage)) - len(changed)
+    if not changed:
+        summary = f"Every published file of {label} was already {state} ({rest} file(s))."
+    else:
+        others = f"; the other {rest} already were" if rest else ""
+        summary = f"{state.capitalize()} {len(changed)} file(s) of {label}{others}."
+    print(summary + ("" if lock else " A push or rollback locks them again; `lock` does too."))
     return 0
 
 

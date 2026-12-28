@@ -61,10 +61,17 @@ def test_the_commands_unlock_then_verify_names_the_unlocked_files_and_lock_puts_
     assert run(project, "push", "--to", target) == 0
     assert run(project, "verify", "--at", target) == 0 and "not locked" not in capsys.readouterr().out
     assert run(project, "unlock", "--at", target) == 0
-    assert "Unlocked" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "Unlocked " in said and "already" not in said  # every file changed: there is no "rest" to mention
+    assert run(project, "unlock", "--at", target) == 0
+    assert "was already unlocked" in capsys.readouterr().out
     assert run(project, "verify", "--at", target) == 0  # not a failure: the files still match their publication
     note = capsys.readouterr().out
     assert "not locked against edits:" in note and "manifest.json" in note and "poe publications lock --at" in note
     assert run(project, "lock", "--at", target) == 0
-    assert "Locked" in capsys.readouterr().out
+    assert "Locked " in capsys.readouterr().out
+    drive.set_lock(GDriveStorage(drive, target.removeprefix("gdrive:")).stat("manifest.json").id, False)
+    assert run(project, "lock", "--at", target) == 0
+    said = capsys.readouterr().out
+    assert "Locked 1 file(s)" in said and "already were" in said
     assert run(project, "verify", "--at", target) == 0 and "not locked" not in capsys.readouterr().out
