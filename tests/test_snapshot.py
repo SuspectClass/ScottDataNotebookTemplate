@@ -588,6 +588,17 @@ def test_compare_output_and_repeat_baseline(project, capsys):
     capsys.readouterr()
 
 
+def test_repeat_of_one_report_is_compared_with_that_report_only(project, capsys):
+    prefix = ['--project-root', str(project)]
+    assert main(prefix + ['capture', 'all-reports']) == 0
+    assert main(prefix + ['repeat', 'one', '--report', 'earlier', '--baseline', 'all-reports']) == 0
+    comparison = json.loads((project / 'one/comparison.json').read_text())
+    assert comparison['equal'] and comparison['run_changes'] == {'added': [], 'removed': []}
+    assert main(prefix + ['compare', 'all-reports', 'one', '--report', 'earlier']) == 0
+    assert main(prefix + ['compare', 'all-reports', 'one']) == 1  # without --report the other report is missing
+    capsys.readouterr()
+
+
 def test_kernel_precedence(project, monkeypatch):
     seen = []
     monkeypatch.setattr(SnapshotAdapter, 'capture', lambda self, destination, kernel: (seen.append(kernel), destination.mkdir(parents=True)))

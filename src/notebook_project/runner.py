@@ -6,7 +6,7 @@ import tempfile
 import jupytext
 import nbformat
 from pathlib import Path
-from .config import effective_parameters, load_report, load_reports, location_base, notebook_parameters, output_directory, relative_path
+from .config import Report, effective_parameters, load_report, load_reports, location_base, notebook_parameters, output_directory, relative_path
 from .lockcheck import require_locked_environment
 from .run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
 from .seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
@@ -17,6 +17,33 @@ from .storage.guide import PARAMETER, guide_publication
 # The kernel is not stored in the tracked .py (see jupytext.toml), so a fresh notebook names it
 # here and JupyterLab opens it without asking which kernel to use.
 KERNELSPEC = {"name": "python3", "display_name": "Python 3 (project environment)", "language": "python"}
+
+
+def check_notebook_defaults(root: Path, config: str, report: Report) -> None:
+    """Refuse a notebook whose own defaults point at another report, as a copied notebook's do until edited.
+
+    An automated run supplies these, but an interactive one uses them: it would read another notebook's text and
+    write into another report's exports.
+    """
+    defaults = notebook_parameters(root / report.source)
+    sharing = {entry.id: entry for entry in load_reports(root, config) if entry.source == report.source}
+    problems = []
+    named = defaults.get("REPORT_ID")
+    if "REPORT_ID" in defaults and named not in sharing:
+        problems.append(f"REPORT_ID is {named!r}, expected one of {', '.join(map(repr, sharing))}")
+    expected = Path(report.source).with_suffix(".ipynb").as_posix()
+    if "TEMPLATE_NOTEBOOK_PATH" in defaults and defaults["TEMPLATE_NOTEBOOK_PATH"] != expected:
+        problems.append(f"TEMPLATE_NOTEBOOK_PATH is {defaults['TEMPLATE_NOTEBOOK_PATH']!r}, expected {expected!r}")
+    if "OUTPUT_ROOT" in defaults:
+        owners = [sharing[named]] if named in sharing else list(sharing.values())
+        value = defaults["OUTPUT_ROOT"]
+        written = (location_base(root, value) / value).resolve()
+        if written not in [output_directory(root, entry).resolve() for entry in owners]:
+            folder = output_directory(root, owners[0])
+            shown = folder.relative_to(root).as_posix() if folder.is_relative_to(root) else str(folder)
+            problems.append(f"OUTPUT_ROOT is {value!r}, expected {shown!r}")
+    if problems:
+        raise ValueError(f"The parameters cell of {report.source} does not match {config}: " + "; ".join(problems))
 
 
 def materialize(source: Path, destination: Path) -> None:
@@ -67,6 +94,7 @@ def execute(project_root: Path, *, config: str = "config/reports.toml", report_i
     if check_lock:
         require_locked_environment(root)  # fail before a long run
     report = load_report(root, config, report_id)
+    check_notebook_defaults(root, config, report)
     location = input_root or report.input_root
     inputs = (location_base(root, location) / location).resolve()
     destination = output_directory(root, report, output_root)

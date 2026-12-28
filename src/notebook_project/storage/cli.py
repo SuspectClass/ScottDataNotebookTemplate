@@ -52,6 +52,9 @@ def report_settings(project_root: Path, config: Path, report: str | None) -> tup
     reports = [entry for entry in load_reports(project_root, str(config)) if report in (None, entry.id)]
     if not reports:
         raise StorageError(f"Unknown report: {report}")
+    if len(reports) > 1:
+        raise StorageError(f"Which report? Give --report ({', '.join(entry.id for entry in reports)}), or name a location "
+                           "that declares one with report = \"<id>\"")
     return reports[0].id, output_directory(project_root, reports[0])
 
 
@@ -105,7 +108,7 @@ def parser() -> argparse.ArgumentParser:
                       help="Explicit project root; defaults to the invocation directory")
     root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
                       help="Report config, relative to the project root (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the one the location declares, else the first report)")
+    root.add_argument("--report", help="Report id (default: the one the location declares)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
