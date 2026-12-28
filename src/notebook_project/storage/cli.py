@@ -26,6 +26,7 @@ from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
+from .links import folder_link
 from .locking import published_paths, set_locks, unlocked
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
@@ -273,7 +274,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     reference = storage.reference(publication.id) if publication else None
     labels.show(
         ("Exports", source),
-        ("Location", f"{location.name} ({label})" if location.name else label),
+        ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
         ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
                   f"{len(result.unchanged)} unchanged)"),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
@@ -297,8 +298,8 @@ def run_reserve_snapshot(location: Location, project_root: Path, report_id: str,
     if held and not held.used and held.url == location.url:
         storage, label = open_reserved(location, project_root, held.folder)
         if reservations.is_unused(storage):
-            labels.show(("Location", f"{location.name} ({label})"), ("Publication", held.publication),
-                        ("Result", "already reserved"))
+            labels.show(("Location", f"{location.name} ({label})"), ("Link", folder_link(storage)),
+                        ("Publication", held.publication), ("Result", "already reserved"))
             return 0
     storage, folder = reserve_snapshot(location, project_root, report_id)
     entry = reserve(storage)
@@ -309,7 +310,7 @@ def run_reserve_snapshot(location: Location, project_root: Path, report_id: str,
                                             reserved_at=stamp())
     reservations.save(state, entries)
     labels.show(("Location", f"{location.name} ({open_reserved(location, project_root, folder)[1]})"),
-                ("Publication", publication), ("Reservations", state), ("Result", "reserved"))
+                ("Link", folder_link(storage)), ("Publication", publication), ("Reservations", state), ("Result", "reserved"))
     return 0
 
 
@@ -323,7 +324,7 @@ def run_reserve(location: Location, project_root: Path, report_id: str, config: 
     entry = reserve(storage)
     result = ("nothing to reserve: the address of a folder on this computer is known in advance" if entry is None
               else "already published" if before and not reserved else "already reserved" if before else "reserved")
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
                 ("Publication", storage.reference(entry.id if entry else PUBLICATION)),
                 ("Result", result))
     return 0
@@ -333,7 +334,7 @@ def run_pull(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id, snapshot=args.snapshot)
     version = resolve_version(storage, args.version) if args.version else None
     result = pull(storage, args.destination, version=version)
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Exports", args.destination),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)), ("Exports", args.destination),
                 ("Files", f"{result.files} ({result.bytes:,} bytes), every file matched its published hash"))
     return 0
 

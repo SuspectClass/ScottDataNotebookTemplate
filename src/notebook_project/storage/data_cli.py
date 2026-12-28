@@ -20,6 +20,7 @@ from .. import labels
 from ..run_manifest import read_manifest
 from .base import StorageError
 from .cli import default_source, report_settings
+from .links import folder_link
 from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching
 from .locations import data_location, load_locations, open_for_pull, open_for_push, storage_setting
 from .publication import MANIFEST, PublishError, resolve_version
@@ -101,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
                 for path in result.written:
                     print(f"would write: {path}")
                 print("\nDry run: nothing was published")
-                labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+                labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
                             ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} would be written, "
                                       f"{len(result.unchanged)} unchanged{linked})"),
                             ("Not in this data", ", ".join(result.orphaned) if result.orphaned else None))
@@ -112,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             storage, label = open_for_push(location, project_root, report_id)
             result = publish_data(files, storage, report=report_id, pin=args.pin)
-            labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+            labels.show(("Data", data_dir), ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
                         ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} written, "
                                   f"{len(result.unchanged)} unchanged{linked})"),
                         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
@@ -126,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise PublishError(f"Not a pulled publication (no {MANIFEST}): {args.publication}")
             version = version_matching(storage, manifest["inputs"])
         pulled = pull_data(storage, destination, version=version, say=lambda line: print(line, file=sys.stderr))
-        labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Data", destination),
+        labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)), ("Data", destination),
                     ("Files", f"{pulled.files} ({pulled.bytes:,} bytes), every file matched its published hash"))
         return 0
     except StorageError as error:
