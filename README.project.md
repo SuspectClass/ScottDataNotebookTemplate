@@ -25,7 +25,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 
 | I want to... | Run |
 | --- | --- |
-| Run the example report | `poetry run poe execute` |
+| Run every report | `poetry run poe execute` (`--report ID` for one) |
 | Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
 | Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
@@ -129,11 +129,12 @@ The tracked source is [notebooks/example_report.py](notebooks/example_report.py)
 in Jupytext percent format. Outputs live in ignored notebook working copies.
 
 ```bash
-poetry run poe materialize                       # --report ID for another report's notebook
+poetry run poe materialize                       # every report's notebook; --report ID for one
 poetry run poe notebook
 ```
 
-Materialization refuses to overwrite an existing working copy. Jupyter opens the
+Materialization never overwrites an existing working copy: asked for every notebook it keeps the
+copies there are, and asked for one with `--report` it stops. Jupyter opens the
 notebook in its containing directory, so its interactive `PROJECT_ROOT = ".."`
 default resolves correctly. If your editor starts the kernel at the repository
 root, set that working copy's `PROJECT_ROOT` to `"."` before running. Save the
@@ -152,6 +153,24 @@ materialize directly from the Python source, never from a possibly newer local
 notebook. Preserve the `parameters`, `report_internal`, and `markdown-template:`
 tags. Inspect [the fixture definitions](examples/data/README.md) before changing
 analysis assumptions.
+
+### Add a second notebook
+
+A report that only changes parameters needs no new notebook: see the second table in
+`config/reports.toml`. For a notebook of its own:
+
+1. Copy `notebooks/example_report.py` to `notebooks/<name>.py`.
+2. In its `parameters` cell set `REPORT_ID`, `OUTPUT_ROOT` (`exports/<report id>`) and
+   `TEMPLATE_NOTEBOOK_PATH` (`notebooks/<name>.ipynb`). Interactive runs use these, so left
+   unchanged they read the first notebook and write into its exports.
+3. Add `[reports.<id>]` to `config/reports.toml`, with its own `slug`.
+4. For each location it publishes to, give a location of its own with `report = "<id>"`.
+5. Run `poetry run poe materialize`, then `poetry run poe check`. The new report changes what a
+   snapshot holds, so capture and accept a new baseline.
+
+`execute`, `materialize`, `sync`, `notebook`, `smoke`, the type check and snapshots cover every
+report; `--report <id>` narrows `execute`, `materialize`, `sync` and `notebook` to one.
+Publishing never picks a report for you when there are several.
 
 ### Using VS Code
 
@@ -481,7 +500,7 @@ Git tree or a drifted environment, or read inputs under a directory marked `.unr
 
 ```bash
 poetry run poe execute                                  # make the run
-poetry run poe publications push                        # to [storage] default
+poetry run poe publications push                        # to [storage] default, for the report it declares
 poetry run poe publications push --to releases          # a named location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
@@ -545,7 +564,8 @@ report; `publications rollback` restores the earlier one. Also:
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
 against the hash the run recorded) to the location named by `data = "<name>"` on a location, or
-`[storage] data_default`. A publication then records where its data is. `poe data pull --for-publication
+`[storage] data_default`. With several reports, give `--report <id>`. A publication then records
+where its data is. `poe data pull --for-publication
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.
 
