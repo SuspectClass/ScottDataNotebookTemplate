@@ -162,7 +162,8 @@ A report that only changes parameters needs no new notebook: see the second tabl
 1. Copy `notebooks/example_report.py` to `notebooks/<name>.py`.
 2. In its `parameters` cell set `REPORT_ID`, `OUTPUT_ROOT` (`exports/<report id>`) and
    `TEMPLATE_NOTEBOOK_PATH` (`notebooks/<name>.ipynb`). Interactive runs use these, so left
-   unchanged they read the first notebook and write into its exports.
+   unchanged they read the first notebook and write into its exports; `execute` refuses a notebook
+   whose values name another report.
 3. Add `[reports.<id>]` to `config/reports.toml`, with its own `slug`.
 4. For each location it publishes to, give a location of its own with `report = "<id>"`.
 5. Run `poetry run poe materialize`, then `poetry run poe check`. The new report changes what a
@@ -170,7 +171,8 @@ A report that only changes parameters needs no new notebook: see the second tabl
 
 `execute`, `materialize`, `sync`, `notebook`, `smoke`, the type check and snapshots cover every
 report; `--report <id>` narrows `execute`, `materialize`, `sync` and `notebook` to one.
-Publishing never picks a report for you when there are several.
+Publishing never picks a report for you when there are several, and neither a push nor a guide's
+link uses a location that holds another report's publication.
 
 ### Using VS Code
 
@@ -420,6 +422,9 @@ poetry run poe snapshot repeat --open    # Capture again, compare accepted → l
 
 `latest` and `accepted` are visible links inside `.snapshots/`. `latest` means the
 most recent successful capture; `accepted` moves only when you explicitly accept.
+With `--report <id>`, `repeat` and `compare` cover that report alone, also against a baseline of
+every report.
+
 `capture [PATH]` and `repeat [PATH]` accept an optional destination and never overwrite
 one. Omit PATH for a timestamped destination. Failed captures retain diagnosis files
 and do not move either pointer.

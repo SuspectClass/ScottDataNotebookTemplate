@@ -120,7 +120,8 @@ packages differ from `poetry.lock`.
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
 Commands: `poetry run poe execute | clean-exports | materialize | sync | notebook | smoke | hygiene | versions | vscode`
-(the `notebook-project` script).
+(the `notebook-project` script). `execute` refuses a notebook whose `REPORT_ID`, `OUTPUT_ROOT` or
+`TEMPLATE_NOTEBOOK_PATH` default points at another report.
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
 
@@ -208,7 +209,7 @@ a reviewed capture as the new baseline. Normal use:
 poetry run poe snapshot capture          # first baseline
 poetry run poe snapshot accept
 # edit, then:
-poetry run poe snapshot repeat --open    # capture, compare with accepted, open review
+poetry run poe snapshot repeat --open    # capture, compare with accepted, open review (--report: that report only)
 poetry run poe snapshot accept           # when you are happy
 ```
 
@@ -391,7 +392,8 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id. A push, a data push and
+the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;
+`build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
 given as a path such as `./name`), so a misspelled name does not publish into a new folder.
 
