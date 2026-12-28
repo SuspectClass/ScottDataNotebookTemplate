@@ -36,6 +36,20 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Establish whether the task changes analytical behavior, presentation, or infrastructure. For refactors, preserve accepted results and wording. For intentional analytical changes, state which definitions or results are expected to change and verify them.
 - Use existing helpers and documented tasks: `poetry run poe` lists every task, and `poetry run poe snapshot help` the baseline commands. Keep the dependency stack small; do not switch dependency managers, add a formatter, or broaden lint/type rules incidentally.
 
+## Worktrees
+
+### Setting up a worktree
+
+Run these from the worktree's root before you commit or push from it. Each worktree needs its own environment: the commit and push hooks run `poetry run poe ...`. Without the worktree's own environment Poetry creates an empty one and the hook fails with "Command not found: poe"; with another checkout's environment activated, the checks use that one and can pass without testing this worktree's package.
+
+1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
+2. `poetry sync --with notebook,dev`
+3. `poetry run poe check`
+
+### Removing a worktree
+
+- Remove every worktree you create once you are done with it, using `poetry run poe worktree-remove NAME` from the main checkout, never a bare `git worktree remove`, which leaves its Poetry environment behind (README, "From a Git worktree"). It deletes git-ignored files, so first copy out anything worth keeping, such as `.snapshots/`. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`.
+
 ## Setting up a worktree for VS Code
 
 When asked to set up your worktree for VS Code, run these from the worktree's root. Each worktree needs its own environment.
@@ -99,7 +113,6 @@ Then tell the user what is left to do in VS Code: install the extensions `poe vs
 - Put only durable project documentation in `docs/`: contracts, design decisions and instructions that stay true as the code changes. Do not commit history lessons: how or when something was done, parity or validation logs, dated results, diffs against a source, or the reasons for past decisions. Those belong in the commit message or PR description. Before adding a doc, name who will read it and what they would do differently without it.
 - Document each thing once, where its reader will look. Usage goes in the tool's `--help` plus a short README summary; contracts in `docs/DESIGN.md`; the reason for non-obvious code in a comment; feature file lists in `docs/FEATURES.md` once it exists. A new standalone document needs a reason none of those fit. Before discarding a plan, move any lasting fact to one of these places and drop the rest.
 - When a PR gets review feedback, rewrite its branch history so the changes read as if they were made that way from the start: fold fixes into the commits they belong to, keep one logical change per commit (a verbatim copy stays its own first commit), and update the PR with `git push --force-with-lease`. Do not append "address review feedback" commits. Rewrite history only on a PR branch or on local commits that have not been pushed; never rewrite `main` or any other pushed branch, and say when you have rewritten a PR branch.
-- Remove every worktree you create once you are done with it, using `poetry run poe worktree-remove NAME` from the main checkout, never a bare `git worktree remove`, which leaves its Poetry environment behind (README, "From a Git worktree"). It deletes git-ignored files, so first copy out anything worth keeping, such as `.snapshots/`. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`.
 - Commit source, configuration, lockfiles, documentation, and explicitly safe synthetic fixtures. Keep private data, credentials, caches, executed notebooks, exports, run manifests, and local baselines out of Git by default.
 - Ignore rules do not untrack existing files and do not protect sensitive literals in source. Inspect staged/tracked files when changing data or artifact paths. Avoid printing private records or secrets into logs and test artifacts.
 - Keep hooks configured in version control and installation explicit per clone. Hooks delegate to project tasks; CI verifies safe synthetic checks independently. Do not bypass failing checks to finish a task.

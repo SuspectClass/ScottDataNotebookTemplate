@@ -420,7 +420,7 @@ See "From a Git worktree" in the README.
 | Copy as is | `pkg/worktree_remove.py` |
 | Poe task | `worktree-remove` |
 | Tests | `tests/test_worktree_remove.py` |
-| Agent rules | the worktree line in "Data and repository hygiene" in `AGENTS.project.md` |
+| Agent rules | "Worktrees" in `AGENTS.project.md` |
 | Depends on | nothing else here; Git and Poetry on `PATH` |
 
 ## Tracking what a project has vendored

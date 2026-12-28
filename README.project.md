@@ -73,8 +73,9 @@ folder, so `../data` beside it would not exist. A location that leaves the repos
 (`../data`, `../exports`, `../snapshots`) is therefore measured from the main checkout, which
 the tools find through Git; a location inside it (`exports`, `.snapshots`) stays in the worktree.
 Set `NOTEBOOK_PROJECT_ROOT` to the main checkout's root to name it yourself. A worktree needs its
-own `poetry install`, and worktrees that run the same report share one output folder, so pass
-`--output-root` to give each its own.
+own environment: run `poetry sync --with notebook,dev` in it, with no other checkout's environment
+activated, before you commit or push from it, because the Git hooks run Poe tasks. Worktrees that
+run the same report share one output folder, so pass `--output-root` to give each its own.
 
 Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout (NAME is a
 folder under `.claude/worktrees`, or give a path), not with a bare `git worktree remove`, which
