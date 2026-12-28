@@ -1,6 +1,6 @@
 """A link a person can click to open the folder a command published to or read from.
 
-Written for this project (not copied from the template). A place gets a link by registering a function for its storage
+A place gets a link by registering a function for its storage
 class with `@folder_link.register`; a place with none, or whose folder has no address, gives `None` and the command
 prints no `Link:` line. To add a publishing place, register its storage class here (or next to the class).
 """

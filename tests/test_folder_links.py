@@ -1,8 +1,8 @@
-"""The `Link:` line a command prints for the folder it published to (storage/links.py, written for this project)."""
-from deportation.storage.base import Storage
-from deportation.storage.gdrive import GDriveStorage
-from deportation.storage.links import folder_link
-from deportation.storage.local import LocalStorage
+"""The `Link:` line a command prints for the folder it published to (storage/links.py)."""
+from notebook_project.storage.base import Storage
+from notebook_project.storage.gdrive import GDriveStorage
+from notebook_project.storage.links import folder_link
+from notebook_project.storage.local import LocalStorage
 from tests.test_storage_cli import run
 from tests.test_storage_cli import project  # noqa: F401  (a fixture)
 
