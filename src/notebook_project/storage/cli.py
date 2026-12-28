@@ -26,6 +26,7 @@ from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
+from .locking import set_locks, unlocked
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
 from . import reservations
@@ -67,7 +68,8 @@ def default_source(exports: Path) -> Path:
 
 # The option that names the location, per subcommand (`pull` uses --to for its destination).
 LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
-                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
+                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at",
+                   "lock": "--at", "unlock": "--at"}
 
 
 def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location],
@@ -140,6 +142,10 @@ def parser() -> argparse.ArgumentParser:
     rolled.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     rolled.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                         help="Keep every restored version from being expired by the host (default: on)")
+    for name, text in (("lock", "Lock every published file of a location against edits (Google Drive)"),
+                       ("unlock", "Unlock every published file of a location, to edit it by hand")):
+        locking = commands.add_parser(name, help=text)
+        locking.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     return root
 
 
@@ -166,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_rollback(args, location, project_root, report_id)
         if command == "snapshots":
             return run_snapshots(location, project_root, report_id)
+        if command in ("lock", "unlock"):
+            return run_lock(command == "lock", location, project_root, report_id)
         snapshot = getattr(args, "snapshot", None)
         if command == "verify":
             return run_verify(location, project_root, report_id, snapshot)
@@ -351,7 +359,21 @@ def run_verify(location, project_root, report_id, snapshot) -> int:
     print("OK: the location matches its publication." if not problems else "\n".join(problems))
     if extra := unlisted_files(storage):
         print(f"  in the location but not in its publication: {', '.join(extra)}")
+    if not problems and (open_files := unlocked(storage)):
+        print(f"  not locked against edits: {', '.join(open_files)}\n"
+              f"  (`poe publications lock --at {location.name or '<location>'}` locks them)")
     return 1 if problems else 0
+
+
+def run_lock(lock: bool, location: Location, project_root: Path, report_id: str) -> int:
+    if location.mode == "new":
+        raise LocationError(f"{location.name or location.url} holds snapshots; lock a location that is updated in place")
+    storage, label = open_for_pull(location, project_root, report_id, write=True)
+    changed = set_locks(storage, lock)
+    word = "Locked" if lock else "Unlocked"
+    print(f"{word} {len(changed)} file(s) of {label}; the rest already were."
+          + ("" if lock else " A push or rollback locks them again; `lock` does too."))
+    return 0
 
 
 def run_rollback(args, location, project_root, report_id) -> int:

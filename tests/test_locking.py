@@ -1,14 +1,14 @@
 """`poe publications lock`, `unlock` and the note `verify` makes about files that are not locked (storage/locking.py)."""
 import pytest
 
-from deportation.storage import StorageError
-from deportation.storage.gdrive import GDriveStorage
-from deportation.storage.locking import can_lock, set_locks, unlocked
-from deportation.storage.local import LocalStorage
+from notebook_project.storage import StorageError
+from notebook_project.storage.gdrive import GDriveStorage
+from notebook_project.storage.locking import can_lock, set_locks, unlocked
+from notebook_project.storage.local import LocalStorage
 from tests.test_storage_cli import project, run  # noqa: F401  (a fixture)
 from tests.test_storage_gdrive import drive  # noqa: F401  (a fixture)
 from tests.test_storage_publication import Clock, make_folder
-from deportation.storage.publication import publish as publish_to
+from notebook_project.storage.publication import publish as publish_to
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_nothing_published_yet_is_an_error_not_an_empty_success(drive):  # noqa:
 
 
 def test_the_commands_unlock_then_verify_names_the_unlocked_files_and_lock_puts_them_right(project, monkeypatch, capsys, drive):  # noqa: F811
-    monkeypatch.setattr("deportation.storage.gdrive.connect_client", lambda write=False: drive)
+    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
     target = f"gdrive:{drive.folder('', 'official')}"
     assert run(project, "push", "--to", target) == 0
     assert run(project, "verify", "--at", target) == 0 and "not locked" not in capsys.readouterr().out

@@ -510,6 +510,7 @@ poetry run poe publications push                        # to [storage] default, 
 poetry run poe publications push --to releases          # a named location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications unlock --at official        # Google Drive: allow edits by hand; `lock` again
 poetry run poe publications rollback v1 --at official   # restore an earlier version as a new one
 poetry run poe publications pull --from official --to ../pulled/run
 poetry run poe publications snapshots --at releases     # a "new" location's folders
@@ -524,6 +525,17 @@ Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, 
 the tracked file key by key, so folder ids and personal paths stay out of Git.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
+
+Every file a push writes to a Google Drive location is locked against edits (Drive's lock icon), so
+opening a published file in Google Docs and typing in it cannot change it; a push or a rollback
+unlocks it as needed. If Drive refuses to lock a file, the push stops and says so; to publish to
+such a location without locks, give it `lock = false` next to its `url`. A publication made before
+this can be locked with `publications lock`.
+
+A published file that did change makes the `curl` line stop with a hash mismatch. Run
+`publications verify` before you share a link; it names every file that differs or is unlocked. To
+put the files back, take the newest publication's version from `publications list` and run
+`publications rollback <version>`. Download published files to read them; do not open them in Drive.
 
 ### One location per report
 

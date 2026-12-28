@@ -395,14 +395,16 @@ own address. A location may declare `report`, the one report it holds; `publicat
 the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;
 `build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
-given as a path such as `./name`), so a misspelled name does not publish into a new folder.
+given as a path such as `./name`), so a misspelled name does not publish into a new folder. On Google Drive every
+published file is locked against edits (`lock = false` on a location turns that off); `publications lock` and
+`unlock` change it, `verify` names unlocked files, and `build-and-publish` runs `verify` after its push.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`, `locking`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
 | Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
+| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
