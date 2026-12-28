@@ -36,6 +36,18 @@ These conventions apply throughout this repository. Keep project-specific setup,
 - Establish whether the task changes analytical behavior, presentation, or infrastructure. For refactors, preserve accepted results and wording. For intentional analytical changes, state which definitions or results are expected to change and verify them.
 - Use existing helpers and documented tasks: `poetry run poe` lists every task, and `poetry run poe snapshot help` the baseline commands. Keep the dependency stack small; do not switch dependency managers, add a formatter, or broaden lint/type rules incidentally.
 
+## Setting up a worktree for VS Code
+
+When asked to set up your worktree for VS Code, run these from the worktree's root. Each worktree needs its own environment.
+
+1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
+2. `poetry sync --with notebook,dev`
+3. `poetry run poe vscode`
+4. `poetry run poe check`
+5. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize` for `notebooks/example_report.py`, or `poetry run jupytext --to ipynb <notebook>.py` for another.
+
+Then tell the user what is left to do in VS Code: install the extensions `poe vscode` printed, open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
+
 ## Preserve reproducibility
 
 - Use the project's Poetry environment and committed lockfile. Run project tasks through `poetry run poe <task>` once available. Dependency updates must be deliberate, with corresponding lockfile and validation changes.
