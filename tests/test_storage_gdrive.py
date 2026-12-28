@@ -11,7 +11,7 @@ import pytest
 from notebook_project.storage import LocalStorage, NotFound, StorageError, publish
 from notebook_project.storage.base import md5_hex, sha256_hex
 from notebook_project.storage import local
-from notebook_project.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
+from notebook_project.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, LOCK_REASON, parse_url
 from notebook_project.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
 from notebook_project.storage.publication import history, publish as publish_to, read_publication, rollback, verify
 from notebook_project.storage.pull import pull
@@ -84,7 +84,16 @@ class FakeDrive:
         return dict(self.items[self.file(parent_id, name, data, keep=keep)])
 
     def update_file(self, file_id, name, data, *, keep=False):
+        if self.is_locked(file_id):
+            raise StorageError(f"Drive refused the request for file {file_id}: the file is locked")  # as Drive does
         self.update(file_id, data, keep=keep)
+        return dict(self.items[file_id])
+
+    def is_locked(self, file_id):
+        return any(r.get("readOnly") for r in self.items[file_id].get("contentRestrictions", []))
+
+    def set_lock(self, file_id, locked, reason=""):
+        self.items[file_id]["contentRestrictions"] = [{"readOnly": locked, **({"reason": reason} if reason else {})}]
         return dict(self.items[file_id])
 
     def rename(self, file_id, name):
@@ -96,6 +105,8 @@ class FakeDrive:
                 revision["keepForever"] = True
 
     def trash(self, file_id):
+        if self.is_locked(file_id):
+            raise StorageError(f"Drive refused the request for file {file_id}: the file is locked")  # assumed, to be safe
         del self.items[file_id], self.parents[file_id]
 
 
@@ -552,3 +563,82 @@ def test_the_reproduce_line_names_a_drive_file_by_its_id_alone():
     storage = GDriveStorage(object(), "folder")  # type: ignore[arg-type]
     assert storage.reference("1AbC") == "1AbC"
     assert storage.download_url("{id}") == "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"
+
+
+# -- published files are locked against accidental edits -------------------------------------------
+
+def test_a_written_file_is_locked_with_a_reason_and_a_rewrite_unlocks_updates_and_locks_again(drive, root):
+    storage = GDriveStorage(drive, root)
+    first = storage.write("new.md", b"one")
+    assert drive.is_locked(first.id) and drive.items[first.id]["contentRestrictions"][0]["reason"] == LOCK_REASON
+    second = storage.write("new.md", b"two")  # Drive would refuse this update of a locked file
+    assert second.id == first.id and storage.read("new.md") == b"two" and storage.read("new.md", "r1") == b"one"
+    assert drive.is_locked(first.id)
+
+
+def test_a_file_that_was_there_before_and_unlocked_is_locked_by_the_next_write(drive, root):
+    storage = GDriveStorage(drive, root)
+    identifier = storage.stat("report.md").id
+    assert not drive.is_locked(identifier)
+    storage.write("report.md", b"v2")
+    assert drive.is_locked(identifier)
+
+
+def test_a_failed_update_puts_the_lock_back(drive, root, monkeypatch):
+    storage = GDriveStorage(drive, root)
+    storage.write("new.md", b"one")
+    identifier = storage.stat("new.md").id
+
+    def refuse(*args, **kwargs):
+        raise StorageError("Drive refused the request for file: quota")
+
+    monkeypatch.setattr(drive, "update_file", refuse)
+    with pytest.raises(StorageError, match="quota"):
+        storage.write("new.md", b"two")
+    assert drive.is_locked(identifier) and storage.read("new.md") == b"one"
+
+
+def test_a_file_that_cannot_be_locked_stops_the_publish_and_says_how_to_turn_locking_off(drive, root, monkeypatch):
+    storage = GDriveStorage(drive, root)
+
+    def refuse(file_id, locked, reason=""):
+        raise StorageError("Drive refused the request for file: not allowed on this account")
+
+    monkeypatch.setattr(drive, "set_lock", refuse)
+    with pytest.raises(StorageError, match=r"new\.md was written but could not be locked.*`lock = false`"):
+        storage.write("new.md", b"one")
+
+
+def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root, tmp_path, monkeypatch):
+    from notebook_project.storage.locations import load_locations, open_for_push
+
+    top = drive.folder("", "official")
+    config = tmp_path / "reports.toml"
+    config.write_text(f'[locations.open]\nurl = "gdrive:{top}"\nlock = false\n[locations.shut]\nurl = "gdrive:{top}"\n')
+    locations, _ = load_locations(config)
+    assert locations["open"].lock is False and locations["shut"].lock is True
+    monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
+    storage, _ = open_for_push(locations["open"], tmp_path, "demo")
+    assert not drive.is_locked(storage.write("a.md", b"x").id)
+    storage, _ = open_for_push(locations["shut"], tmp_path, "demo")
+    assert drive.is_locked(storage.write("b.md", b"x").id)
+
+
+def test_lock_must_be_true_or_false(tmp_path):
+    from notebook_project.storage.locations import load_locations
+
+    config = tmp_path / "reports.toml"
+    config.write_text('[locations.x]\nurl = "gdrive:abc"\nlock = "no"\n')
+    with pytest.raises(LocationError, match="lock must be true or false"):
+        load_locations(config)
+
+
+def test_restore_and_delete_work_on_a_locked_file(drive, root):
+    storage = GDriveStorage(drive, root)
+    storage.write("new.md", b"one")
+    storage.write("new.md", b"two")
+    identifier = storage.stat("new.md").id
+    storage.restore("new.md", "r1")  # what a rollback does
+    assert storage.read("new.md") == b"one" and drive.is_locked(identifier)
+    storage.delete("new.md")
+    assert storage.stat("new.md") is None

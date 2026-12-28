@@ -117,7 +117,9 @@ def build_and_publish(argv: list[str]) -> int:
     build = [] if args.skip_build else [
         ("clean-exports", cli.main, [*paths, "clean-exports", "--config", args.config, "--report", report]),
         ("execute", cli.main, [*paths, "execute", "--config", args.config, "--report", report])]
-    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where])]
+    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where]),
+                                                            # a file changed after the push shows now
+                                                            ("publications verify", publications_cli.main, [*shared, "verify", "--at", where])]
     if args.check_reproduce:
         steps.append(("reproduce-published", reproduce_published, check))
     for name, step, arguments in steps:
@@ -126,9 +128,11 @@ def build_and_publish(argv: list[str]) -> int:
             continue
         print(f"running: {name}", flush=True)
         if (code := step(arguments)) != 0:
-            print(f"error: build-and-publish stopped at {name}"
-                  + (" (the publication is already on the location; `poe publications rollback` can restore the "
-                     "earlier one)" if name == "reproduce-published" else ""), file=sys.stderr)
+            hint = {"reproduce-published": " (the publication is already on the location; `poe publications rollback` "
+                                           "can restore the earlier one)",
+                    "publications verify": " (the files on the location differ from what was just published; "
+                                           "the output above says which)"}
+            print(f"error: build-and-publish stopped at {name}" + hint.get(name, ""), file=sys.stderr)
             return code
     return 0
 

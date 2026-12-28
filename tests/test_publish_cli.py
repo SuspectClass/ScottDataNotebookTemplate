@@ -56,10 +56,10 @@ def names(calls):
 def test_the_locations_report_is_cleaned_built_and_pushed(project):
     root, calls, _, _ = project
     assert run(root, "build-and-publish", "--to", "first") == 0
-    assert names(calls) == ["cli", "cli", "publications"]
+    assert names(calls) == ["cli", "cli", "publications", "publications"]
     assert "clean-exports" in calls[0][1] and "execute" in calls[1][1]
     assert all(argv[argv.index("--report") + 1] == "one" for _, argv in calls)
-    assert calls[2][1][-3:] == ["push", "--to", "first"]
+    assert calls[2][1][-3:] == ["push", "--to", "first"] and calls[3][1][-3:] == ["verify", "--at", "first"]
 
 
 def test_skip_build_only_pushes_and_a_dry_run_runs_nothing(project, capsys):
@@ -68,7 +68,7 @@ def test_skip_build_only_pushes_and_a_dry_run_runs_nothing(project, capsys):
     assert calls == [] and "would run: reproduce-published (report one, location first)" in capsys.readouterr().out
     state["clean"] = False
     assert run(root, "build-and-publish", "--to", "first", "--skip-build") == 0
-    assert names(calls) == ["publications"]
+    assert names(calls) == ["publications", "publications"]
 
 
 @pytest.mark.parametrize("args, text", [
