@@ -3,7 +3,7 @@
 1. Clone this repository into a new directory.
 2. Run `./scripts/setup_project.py` there and enter your project name.
 
-Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
+Install Python 3 (3.11.5 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
 without spaces (setup refuses such a path): with a `.venv` inside the clone, the installed console
 scripts name its Python by its full path and cannot start if that contains a space. The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
