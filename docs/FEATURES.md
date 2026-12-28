@@ -414,6 +414,12 @@ on this computer, the folder's page for Drive. A new kind of place registers its
 The Google libraries are imported only when a Drive location is used; its tests use an in-memory
 stand-in for the Drive API (`tests/test_storage_gdrive.py`).
 
+A guide's line runs `scripts/bootstrap.sh` and `scripts/bootstrap.py` as they were at the tag
+`GUIDE_REPRODUCE_REF`, not as they are now. After taking a change to either script (more than a
+comment), cut your repository's next `reproduce-vN` tag, push it, and point `GUIDE_REPRODUCE_REF` in
+each notebook at it; never move a tag a published guide uses. In particular, a script from before
+linked inputs cannot download them (see "Where each input came from" in the README).
+
 ---
 
 ## 17. Remove a worktree with its environment
