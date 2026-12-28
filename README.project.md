@@ -129,7 +129,7 @@ The tracked source is [notebooks/example_report.py](notebooks/example_report.py)
 in Jupytext percent format. Outputs live in ignored notebook working copies.
 
 ```bash
-poetry run poe materialize
+poetry run poe materialize                       # --report ID for another report's notebook
 poetry run poe notebook
 ```
 
