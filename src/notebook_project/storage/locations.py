@@ -23,6 +23,7 @@ from the project root, like the report's `../data`.
 
 from __future__ import annotations
 
+import json
 import tomllib
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import shared_root
+from ..run_manifest import MANIFEST_FILE as MANIFEST
 from . import gdrive, local
 from .base import LocationError, Storage
 
@@ -207,3 +209,18 @@ def open_for_pull(location: Location, project_root: Path, report_id: str, *, wri
                                 "(see `poe publications snapshots`)")
         storage, label = backend.open_snapshot(ref, project_root, snapshot, write)
     return storage, label
+
+
+def held_report(location: Location, project_root: Path, report_id: str) -> str | None:
+    """The report whose publication a location holds now, or None if it holds none (or is a `new` location, which
+    keeps each report's publications in folders of their own)."""
+    if location.mode == "new":
+        return None
+    try:
+        storage, _ = open_for_pull(location, project_root, report_id)
+    except LocationError:  # nothing published there yet
+        return None
+    if storage.stat(MANIFEST) is None:
+        return None
+    held = json.loads(storage.read(MANIFEST)).get("report_id")
+    return None if held is None else str(held)
