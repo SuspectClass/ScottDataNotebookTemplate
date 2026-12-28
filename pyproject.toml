@@ -2,7 +2,7 @@
 name = "data-notebook-template"
 version = "0.1.0"
 description = "Reproducible notebook and report template with synthetic voting data"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 readme = "README.md"
 dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
@@ -43,22 +43,24 @@ build-backend = "poetry.core.masonry.api"
 [tool.poe.tasks]
 lint = { cmd = "ruff check .", help = "Ruff lint checks" }
 lint-fix = { cmd = "ruff check --fix .", help = "Ruff lint checks, applying automatic fixes" }
-typecheck = { cmd = "mypy src/notebook_project notebooks/example_report.py", help = "MyPy type check" }
+typecheck = { cmd = "mypy src/notebook_project notebooks", help = "MyPy type check" }
 update-expected = { cmd = "pytest tests/template/test_expected_outputs.py --regen-all", help = "Rewrite the expected copies of the example reports, then review `git diff tests/template`" }  # template only
 check-static = { sequence = ["lint", "typecheck"], help = "Lint and type check (the pre-commit hook runs this)" }
 test = { cmd = "pytest", help = "Run the unit tests" }
-smoke = { cmd = "notebook-project smoke", help = "Run the synthetic report end to end in a fresh kernel" }
+smoke = { cmd = "notebook-project smoke", help = "Run every report end to end in a fresh kernel" }
 check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
 check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
 versions = { cmd = "notebook-project versions", help = "Print the Python, package and tool versions a run depends on" }
 hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
-execute = { cmd = "notebook-project execute", help = "Run the example report into exports/<report>/ (options: --input-root, --output-root, --parameters)" }
+execute = { cmd = "notebook-project execute", help = "Run every report into exports/<report>/ (options: --report, --input-root, --output-root, --parameters)" }
 clean-exports = { cmd = "notebook-project clean-exports", help = "Delete the report output directories (all, or one with --report)" }
-materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copy from the tracked source" }
-sync = { cmd = "jupytext --sync notebooks/example_report.py", help = "Sync the notebook's .py source and .ipynb working copy (Jupytext)" }
-notebook = { cmd = "jupyter lab notebooks/example_report.ipynb", help = "Open the example notebook in JupyterLab" }
+materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copies from the tracked sources" }
+sync = { cmd = "notebook-project sync", help = "Sync each notebook's .py source and .ipynb working copy (--report ID for one)" }
+notebook = { cmd = "notebook-project notebook", help = "Open the notebooks in JupyterLab (--report ID for one)" }
+vscode = { cmd = "notebook-project vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
 integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
 enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
+worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m notebook_project.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
 data = { cmd = "python -m notebook_project.storage.data_cli", help = "Publish or fetch the data a run read: data push|pull (--help)" }
 reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }

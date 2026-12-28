@@ -26,6 +26,8 @@ from civic_notebook_tools.provenance.run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
+from .links import folder_link
+from .locking import published_paths, set_locks, unlocked
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
 from . import reservations
@@ -52,6 +54,9 @@ def report_settings(project_root: Path, config: Path, report: str | None) -> tup
     reports = [entry for entry in load_reports(project_root, str(config)) if report in (None, entry.id)]
     if not reports:
         raise StorageError(f"Unknown report: {report}")
+    if len(reports) > 1:
+        raise StorageError(f"Which report? Give --report ({', '.join(entry.id for entry in reports)}), or name a location "
+                           "that declares one with report = \"<id>\"")
     return reports[0].id, output_directory(project_root, reports[0])
 
 
@@ -64,7 +69,8 @@ def default_source(exports: Path) -> Path:
 
 # The option that names the location, per subcommand (`pull` uses --to for its destination).
 LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
-                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
+                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at",
+                   "lock": "--at", "unlock": "--at"}
 
 
 def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location],
@@ -105,7 +111,7 @@ def parser() -> argparse.ArgumentParser:
                       help="Explicit project root; defaults to the invocation directory")
     root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
                       help="Report config, relative to the project root (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the one the location declares, else the first report)")
+    root.add_argument("--report", help="Report id (default: the one the location declares)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
@@ -137,6 +143,10 @@ def parser() -> argparse.ArgumentParser:
     rolled.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     rolled.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                         help="Keep every restored version from being expired by the host (default: on)")
+    for name, text in (("lock", "Lock every published file of a location against edits (Google Drive)"),
+                       ("unlock", "Unlock every published file of a location, to edit it by hand")):
+        locking = commands.add_parser(name, help=text)
+        locking.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     return root
 
 
@@ -163,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_rollback(args, location, project_root, report_id)
         if command == "snapshots":
             return run_snapshots(location, project_root, report_id)
+        if command in ("lock", "unlock"):
+            return run_lock(command == "lock", location, project_root, report_id)
         snapshot = getattr(args, "snapshot", None)
         if command == "verify":
             return run_verify(location, project_root, report_id, snapshot)
@@ -262,7 +274,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     reference = storage.reference(publication.id) if publication else None
     labels.show(
         ("Exports", source),
-        ("Location", f"{location.name} ({label})" if location.name else label),
+        ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
         ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
                   f"{len(result.unchanged)} unchanged)"),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
@@ -286,8 +298,8 @@ def run_reserve_snapshot(location: Location, project_root: Path, report_id: str,
     if held and not held.used and held.url == location.url:
         storage, label = open_reserved(location, project_root, held.folder)
         if reservations.is_unused(storage):
-            labels.show(("Location", f"{location.name} ({label})"), ("Publication", held.publication),
-                        ("Result", "already reserved"))
+            labels.show(("Location", f"{location.name} ({label})"), ("Link", folder_link(storage)),
+                        ("Publication", held.publication), ("Result", "already reserved"))
             return 0
     storage, folder = reserve_snapshot(location, project_root, report_id)
     entry = reserve(storage)
@@ -298,7 +310,7 @@ def run_reserve_snapshot(location: Location, project_root: Path, report_id: str,
                                             reserved_at=stamp())
     reservations.save(state, entries)
     labels.show(("Location", f"{location.name} ({open_reserved(location, project_root, folder)[1]})"),
-                ("Publication", publication), ("Reservations", state), ("Result", "reserved"))
+                ("Link", folder_link(storage)), ("Publication", publication), ("Reservations", state), ("Result", "reserved"))
     return 0
 
 
@@ -312,7 +324,7 @@ def run_reserve(location: Location, project_root: Path, report_id: str, config: 
     entry = reserve(storage)
     result = ("nothing to reserve: the address of a folder on this computer is known in advance" if entry is None
               else "already published" if before and not reserved else "already reserved" if before else "reserved")
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
                 ("Publication", storage.reference(entry.id if entry else PUBLICATION)),
                 ("Result", result))
     return 0
@@ -322,7 +334,7 @@ def run_pull(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id, snapshot=args.snapshot)
     version = resolve_version(storage, args.version) if args.version else None
     result = pull(storage, args.destination, version=version)
-    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Exports", args.destination),
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)), ("Exports", args.destination),
                 ("Files", f"{result.files} ({result.bytes:,} bytes), every file matched its published hash"))
     return 0
 
@@ -348,7 +360,26 @@ def run_verify(location, project_root, report_id, snapshot) -> int:
     print("OK: the location matches its publication." if not problems else "\n".join(problems))
     if extra := unlisted_files(storage):
         print(f"  in the location but not in its publication: {', '.join(extra)}")
+    if not problems and (open_files := unlocked(storage)):
+        print(f"  not locked against edits: {', '.join(open_files)}\n"
+              f"  (`poe publications lock --at {location.name or '<location>'}` locks them)")
     return 1 if problems else 0
+
+
+def run_lock(lock: bool, location: Location, project_root: Path, report_id: str) -> int:
+    if location.mode == "new":
+        raise LocationError(f"{location.name or location.url} holds snapshots; lock a location that is updated in place")
+    storage, label = open_for_pull(location, project_root, report_id, write=True)
+    changed = set_locks(storage, lock)
+    state = "locked" if lock else "unlocked"
+    rest = len(published_paths(storage)) - len(changed)
+    if not changed:
+        summary = f"Every published file of {label} was already {state} ({rest} file(s))."
+    else:
+        others = f"; the other {rest} already were" if rest else ""
+        summary = f"{state.capitalize()} {len(changed)} file(s) of {label}{others}."
+    print(summary + ("" if lock else " A push or rollback locks them again; `lock` does too."))
+    return 0
 
 
 def run_rollback(args, location, project_root, report_id) -> int:

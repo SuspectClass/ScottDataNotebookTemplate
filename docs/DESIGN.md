@@ -53,7 +53,8 @@ renamed copy works. Repeating a run on the developer's existing kernel does not 
   and CI delegate to the same tasks. Poe was chosen over Make to keep commands
   portable and next to the Python configuration.
 - **No pinned Python.** Use the default `python3`; `requires-python` states only
-  the minimum the code needs (3.11, for `tomllib`). Record the versions actually
+  the minimum the code and its dependencies need (3.11.5: the
+  code needs 3.11 for `tomllib`, and the fixed `soupsieve` releases need 3.11.5). Record the versions actually
   tested rather than claiming untested support.
 - **Small dependency set.** Use pandas, Matplotlib, and the notebook
   execution/export stack. Pandoc is a documented system prerequisite. JupyterLab

@@ -106,8 +106,8 @@ def main():
     if ' ' in str(root):
         parser.error(f'The clone is in a path with a space ({root}). Python console scripts '
                      'cannot run from there; move the clone to a path without spaces and rerun.')
-    if sys.version_info < (3, 11):
-        parser.error('Python 3.11 or newer is required; run this script with a newer python3.')
+    if sys.version_info < (3, 11, 5):
+        parser.error('Python 3.11.5 or newer is required; run this script with a newer python3.')
     if not args.no_install:
         for executable in ('poetry', 'pandoc', 'git'):
             if not shutil.which(executable):
@@ -132,7 +132,6 @@ def main():
     remove_template_tests(root)
     if not args.no_install:
         commands = [
-            ['poetry', 'config', 'virtualenvs.in-project', 'true', '--local'],
             ['poetry', 'env', 'use', sys.executable],
             ['poetry', 'sync', '--with', 'notebook,dev'],
             ['poetry', 'run', 'poe', 'enable-hooks'],

@@ -40,6 +40,7 @@ default = "official"
 [locations.official]
 url = "published/official"
 mode = "update"
+report = "synthetic-voting"
 
 [locations.releases]
 url = "published/releases"

@@ -22,7 +22,7 @@ from civic_notebook_tools.project.registry import report_entries
 from . import local
 from .base import LocationError
 from .bootstrap import REPOSITORY, command
-from .locations import Location, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
+from .locations import Location, held_report, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION
 
@@ -91,6 +91,11 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     if location.report not in (None, report_id):
         raise LocationError(f"guide_location of report {report_id!r} names {name!r}, "
                             f"which holds the report {location.report!r}")
+    held = held_report(location, project_root, report_id)
+    # Only another report of this project: after a rename the location holds the old id until `push --replaces`.
+    if held != report_id and held in _reports(config):
+        raise LocationError(f"guide_location of report {report_id!r} names {name!r}, which holds a publication of the "
+                            f"report {held!r}; give this report a location of its own")
     if location.mode == "new":
         return snapshot_publication(config, project_root, report_id, location)
     advice = (f"{name} has no publication or reservation yet: run `poe publications reserve --to {name}`, "

@@ -31,6 +31,13 @@ def root():
 
 
 @pytest.fixture
+def sample_root(tmp_path):
+    """A small project of the tests' own (see `sample_project`); a module uses it by overriding `root`."""
+    from tests.sample_project import make_sample_project
+    return make_sample_project(tmp_path / "sample project")
+
+
+@pytest.fixture
 def inputs(root, tmp_path):
     destination = tmp_path / "input snapshot"
     shutil.copytree(root / "examples/data", destination)

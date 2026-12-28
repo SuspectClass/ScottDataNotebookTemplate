@@ -479,13 +479,13 @@ class SnapshotBase(BaselineRunner):
             return (header, sorted(body)) if self.comparison_policy["tsv"] == "unordered" else [header, *body]
         return super()._artifact_value(path)
 
-    def compare(self, baseline, candidate):
+    def compare(self, baseline, candidate, *, only=None):
         self.verify(baseline)
         self.verify(candidate)
         left = json.loads((baseline / MANIFEST_FILE).read_text())
         right = json.loads((candidate / MANIFEST_FILE).read_text())
         saved = self.saved_adapter(self.saved_root(baseline, left), left)
-        result = BaselineRunner.compare(saved, baseline, candidate)
+        result = BaselineRunner.compare(saved, baseline, candidate, only=only)
         if left.get("comparison_policy", saved.comparison_policy) != right.get("comparison_policy", saved.comparison_policy):
             result["differences"].append("Comparison policy differs")
             result["equal"] = False

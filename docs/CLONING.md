@@ -3,9 +3,9 @@
 1. Clone this repository into a new directory.
 2. Run `./scripts/setup_project.py` there and enter your project name.
 
-Install Python 3 (3.11 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
-without spaces: the installed console scripts name the virtualenv's Python by its full path and
-cannot start if it contains a space (setup refuses such a path). The script installs
+Install Python 3 (3.11.5 or newer), Poetry 2.x, Git, and Pandoc before setup. Keep the clone in a path
+without spaces (setup refuses such a path): with a `.venv` inside the clone, the installed console
+scripts name its Python by its full path and cannot start if that contains a space. The script installs
 locked dependencies, enables this clone's hooks, and materializes the example.
 It also writes `docs/VENDORED_FEATURES.md`, recording the template commit each
 template feature came from, so a later "update the baselines feature" request has a
@@ -24,6 +24,9 @@ files only; use the README's manual setup afterward. Setup records completion in
 fails before completion, fix the error and rerun.
 
 ## When replacing the example
+
+Add your own report first (README, "Add a second notebook"), then delete the example's notebook
+and its tables in `config/reports.toml`, including the `report =` line of `[locations.official]`.
 
 Describe the new question and input definitions in the overview of README.md and the
 project context of AGENTS.md (setup made them from `README.project.md` and
