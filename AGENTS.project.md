@@ -46,21 +46,19 @@ Run these from the worktree's root before you commit or push from it. Each workt
 2. `poetry sync --with notebook,dev`
 3. `poetry run poe check`
 
-### Removing a worktree
+### Setting up a worktree for VS Code
 
-- Remove every worktree you create once you are done with it, using `poetry run poe worktree-remove NAME` from the main checkout, never a bare `git worktree remove`, which leaves its Poetry environment behind (README, "From a Git worktree"). It deletes git-ignored files, so first copy out anything worth keeping, such as `.snapshots/`. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`.
+When asked to set up your worktree for VS Code, do the first two setup steps above, then:
 
-## Setting up a worktree for VS Code
-
-When asked to set up your worktree for VS Code, run these from the worktree's root. Each worktree needs its own environment.
-
-1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
-2. `poetry sync --with notebook,dev`
 3. `poetry run poe vscode`
 4. `poetry run poe check`
 5. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize` for `notebooks/example_report.py`, or `poetry run jupytext --to ipynb <notebook>.py` for another.
 
 Then tell the user what is left to do in VS Code: install the extensions `poe vscode` printed, open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
+
+### Removing a worktree
+
+- Remove every worktree you create once you are done with it, using `poetry run poe worktree-remove NAME` from the main checkout, never a bare `git worktree remove`, which leaves its Poetry environment behind (README, "From a Git worktree"). It deletes git-ignored files, so first copy out anything worth keeping, such as `.snapshots/`. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`.
 
 ## Preserve reproducibility
 
