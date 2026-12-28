@@ -6,6 +6,11 @@ from civic_notebook_tools.authoring.report_display import MIME
 from notebook_project.report_export import export_notebook
 
 
+@pytest.fixture
+def root(sample_root):
+    return sample_root
+
+
 def export_report(path, destination, report):
     export_notebook(nbformat.read(path, as_version=4), destination, report)
 

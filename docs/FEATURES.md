@@ -123,8 +123,9 @@ packages differ from `poetry.lock`.
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | smoke | hygiene | versions`
-(the `notebook-project` script).
+Commands: `poetry run poe execute | clean-exports | materialize | sync | notebook | smoke | hygiene | versions | vscode`
+(the `notebook-project` script). `execute` refuses a notebook whose `REPORT_ID`, `OUTPUT_ROOT` or
+`TEMPLATE_NOTEBOOK_PATH` default points at another report.
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
 
@@ -211,7 +212,7 @@ a reviewed capture as the new baseline. Normal use:
 poetry run poe snapshot capture          # first baseline
 poetry run poe snapshot accept
 # edit, then:
-poetry run poe snapshot repeat --open    # capture, compare with accepted, open review
+poetry run poe snapshot repeat --open    # capture, compare with accepted, open review (--report: that report only)
 poetry run poe snapshot accept           # when you are happy
 ```
 
@@ -272,8 +273,17 @@ local, ignored files.
 | Copy as is | `jupytext.toml` |
 | Project-owned | `notebooks/` (your notebooks) |
 | Ignore rules | `*.ipynb` in `.gitignore` |
-| Poe tasks | `materialize`, `sync`, `notebook` in `pyproject.toml` |
+| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` (commands in `pkg/cli.py`, feature 2) |
 | Python packages | `jupytext`; the `notebook` group adds `jupyterlab` |
+
+`poetry run poe vscode` sets up VS Code for the checkout; see "Using VS Code" in the README.
+
+| Role | Files |
+| --- | --- |
+| Code | `vscode`, `VSCODE_SETTINGS` and `VSCODE_EXTENSIONS` in `pkg/cli.py` (feature 2) |
+| Tests | `tests/test_vscode.py` |
+| Ignore rules | `.vscode/` in `.gitignore` |
+| Agent rules | "Setting up a worktree for VS Code" in `AGENTS.project.md` |
 
 ## 10. Checks, hooks and CI
 
@@ -389,16 +399,22 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id. A push, a data push and
+the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;
+`build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
-given as a path such as `./name`), so a misspelled name does not publish into a new folder.
+given as a path such as `./name`), so a misspelled name does not publish into a new folder. On Google Drive every
+published file is locked against edits (`lock = false` on a location turns that off); `publications lock` and
+`unlock` change it, `verify` names unlocked files, and `build-and-publish` runs `verify` after its push.
+
+`push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
+on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`, `links`, `locking`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
 | Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
+| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_folder_links.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
@@ -406,6 +422,20 @@ The Google libraries are imported only when a Drive location is used; its tests 
 stand-in for the Drive API (`tests/test_storage_gdrive.py`).
 
 ---
+
+## 17. Remove a worktree with its environment
+
+`poetry run poe worktree-remove NAME_OR_PATH [--force] [--delete-branch]` removes a linked Git
+worktree and the Poetry environment made for it, which `git worktree remove` alone leaves behind.
+See "From a Git worktree" in the README.
+
+| Role | Files |
+| --- | --- |
+| Copy as is | `pkg/worktree_remove.py` |
+| Poe task | `worktree-remove` |
+| Tests | `tests/test_worktree_remove.py` |
+| Agent rules | "Worktrees" in `AGENTS.project.md` |
+| Depends on | nothing else here; Git and Poetry on `PATH` |
 
 ## Tracking what a project has vendored
 
@@ -478,6 +508,7 @@ interactive_report.py -> config, report_export
 runner.py          -> config, snapshot_adapter
 cli.py             -> config, runner, temporary
 temporary.py       (no package imports)
+worktree_remove.py   (no package imports)
 compare.py         -> baseline_runner, config, snapshot_adapter, temporary
 reproduce.py       -> compare, runner, snapshot_adapter, storage, temporary
 publish_cli.py     -> cli, compare, config, reproduce, storage, temporary

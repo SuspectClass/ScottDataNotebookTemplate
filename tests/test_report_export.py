@@ -5,6 +5,11 @@ from civic_notebook_tools.authoring.report_display import MIME
 from tests.conftest import FIGURES, TABLES
 
 
+@pytest.fixture
+def root(sample_root):
+    return sample_root
+
+
 def export_report(path, destination, report):
     """Export a saved notebook file, as a test would hold one."""
     export_notebook(nbformat.read(path, as_version=4), destination, report)

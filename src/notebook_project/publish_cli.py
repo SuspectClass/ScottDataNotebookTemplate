@@ -27,7 +27,7 @@ from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import gdrive_google
 from .storage.base import StorageError
-from .storage.locations import Location, load_locations, resolve
+from .storage.locations import Location, held_report, load_locations, resolve
 from .temporary import unusable_tmpdir
 
 
@@ -95,6 +95,12 @@ def build_and_publish(argv: list[str]) -> int:
     if location.url.startswith("gdrive:") and not google_ready():
         return refuse("Google Drive needs the optional packages and a saved sign-in: `poetry install --with storage`, "
                       "then `poe gdrive-login --write`.")
+    try:  # the push would refuse this too, but only after the exports were deleted and rebuilt
+        held = held_report(location, root, report)
+    except (StorageError, ValueError, OSError) as error:
+        return refuse(str(error))
+    if held not in (None, report):
+        return refuse(f"{where} holds a publication of the report {held!r}, not {report!r}")
     if not args.skip_build:
         if (state := git_state(root))["clean"] is not True:
             return refuse("the Git tree is not clean, so the run could not be published: "
@@ -111,7 +117,9 @@ def build_and_publish(argv: list[str]) -> int:
     build = [] if args.skip_build else [
         ("clean-exports", cli.main, [*paths, "clean-exports", "--config", args.config, "--report", report]),
         ("execute", cli.main, [*paths, "execute", "--config", args.config, "--report", report])]
-    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where])]
+    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where]),
+                                                            # a file changed after the push shows now
+                                                            ("publications verify", publications_cli.main, [*shared, "verify", "--at", where])]
     if args.check_reproduce:
         steps.append(("reproduce-published", reproduce_published, check))
     for name, step, arguments in steps:
@@ -120,9 +128,11 @@ def build_and_publish(argv: list[str]) -> int:
             continue
         print(f"running: {name}", flush=True)
         if (code := step(arguments)) != 0:
-            print(f"error: build-and-publish stopped at {name}"
-                  + (" (the publication is already on the location; `poe publications rollback` can restore the "
-                     "earlier one)" if name == "reproduce-published" else ""), file=sys.stderr)
+            hint = {"reproduce-published": " (the publication is already on the location; `poe publications rollback` "
+                                           "can restore the earlier one)",
+                    "publications verify": " (the files on the location differ from what was just published; "
+                                           "the output above says which)"}
+            print(f"error: build-and-publish stopped at {name}" + hint.get(name, ""), file=sys.stderr)
             return code
     return 0
 

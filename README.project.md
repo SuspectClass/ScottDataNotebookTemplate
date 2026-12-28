@@ -25,8 +25,9 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 
 | I want to... | Run |
 | --- | --- |
-| Run the example report | `poetry run poe execute` |
+| Run every report | `poetry run poe execute` (`--report ID` for one) |
 | Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
+| Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
 | Report tool versions for a bug report or validation record | `poetry run poe versions` |
 | Make my first baseline | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
@@ -72,19 +73,43 @@ folder, so `../data` beside it would not exist. A location that leaves the repos
 (`../data`, `../exports`, `../snapshots`) is therefore measured from the main checkout, which
 the tools find through Git; a location inside it (`exports`, `.snapshots`) stays in the worktree.
 Set `NOTEBOOK_PROJECT_ROOT` to the main checkout's root to name it yourself. A worktree needs its
-own `poetry install`, and worktrees that run the same report share one output folder, so pass
-`--output-root` to give each its own.
+own environment: run `poetry sync --with notebook,dev` in it, with no other checkout's environment
+activated, before you commit or push from it, because the Git hooks run Poe tasks. Worktrees that
+run the same report share one output folder, so pass `--output-root` to give each its own.
+
+Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout (NAME is a
+folder under `.claude/worktrees`, or give a path), not with a bare `git worktree remove`, which
+leaves the worktree's Poetry environment behind. It removes that environment with
+`poetry env remove --all`, then the worktree. It keeps the branch; add `--delete-branch` once it
+is merged. Run it from outside the worktree; a relative path is resolved from the repository root.
+It refuses, removing nothing:
+
+- uncommitted changes (`--force` removes them anyway);
+- a detached HEAD whose commit is on no branch (`--force` removes it anyway);
+- a locked worktree (run `git worktree unlock PATH` first);
+- a worktree with no `pyproject.toml` of its own, because Poetry would then act on the main
+  checkout's environment (remove that one by hand);
+- a worktree folder that is already gone (run `git worktree prune`).
+
+Git-ignored files in the worktree are deleted without asking, including its `.snapshots/`,
+`exports/` and `published/`, so copy out anything you want first.
+
+A worktree deleted some other way leaves its environment in Poetry's virtualenvs folder
+(`poetry config virtualenvs.path`), named `<project>-<hash>-py<version>`; delete by hand the
+ones no checkout uses.
 
 ## Manual environment setup
 
 For an existing configured project or recovery from an interrupted installation:
 
 ```bash
-poetry config virtualenvs.in-project true --local
 poetry env use python3
 poetry sync --with notebook,dev
 poetry run poe enable-hooks
 ```
+
+Poetry keeps the environment in its own folder (`poetry env info --path` prints it). To keep it in
+the checkout instead, as `.venv`, first run `poetry config virtualenvs.in-project true --local`.
 
 Tested on macOS with Python 3.13 and Pandoc 3.x, and in GitHub Actions on Linux
 (`poe check`); Windows and other Python versions are untested. Font, platform
@@ -105,11 +130,12 @@ The tracked source is [notebooks/example_report.py](notebooks/example_report.py)
 in Jupytext percent format. Outputs live in ignored notebook working copies.
 
 ```bash
-poetry run poe materialize
+poetry run poe materialize                       # every report's notebook; --report ID for one
 poetry run poe notebook
 ```
 
-Materialization refuses to overwrite an existing working copy. Jupyter opens the
+Materialization never overwrites an existing working copy: asked for every notebook it keeps the
+copies there are, and asked for one with `--report` it stops. Jupyter opens the
 notebook in its containing directory, so its interactive `PROJECT_ROOT = ".."`
 default resolves correctly. If your editor starts the kernel at the repository
 root, set that working copy's `PROJECT_ROOT` to `"."` before running. Save the
@@ -128,6 +154,49 @@ materialize directly from the Python source, never from a possibly newer local
 notebook. Preserve the `parameters`, `report_internal`, and `markdown-template:`
 tags. Inspect [the fixture definitions](examples/data/README.md) before changing
 analysis assumptions.
+
+### Add a second notebook
+
+A report that only changes parameters needs no new notebook: see the second table in
+`config/reports.toml`. For a notebook of its own:
+
+1. Copy `notebooks/example_report.py` to `notebooks/<name>.py`.
+2. In its `parameters` cell set `REPORT_ID`, `OUTPUT_ROOT` (`exports/<report id>`) and
+   `TEMPLATE_NOTEBOOK_PATH` (`notebooks/<name>.ipynb`). Interactive runs use these, so left
+   unchanged they read the first notebook and write into its exports; `execute` refuses a notebook
+   whose values name another report.
+3. Add `[reports.<id>]` to `config/reports.toml`, with its own `slug`.
+4. For each location it publishes to, give a location of its own with `report = "<id>"`.
+5. Run `poetry run poe materialize`, then `poetry run poe check`. The new report changes what a
+   snapshot holds, so capture and accept a new baseline.
+
+`execute`, `materialize`, `sync`, `notebook`, `smoke`, the type check and snapshots cover every
+report; `--report <id>` narrows `execute`, `materialize`, `sync` and `notebook` to one.
+Publishing never picks a report for you when there are several, and neither a push nor a guide's
+link uses a location that holds another report's publication.
+
+### Using VS Code
+
+Each checkout or worktree needs its own setup. In its folder, run:
+
+```bash
+poetry sync --with notebook,dev
+poetry run poe vscode
+```
+
+1. Install the Python, Jupyter, Jupytext Sync, Ruff and Mypy Type Checker extensions (`poe vscode` prints
+   their ids).
+2. Open the folder in VS Code. From the Command Palette, run **Python: Select Interpreter** and choose the
+   interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**.
+3. If the `.ipynb` does not exist yet, create it with `poetry run poe materialize`.
+4. Open the `.ipynb` and choose the same interpreter as its kernel.
+
+Jupytext Sync keeps the `.py` and `.ipynb` paired files in step when you save either one. Without it, VS Code
+does not synchronize them: save the notebook, then run `poetry run poe sync`.
+
+`poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it.
+It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this
+project's configuration. `poetry run poe check-static` runs the checks the commit hook runs.
 
 ## Execute and export
 
@@ -215,7 +284,7 @@ All relative CLI paths resolve from the invocation directory, which is the expli
 project root by default. From elsewhere, use the CLI's global root option:
 
 ```bash
-/path/to/project/.venv/bin/notebook-project --project-root /path/to/project execute
+"$(poetry -C /path/to/project env info --path)/bin/notebook-project" --project-root /path/to/project execute
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
@@ -354,6 +423,9 @@ poetry run poe snapshot repeat --open    # Capture again, compare accepted → l
 
 `latest` and `accepted` are visible links inside `.snapshots/`. `latest` means the
 most recent successful capture; `accepted` moves only when you explicitly accept.
+With `--report <id>`, `repeat` and `compare` cover that report alone, also against a baseline of
+every report.
+
 `capture [PATH]` and `repeat [PATH]` accept an optional destination and never overwrite
 one. Omit PATH for a timestamped destination. Failed captures retain diagnosis files
 and do not move either pointer.
@@ -434,10 +506,11 @@ Git tree or a drifted environment, or read inputs under a directory marked `.unr
 
 ```bash
 poetry run poe execute                                  # make the run
-poetry run poe publications push                        # to [storage] default
+poetry run poe publications push                        # to [storage] default, for the report it declares
 poetry run poe publications push --to releases          # a named location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications unlock --at official        # Google Drive: allow edits by hand; `lock` again
 poetry run poe publications rollback v1 --at official   # restore an earlier version as a new one
 poetry run poe publications pull --from official --to ../pulled/run
 poetry run poe publications snapshots --at releases     # a "new" location's folders
@@ -452,6 +525,17 @@ Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, 
 the tracked file key by key, so folder ids and personal paths stay out of Git.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
+
+Every file a push writes to a Google Drive location is locked against edits (Drive's lock icon), so
+opening a published file in Google Docs and typing in it cannot change it; a push or a rollback
+unlocks it as needed. If Drive refuses to lock a file, the push stops and says so; to publish to
+such a location without locks, give it `lock = false` next to its `url`. A publication made before
+this can be locked with `publications lock`.
+
+A published file that did change makes the `curl` line stop with a hash mismatch. Run
+`publications verify` before you share a link; it names every file that differs or is unlocked. To
+put the files back, take the newest publication's version from `publications list` and run
+`publications rollback <version>`. Download published files to read them; do not open them in Drive.
 
 ### One location per report
 
@@ -498,7 +582,8 @@ report; `publications rollback` restores the earlier one. Also:
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
 against the hash the run recorded) to the location named by `data = "<name>"` on a location, or
-`[storage] data_default`. A publication then records where its data is. `poe data pull --for-publication
+`[storage] data_default`. With several reports, give `--report <id>`. A publication then records
+where its data is. `poe data pull --for-publication
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.
 

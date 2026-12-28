@@ -14,6 +14,7 @@
     [locations.official]
     data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
     report = "synthetic-voting"     # the one report published here; commands then need only the location
+    lock = false                    # Google Drive: do not lock published files against edits (default: lock)
 
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
 folder ids and personal paths stay out of the repository. A worktree without its own copy uses the
@@ -23,6 +24,7 @@ from the project root, like the report's `../data`.
 
 from __future__ import annotations
 
+import json
 import tomllib
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import shared_root
+from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE as MANIFEST
 from . import gdrive, local
 from .base import LocationError, Storage
 
@@ -59,6 +62,7 @@ class Location:
     name: str | None = None  # None: given directly on the command line
     data: str | None = None  # the name of the location that holds the input data of what is published here
     report: str | None = None  # the one report published here
+    lock: bool = True  # lock published files against edits where the place can (Google Drive); false turns it off
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -80,7 +84,9 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
         mode = table.get("mode", "update")
         if "url" not in table or mode not in MODES:
             raise LocationError(f"Location {name!r} needs a url and a mode of {' or '.join(MODES)}")
-        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"))
+        if not isinstance(table.get("lock", True), bool):
+            raise LocationError(f"Location {name!r}: lock must be true or false")
+        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"), table.get("lock", True))
     for location in locations.values():
         if location.data is not None and location.data not in locations:
             raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "
@@ -145,7 +151,14 @@ def open_for_push(location: Location, project_root: Path, report_id: str,
     """The storage to publish into, and a label for it. A `new` location gets a fresh folder."""
     backend, ref = _backend(location.url)
     storage, label = backend.open_for_push(ref, location.mode, project_root, new_name(report_id, now))
-    return storage, label
+    return _configured(storage, location), label
+
+
+def _configured(storage: Storage, location: Location) -> Storage:
+    """Apply the location's settings to the storage it opened."""
+    if not location.lock and hasattr(storage, "lock_on_write"):
+        storage.lock_on_write = False
+    return storage
 
 
 def stamp(now: datetime | None = None) -> str:
@@ -166,7 +179,7 @@ def open_reserved(location: Location, project_root: Path, folder: str) -> tuple[
     """The folder `reserve_snapshot` made, and a label for it."""
     backend, ref = _backend(location.url)
     storage, label = backend.open_reserved(ref, project_root, folder)
-    return storage, label
+    return _configured(storage, location), label
 
 
 def finish_reserved(location: Location, project_root: Path, folder: str, report_id: str,
@@ -206,4 +219,19 @@ def open_for_pull(location: Location, project_root: Path, report_id: str, *, wri
             raise LocationError(f"No snapshot {snapshot!r} at {location.name or location.url} "
                                 "(see `poe publications snapshots`)")
         storage, label = backend.open_snapshot(ref, project_root, snapshot, write)
-    return storage, label
+    return _configured(storage, location), label
+
+
+def held_report(location: Location, project_root: Path, report_id: str) -> str | None:
+    """The report whose publication a location holds now, or None if it holds none (or is a `new` location, which
+    keeps each report's publications in folders of their own)."""
+    if location.mode == "new":
+        return None
+    try:
+        storage, _ = open_for_pull(location, project_root, report_id)
+    except LocationError:  # nothing published there yet
+        return None
+    if storage.stat(MANIFEST) is None:
+        return None
+    held = json.loads(storage.read(MANIFEST)).get("report_id")
+    return None if held is None else str(held)

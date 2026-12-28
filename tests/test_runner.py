@@ -10,6 +10,11 @@ from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.runner import clean_exports, execute, materialize
 
 
+@pytest.fixture
+def root(sample_root):
+    return sample_root
+
+
 def test_materialize_preserves_tags_and_refuses_overwrite(root, tmp_path):
     import nbformat
     destination = tmp_path / "local.ipynb"
@@ -165,7 +170,7 @@ def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(root, tm
     adapter.export_report(executed, mirror)
 
 
-def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, inputs):
+def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, inputs, root):
     fake_run.state["files"] = {"synthetic-voting.md": "report", "tables/t.tsv": "a\tb\n", "media/p.png": "png"}
     destination = fake_run()
     assert destination == fake_run.out.resolve() / "synthetic-voting"
@@ -176,7 +181,7 @@ def test_a_run_writes_its_outputs_in_place_with_a_complete_manifest(fake_run, in
     assert set(manifest["inputs"]) >= {"voters.csv", "participation.csv"}
     assert not {"source", "notebooks"} & set(manifest)  # no code hashes, no notebook copies
     assert sorted(p.name for p in destination.iterdir()) == ["manifest.json", "media", "synthetic-voting.md", "tables"]
-    assert fake_run.state["calls"][0]["cwd"] == str(Path(__file__).resolve().parents[1])
+    assert fake_run.state["calls"][0]["cwd"] == str(root.resolve())
     assert fake_run.state["calls"][0]["parameters"]["OUTPUT_ROOT"] != str(destination)  # scratch, not the real directory
     assert fake_run.state["calls"][0]["parameters"]["AUTOMATED_RUN"] is True
     assert fake_run.state["calls"][0]["language"] == "python"  # the tracked source need not carry a kernelspec
@@ -355,12 +360,15 @@ def test_clean_exports_removes_only_the_report_directories(root, tmp_path):
         clean_exports(tmp_path, report_id="nope")
 
 
-def test_the_tracked_notebook_source_does_not_record_the_kernel(root):
+def test_the_tracked_notebook_sources_do_not_record_the_kernel():
     """JupyterLab rewrites the kernel's display name on every save; it must stay out of the .py."""
     import tomllib
-    assert tomllib.loads((root / "jupytext.toml").read_text())["notebook_metadata_filter"] == "-kernelspec"
-    header = (root / "notebooks/example_report.py").read_text().split("# ---\n")[1]
-    assert "kernelspec" not in header.replace("notebook_metadata_filter: -kernelspec", "")
+    repository = Path(__file__).resolve().parents[1]  # this project's own notebooks, not the sample's
+    assert tomllib.loads((repository / "jupytext.toml").read_text())["notebook_metadata_filter"] == "-kernelspec"
+    for source in (repository / "notebooks").glob("*.py"):
+        text = source.read_text()
+        if text.startswith("# ---\n"):  # the Jupytext header, when the file has one
+            assert "kernelspec" not in text.split("# ---\n")[1].replace("notebook_metadata_filter: -kernelspec", ""), source
 
 
 def test_missing_inputs_are_all_named_with_what_the_directory_holds(tmp_path):

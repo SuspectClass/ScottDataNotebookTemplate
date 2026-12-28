@@ -8,7 +8,7 @@ instructions. Other projects copy it whole (start a new project below) or copy s
 
 ## Start a new project
 
-Install Python 3 (3.11 or newer; the default `python3` is used), Poetry **2.x**, Git,
+Install Python 3 (3.11.5 or newer; the default `python3` is used), Poetry **2.x**, Git,
 and Pandoc first. Then:
 
 ```bash
