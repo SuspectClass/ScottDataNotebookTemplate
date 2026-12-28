@@ -32,7 +32,7 @@ def parser() -> argparse.ArgumentParser:
                       help="Explicit project root; defaults to the invocation directory")
     root.add_argument("--config", type=Path, default=Path("config/reports.toml"),
                       help="Report config, relative to the project root (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the first report)")
+    root.add_argument("--report", help="Report id (needed when there are several reports)")
     commands = root.add_subparsers(dest="command", required=True)
     push = commands.add_parser("push", help="Publish the input files a run read")
     push.add_argument("--from", dest="source", type=Path,
@@ -68,7 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     project_root = args.project_root.resolve()
     config = project_root / args.config
     try:
-        report_id, exports = report_settings(project_root, args.config, args.report)
+        report = args.report
+        if report is None and args.command == "pull" and args.publication:
+            report = (read_manifest(args.publication) or {}).get("report_id")
+        report_id, exports = report_settings(project_root, args.config, report)
         locations, _default = load_locations(config)
         location = data_location(args.to if args.command == "push" else args.source, locations,
                                  storage_setting(config, "data_default"))

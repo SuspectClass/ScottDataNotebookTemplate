@@ -119,7 +119,7 @@ packages differ from `poetry.lock`.
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
 | Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | smoke | hygiene | versions | vscode`
+Commands: `poetry run poe execute | clean-exports | materialize | sync | notebook | smoke | hygiene | versions | vscode`
 (the `notebook-project` script).
 
 `pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
@@ -268,7 +268,7 @@ local, ignored files.
 | Copy as is | `jupytext.toml` |
 | Project-owned | `notebooks/` (your notebooks) |
 | Ignore rules | `*.ipynb` in `.gitignore` |
-| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` |
+| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` (commands in `pkg/cli.py`, feature 2) |
 | Python packages | `jupytext`; the `notebook` group adds `jupyterlab` |
 
 `poetry run poe vscode` sets up VS Code for the checkout; see "Using VS Code" in the README.

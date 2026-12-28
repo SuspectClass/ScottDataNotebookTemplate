@@ -25,6 +25,9 @@ fails before completion, fix the error and rerun.
 
 ## When replacing the example
 
+Add your own report first (README, "Add a second notebook"), then delete the example's notebook
+and its tables in `config/reports.toml`, including the `report =` line of `[locations.official]`.
+
 Describe the new question and input definitions in the overview of README.md and the
 project context of AGENTS.md (setup made them from `README.project.md` and
 `AGENTS.project.md`, so they hold only project rules). Adapt the notebook, analysis helpers, report config,

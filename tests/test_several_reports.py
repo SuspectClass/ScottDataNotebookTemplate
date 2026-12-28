@@ -1,0 +1,66 @@
+"""A project with a second notebook: commands cover every report, and publishing does not pick one."""
+import pytest
+
+from notebook_project import cli
+from notebook_project.storage.base import StorageError
+from notebook_project.storage.cli import report_settings
+
+SECOND = '''
+[reports.turnout]
+source = "notebooks/turnout.py"
+slug = "turnout"
+title = "Turnout"
+input_root = "examples/data"
+required_templates = []
+'''
+
+
+@pytest.fixture
+def project(sample_root):
+    config = sample_root / "config" / "reports.toml"
+    config.write_text(config.read_text() + SECOND)
+    (sample_root / "notebooks" / "turnout.py").write_text('# %% tags=["parameters"]\nVALUE = 1\n')
+    return sample_root
+
+
+def run(project, *argv):
+    return cli.main(["--project-root", str(project), *argv])
+
+
+def test_materialize_creates_every_notebook_and_keeps_existing_copies(project):
+    edited = project / "notebooks" / "example_report.ipynb"
+    edited.write_text("edited")
+    assert run(project, "materialize") == 0
+    assert edited.read_text() == "edited" and (project / "notebooks" / "turnout.ipynb").is_file()
+
+
+def test_sync_covers_every_notebook_once(project):
+    assert run(project, "sync") == 0
+    assert sorted(p.name for p in (project / "notebooks").glob("*.ipynb")) == ["example_report.ipynb", "turnout.ipynb"]
+
+
+@pytest.mark.parametrize("argv, expected", [([], ["synthetic-voting", "turnout"]), (["--report", "turnout"], ["turnout"])])
+def test_execute_runs_every_report_unless_one_is_named(project, monkeypatch, argv, expected):
+    ran = []
+    monkeypatch.setattr(cli, "execute", lambda root, **kwargs: ran.append(kwargs["report_id"]) or project)
+    monkeypatch.setattr(cli, "commit_summary", lambda exports: None)
+    assert run(project, "execute", *argv) == 0
+    assert ran == expected
+
+
+def test_notebook_opens_every_report_and_passes_jupyter_its_arguments(project, monkeypatch):
+    called = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda command, **kwargs: called.append(command))
+    assert run(project, "notebook", "--no-browser") == 0
+    assert [part.rsplit("/", 1)[-1] for part in called[-1][-3:]] == ["example_report.ipynb", "turnout.ipynb", "--no-browser"]
+
+
+def test_other_commands_refuse_unknown_arguments(project):
+    with pytest.raises(SystemExit):
+        run(project, "execute", "--no-browser")
+
+
+def test_publishing_does_not_pick_a_report_when_there_are_several(project):
+    with pytest.raises(StorageError, match="Which report.*synthetic-voting, turnout"):
+        report_settings(project, "config/reports.toml", None)
+    assert report_settings(project, "config/reports.toml", "turnout")[0] == "turnout"
