@@ -127,7 +127,6 @@ def main():
     remove_template_tests(root)
     if not args.no_install:
         commands = [
-            ['poetry', 'config', 'virtualenvs.in-project', 'true', '--local'],
             ['poetry', 'env', 'use', sys.executable],
             ['poetry', 'sync', '--with', 'notebook,dev'],
             ['poetry', 'run', 'poe', 'enable-hooks'],
