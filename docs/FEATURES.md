@@ -398,6 +398,7 @@ a comparison refuse a run made by another report, and a bare word that names no 
 given as a path such as `./name`), so a misspelled name does not publish into a new folder. On Google Drive every
 published file is locked against edits (`lock = false` on a location turns that off); `publications lock` and
 `unlock` change it, `verify` names unlocked files, and `build-and-publish` runs `verify` after its push.
+`build-and-publish` publishes the input data to the location's `data` location before it pushes the report.
 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
 on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.

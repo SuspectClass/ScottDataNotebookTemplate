@@ -1,10 +1,10 @@
 """`poe build-and-publish` and `poe reproduce-published`: the publish and check cycle as single commands.
 
-    poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--check-reproduce]
+    poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--check-reproduce] [--yes]
     poe reproduce-published --from official [--report ID] [--dir DIR] [--keep]
 
-`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute` and `publications push`,
-and with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from
+`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute`, `data push` (where the
+location names a `data` location; it asks first unless `--yes`) and `publications push`, and with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from
 this checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway,
 with a note that names the commit). A location that declares `report = "<id>"` supplies the report; otherwise give
 `--report` when more than one report is configured.
@@ -25,7 +25,7 @@ from .config import load_reports
 from .git_provenance import git_state
 from .lockcheck import require_locked_environment
 from .storage import cli as publications_cli
-from .storage import gdrive_google
+from .storage import data_cli, gdrive_google
 from .storage.base import StorageError
 from .storage.locations import Location, held_report, load_locations, resolve
 from .temporary import unusable_tmpdir
@@ -86,6 +86,7 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
     parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
+    parser.add_argument("--yes", action="store_true", help="Do not ask before publishing the input data")
     args = parser.parse_args(argv)
     root = args.project_root.resolve()
     try:
@@ -117,9 +118,15 @@ def build_and_publish(argv: list[str]) -> int:
     build = [] if args.skip_build else [
         ("clean-exports", cli.main, [*paths, "clean-exports", "--config", args.config, "--report", report]),
         ("execute", cli.main, [*paths, "execute", "--config", args.config, "--report", report])]
-    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [*build, ("publications push", publications_cli.main, [*shared, "push", "--to", where]),
-                                                            # a file changed after the push shows now
-                                                            ("publications verify", publications_cli.main, [*shared, "verify", "--at", where])]
+    data: list[tuple[str, Callable[[list[str]], int], list[str]]] = []
+    if location.data:  # before the report, so the publication never names data that lacks the run's inputs
+        data = [("data push", data_cli.main, [*shared, "push", "--to", location.data, *(["--yes"] if args.yes else [])])]
+    else:
+        print(f"note: {where} names no data location, so no input data is published")
+    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [
+        *build, *data, ("publications push", publications_cli.main, [*shared, "push", "--to", where]),
+        # a file changed after the push shows now
+        ("publications verify", publications_cli.main, [*shared, "verify", "--at", where])]
     if args.check_reproduce:
         steps.append(("reproduce-published", reproduce_published, check))
     for name, step, arguments in steps:

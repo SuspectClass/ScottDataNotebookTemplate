@@ -124,3 +124,23 @@ def test_the_guide_has_no_section_without_a_publication():
     text = reproduce_section("gdrive:1AbC/publication.json", "reproduce-v1")
     assert text.startswith("### Reproducibility check")
     assert "sh -s -- reproduce-v1 'gdrive:1AbC/publication.json'" in text
+
+
+def test_the_input_data_is_published_before_the_report(project, monkeypatch):
+    root, calls, codes, _ = project
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text().replace('report = "one"\n', 'report = "one"\ndata = "inputs"\n')
+                      + '[locations.inputs]\nurl = "published/inputs"\nmode = "update"\n')
+
+    def data(argv):
+        calls.append(("data", argv))
+        return codes.get("data", 0)
+
+    monkeypatch.setattr(publish_cli.data_cli, "main", data)
+    assert run(root, "build-and-publish", "--to", "first", "--yes") == 0
+    assert names(calls) == ["cli", "cli", "data", "publications", "publications"]
+    assert calls[2][1][-4:] == ["push", "--to", "inputs", "--yes"]
+    calls.clear()
+    codes["data"] = 1  # data that is not published stops the report push
+    assert run(root, "build-and-publish", "--to", "first") == 1
+    assert names(calls) == ["cli", "cli", "data"] and "--yes" not in calls[2][1]
