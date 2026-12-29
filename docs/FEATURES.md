@@ -240,6 +240,9 @@ Notes for adopters:
 
 - `baseline_runner.py` is the copied core and should stay recognizable; its template
   patches are commented where they are made.
+- An existing capture is verified against the exports its manifest records, so code that requires a new export can
+  still be compared with it. `capture` and `accept` call `verify(..., complete=True)`, which requires every export
+  the code requires; an adapter that overrides `verify` must pass `complete` through.
 - `snapshot_adapter.py` reads the registry, so a project that uses the registry feature
   normally does not edit it. A project with its own configuration format replaces it:
   write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
