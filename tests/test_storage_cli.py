@@ -21,12 +21,10 @@ title = "Demo"
 input_root = "../data"
 required_templates = []
 
-[storage]
-default = "official"
-
 [locations.official]
 url = "../published/official"
 mode = "update"
+report = "demo"
 
 [locations.releases]
 url = "../published/releases"
@@ -44,10 +42,13 @@ def project(tmp_path):
 
 
 def run(project, *argv):
-    return cli.main(["--project-root", str(project), *argv])
+    """A command that names no location says which report it means; `official` declares it."""
+    names = {"--from", "--report"} if "pull" in argv else {"--to", "--from", "--at", "--report"}  # pull's --to is a folder
+    report = [] if names & set(argv) else ["--report", "demo"]
+    return cli.main(["--project-root", str(project), *report, *argv])
 
 
-def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_path):
+def test_push_by_report_then_pull_it_back(project, capsys, tmp_path):
     assert run(project, "push") == 0
     assert "3 written, 0 unchanged" in capsys.readouterr().out
     assert (tmp_path / "published" / "official" / "publication.json").is_file()
@@ -194,24 +195,39 @@ def test_a_folder_can_be_given_instead_of_a_name(project, tmp_path):
 
 def test_a_local_file_adds_and_overrides_locations(project):
     (project / "config" / "reports.local.toml").write_text(
-        '[storage]\ndefault = "mine"\n[locations.mine]\nurl = "../mine"\nmode = "update"\n'
-        '[locations.official]\nurl = "../elsewhere"\n')
-    found, default = load_locations(project / "config" / "reports.toml")
-    assert default == "mine" and found["mine"].url == "../mine"
+        '[locations.mine]\nurl = "../mine"\nmode = "update"\n[locations.official]\nurl = "../elsewhere"\n')
+    found = load_locations(project / "config" / "reports.toml")
+    assert found["mine"].url == "../mine"
     assert found["official"].url == "../elsewhere" and found["official"].mode == "update"  # mode kept from the base
 
 
 def test_resolving_a_location(project):
-    found, default = load_locations(project / "config" / "reports.toml")
-    assert resolve(None, found, default).name == "official"
-    assert resolve("releases", found, default).mode == "new"
-    assert resolve("/some/folder", found, default).url == "/some/folder"
-    assert resolve("./folder", found, default).url == "./folder" and resolve("../x", found, default).mode == "update"
-    assert resolve("gdrive:abc", found, default).url == "gdrive:abc"
+    found = load_locations(project / "config" / "reports.toml")
+    assert resolve("releases", found).mode == "new"
+    assert resolve("/some/folder", found).url == "/some/folder"
+    assert resolve("./folder", found).url == "./folder" and resolve("../x", found).mode == "update"
+    assert resolve("gdrive:abc", found).url == "gdrive:abc"
     with pytest.raises(LocationError, match=r"Unknown location 'offical' \(defined: official, releases\).*\./offical"):
-        resolve("offical", found, default)
-    with pytest.raises(LocationError, match="no .storage. default"):
-        resolve(None, found, None)
+        resolve("offical", found)
+    with pytest.raises(LocationError, match=r"No location given \(defined: official, releases\)"):
+        resolve(None, found)
+
+
+@pytest.mark.parametrize("argv", [["push"], ["list"], [], ["verify"], ["lock"], ["rollback", "v1"]])
+def test_no_location_is_picked_for_a_command_that_names_none(project, capsys, tmp_path, argv):
+    assert cli.main(["--project-root", str(project), *argv]) == 1
+    assert "Which location?" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
+@pytest.mark.parametrize("setting", ["default", "data_default"])
+@pytest.mark.parametrize("file", ["reports.toml", "reports.local.toml"])
+def test_a_config_that_still_sets_a_default_is_refused(project, setting, file):
+    path = project / "config" / file
+    before = path.read_text() if path.exists() else ""
+    path.write_text(before + f'\n[storage]\n{setting} = "official"\n')
+    with pytest.raises(LocationError, match=rf"\[storage\] {setting} is no longer used"):
+        load_locations(project / "config" / "reports.toml")
 
 
 def test_a_host_that_is_not_available_yet_is_an_error(project, capsys):
@@ -242,7 +258,7 @@ def test_pulling_from_a_location_with_nothing_published_is_an_error(project, cap
     assert not (tmp_path / "pulled").exists()
 
 
-OFFICIAL = '[locations.official]\nurl = "../published/official"\nmode = "update"\n'
+OFFICIAL = '[locations.official]\nurl = "../published/official"\nmode = "update"\nreport = "demo"\n'
 
 
 def with_config(project, official):
@@ -335,7 +351,7 @@ def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others
 def test_a_location_may_ignore_files_and_publish_copies(project):
     (project / "config" / "reports.local.toml").write_text(
         '[locations.official]\nignore = ["flyer.pdf"]\n[locations.official.copies]\n"old.docx" = "new.docx"\n')
-    found, _ = load_locations(project / "config" / "reports.toml")
+    found = load_locations(project / "config" / "reports.toml")
     official = found["official"]
     assert official.ignore == ("flyer.pdf",) and official.copies == (("old.docx", "new.docx"),)
     assert official.leave_alone == {"flyer.pdf", "old.docx"}

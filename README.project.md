@@ -34,7 +34,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | See whether a change altered any results | `poetry run poe snapshot repeat --open` |
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
 | Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
-| Publish a finished run to a folder or Google Drive | `poetry run poe publications push` ([details](#publish-and-reproduce-a-run)) |
+| Publish a finished run to a folder or Google Drive | `poetry run poe publications push --to <location>` ([details](#publish-and-reproduce-a-run)) |
 | Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to <location>` |
 | Check that a publication reproduces, in one command | `poetry run poe reproduce-published --from <location>` |
 | Rerun a published run on another computer and check it matches | `poetry run poe publications pull --to ../pulled/run`, then `poetry run poe reproduce ../pulled/run` |
@@ -506,7 +506,7 @@ Git tree or a drifted environment, or read inputs under a directory marked `.unr
 
 ```bash
 poetry run poe execute                                  # make the run
-poetry run poe publications push                        # to [storage] default, for the report it declares
+poetry run poe publications --report synthetic-voting push   # to the location that declares the report
 poetry run poe publications push --to releases          # a named location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
@@ -523,6 +523,9 @@ Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, 
 `[locations]` entry defines is an error that lists the defined names; give a folder as a path
 (`./name`, `../name`, `/name`). `config/reports.local.toml` is not tracked and overrides
 the tracked file key by key, so folder ids and personal paths stay out of Git.
+There is no default location: a command publishes, pulls or locks only where you say, with `--to`, `--from` or `--at`,
+or with `--report` when exactly one location declares that report. A `default` or `data_default` under `[storage]` is
+refused.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
 
@@ -572,9 +575,9 @@ report = "synthetic-voting"
 ```
 
 (`[reports.synthetic-voting]` here stands for the report's existing table.) A command that names a
-location then needs no `--report`, and one that names only `--report` uses the default location if
-it holds that report, else the one location that does. A `--report` that disagrees with the location
-is refused, as is a push over a publication of another report.
+location then needs no `--report`, and one that names only `--report` uses the location that declares it; if several
+do, name the location. A `--report` that disagrees with the location is refused, as is a push over a publication of
+another report.
 
 #### Rename a report or move its publication
 
@@ -586,7 +589,7 @@ To **rename** a report, change its table name `[reports.<id>]` and the `report =
 commit, run it, and push once with the earlier id:
 
 ```bash
-poetry run poe publications --report new-id push --replaces old-id
+poetry run poe publications --report new-id push --replaces old-id   # add --to if several locations hold it
 ```
 
 The publication keeps its address, so reproduce lines already handed out now reproduce the renamed
@@ -601,8 +604,8 @@ report; `publications rollback` restores the earlier one. Also:
 ### The input data
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
-against the hash the run recorded) to the location named by `data = "<name>"` on a location, or
-`[storage] data_default`. With several reports, give `--report <id>`. A publication then records
+against the hash the run recorded) to the location you name with `--to`, or else to the one named by
+`data = "<name>"` on the report's location, so with several reports give `--report <id>` or `--to`. A publication then records
 where its data is. `poe data pull --for-publication
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.

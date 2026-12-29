@@ -86,7 +86,7 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     name = guide_location(config, report_id)
     if name is None:
         return ""
-    locations, _ = load_locations(config)
+    locations = load_locations(config)
     if name not in locations:
         raise LocationError(f"guide_location of report {report_id!r} names {name!r}, which is not defined under [locations]")
     location = locations[name]

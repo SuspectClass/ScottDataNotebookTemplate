@@ -12,7 +12,7 @@ from notebook_project.storage.publication import PublishError
 from tests.test_storage_cli import CONFIG
 from tests.test_storage_publication import make_folder
 
-DATA_CONFIG = CONFIG.replace('[storage]\ndefault = "official"', '[storage]\ndefault = "official"\ndata_default = "source-data"') + """
+DATA_CONFIG = CONFIG.replace('report = "demo"\n', 'report = "demo"\ndata = "source-data"\n') + """
 [locations.source-data]
 url = "../published/source-data"
 mode = "update"
@@ -40,7 +40,8 @@ def seal_run(project, tmp_path):
 
 
 def run(project, *argv):
-    return main(["--project-root", str(project), *argv])
+    report = [] if "--report" in argv or "--for-publication" in argv else ["--report", "demo"]
+    return main(["--project-root", str(project), *report, *argv])
 
 
 def test_data_is_not_published_for_a_run_made_by_another_report(project, capsys, tmp_path):
@@ -150,15 +151,15 @@ def test_a_pull_needs_a_new_or_empty_destination_and_a_publication(project, caps
     assert run(project, "pull", "--to", str(tmp_path / "empty")) == 0  # an empty folder is filled
 
 
-def test_the_location_comes_from_data_default_or_the_command_line(project, capsys, tmp_path):
-    assert run(project, "push", "--yes", "--to", "official") == 0  # a named location instead of the default
+def test_the_location_comes_from_the_reports_location_or_the_command_line(project, capsys, tmp_path):
+    assert run(project, "push", "--yes", "--to", "official") == 0  # a named location instead of the report's data
     assert (tmp_path / "published" / "official" / "a.csv").is_file()
     assert run(project, "push", "--yes", "--to", "releases") == 1  # a new folder per push makes no sense for data
     assert "updated in place" in capsys.readouterr().err
-    (project / "config" / "reports.toml").write_text(CONFIG)  # no data_default configured
+    (project / "config" / "reports.toml").write_text(CONFIG)  # the report's location names no data
     capsys.readouterr()
     assert run(project, "push", "--yes") == 1
-    assert "no [storage] data_default" in capsys.readouterr().err
+    assert "no location that declares report = 'demo' has a `data` entry; name one with --to" in capsys.readouterr().err
 
 
 def test_no_matching_inputs_is_an_error(tmp_path):

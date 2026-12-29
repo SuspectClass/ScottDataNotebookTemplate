@@ -55,7 +55,7 @@ def test_unsafe_config_paths(path):
 
 def test_duplicate_report_destinations(root, tmp_path):
     config = tmp_path / "reports.toml"
-    original = (root / "config/reports.toml").read_text().split("[storage]")[0]
+    original = (root / "config/reports.toml").read_text().split("[locations")[0]
     config.write_text(original + "\n" + original.replace("[reports.synthetic-voting", "[reports.other"))
     with pytest.raises(ValueError, match="Duplicate"):
         load_report(root, str(config))
@@ -63,7 +63,7 @@ def test_duplicate_report_destinations(root, tmp_path):
 
 def test_an_earlier_registry_that_lists_outputs_still_loads_and_the_lists_are_ignored(root, tmp_path):
     config = tmp_path / "reports.toml"
-    original = (root / "config/reports.toml").read_text().split("[storage]")[0]
+    original = (root / "config/reports.toml").read_text().split("[locations")[0]
     config.write_text(original.replace('required_templates', 'required_tables = ["x"]\nrequired_artifacts = ["y"]\nrequired_templates', 1))
     assert load_report(root, str(config)).report_files[0] == "synthetic-voting.md"
 
@@ -345,7 +345,7 @@ def test_a_manifest_is_not_written_over_files_that_do_not_match_it(fake_run, mon
 
 def test_clean_exports_removes_only_the_report_directories(root, tmp_path):
     config = (root / "config/reports.toml").read_text()
-    reports = config.split("[storage]")[0]
+    reports = config.split("[locations")[0]
     (tmp_path / "config").mkdir()
     (tmp_path / "config/reports.toml").write_text(reports + "\n" + reports.replace("synthetic-voting", "other"))
     for name in ("synthetic-voting", "other", "keep"):

@@ -76,7 +76,7 @@ def test_skip_build_only_pushes_and_a_dry_run_runs_nothing(project, capsys):
 
 
 @pytest.mark.parametrize("args, text", [
-    ((), "No location given"),
+    ((), "Which location?"),
     (("--to", "nowhere"), "Unknown location"),
     (("--to", "./folder"), "Which report?"),
     (("--to", "first", "--report", "two"), "holds the report 'one'"),

@@ -32,8 +32,8 @@ FOCUS_ELECTION = "2024-11-05"
 # Put it in the report's own table; there is no project-wide default, and one set here is refused.
 # `report = "<report id>"` on a location says it holds that one report's publication: commands
 # then need only --to / --from / --at, or only --report.
+# There is no default location: a command uses only the one you name, or the one that declares --report.
 [storage]
-default = "official"
 # reservations_file = "published/reservations.toml"   # only for a "new" guide_location
 
 [locations.official]
