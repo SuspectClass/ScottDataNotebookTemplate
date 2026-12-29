@@ -399,8 +399,9 @@ given as a path such as `./name`), so a misspelled name does not publish into a 
 published file is locked against edits (`lock = false` on a location turns that off); `publications lock` and
 `unlock` change it, `verify` names unlocked files, and `build-and-publish` runs `verify` after its push.
 `build-and-publish` publishes the input data to the location's `data` location before it pushes the report.
-It can first compare the run with what the location holds now (only the files a push would send) and ask
-before publishing different files.
+Every check is on unless turned off: compare the run with what the location holds now (only the files a push
+would send) and ask before publishing a change (`--no-compare-published`), publish the data (`--no-push-data`
+checks it instead), push strictly (`--allow-extra-files`) and rerun what was published (`--no-check-reproduce`).
 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
 on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.

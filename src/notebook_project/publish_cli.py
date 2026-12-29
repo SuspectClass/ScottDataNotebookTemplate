@@ -1,14 +1,25 @@
 """`poe build-and-publish` and `poe reproduce-published`: the publish and check cycle as single commands.
 
-    poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--check-reproduce]
-        [--compare-published] [--yes]
+    poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--yes]
+        [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]
     poe reproduce-published --from official [--report ID] [--dir DIR] [--keep]
 
-`build-and-publish` checks everything it can first, then runs `clean-exports`, `execute`, `data push` (where the
-location names a `data` location; it asks first unless `--yes`) and `publications push`, and with `--check-reproduce` then `reproduce-published`. That pulls the publication back, reruns the report from
-this checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway,
-with a note that names the commit). A location that declares `report = "<id>"` supplies the report; otherwise give
-`--report` when more than one report is configured.
+`build-and-publish` does every check it has unless an option turns one off. It checks what it can first, runs
+`clean-exports` and `execute`, then:
+
+- compares what is about to be published with what the location holds now, and asks before going on if the files
+  differ, or if they match but were made from something else (commit, inputs, ...). If nothing at all changed,
+  nothing is pushed.
+- publishes the input data to the location's `data` location (asking first); with `--no-push-data`, checks instead
+  that the data already published holds the run's inputs, and asks if it does not.
+- pushes the report, refusing an exports folder with files the run did not record, and verifies the location.
+- runs `reproduce-published`, also when nothing was pushed: it pulls the publication back, reruns the report from
+  this checkout and compares; it never moves the checkout (a publication made at another commit is rerun anyway,
+  with a note that names the commit).
+
+`--yes` runs the same checks and prints the same results, asks nothing, and publishes even if nothing changed.
+A location that declares `report = "<id>"` supplies the report; otherwise give `--report` when more than one
+report is configured.
 """
 from __future__ import annotations
 
@@ -23,7 +34,7 @@ from functools import partial
 from pathlib import Path
 
 from . import cli, compare, reproduce
-from .compare import CompareError, compare_exports
+from .compare import CompareError, compare_exports, sealed_manifest
 from .compare import report as comparison_text
 from .config import load_reports, output_directory
 from .git_provenance import git_state
@@ -31,8 +42,9 @@ from .lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError
-from .storage.locations import Location, held_report, load_locations, open_for_pull, resolve
-from .storage.publication import PUBLICATION, is_reserved, plan_folder
+from .storage.data import DATA_PUBLICATION, version_matching
+from .storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
+from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
 from .temporary import unusable_tmpdir
 
@@ -107,8 +119,22 @@ def as_published(folder: Path, destination: Path) -> Path:
     return destination
 
 
-def compare_published(location: Location, root: Path, config: str, report: str, *, yes: bool) -> int:
-    """Show how the run differs from what is published, and ask before going on. Returns 1 if declined."""
+def check_exports(root: Path, config: str, report: str, *, allow_extra: bool) -> int:
+    """Refuse before anything is published what `publications push` would refuse after the data is."""
+    try:
+        plan_folder(exports_folder(root, config, report), strict=not allow_extra)
+    except StorageError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def compare_published(location: Location, root: Path, config: str, report: str, plan: dict[str, bool], *,
+                      yes: bool) -> int:
+    """Compare the run with what is published; set `plan["publish"]` to False if it should not be pushed.
+
+    Returns 1, stopping everything, only when different files are declined.
+    """
     candidate = exports_folder(root, config, report)
     review = candidate.parent / "reviews" / f"{report}-vs-published.html"
     try:
@@ -124,10 +150,43 @@ def compare_published(location: Location, root: Path, config: str, report: str, 
     except (CompareError, StorageError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    if not comparison.differences or yes or data_cli.confirmed("The files differ from what is published. Go on?"):
+    if comparison.differences:
+        if yes or data_cli.confirmed("The files differ from what is published. Go on?"):
+            return 0
+        print("Nothing was published.")
+        return 1
+    changed = [row.name for row in comparison.provenance if not row.same]
+    if yes:
         return 0
-    print("Nothing was published.")
-    return 1
+    if not changed:
+        print("Nothing changed since it was published, so nothing is pushed.")
+    elif data_cli.confirmed(f"The files are identical, but the {', '.join(changed)} differ. "
+                            "Publish to update the record?"):
+        return 0
+    else:
+        print("Nothing is pushed.")
+    plan["publish"] = False
+    return 0
+
+
+def check_data(location: Location, root: Path, config: str, report: str, *, yes: bool) -> int:
+    """Whether the data already published holds every input of the run, for a publish that does not push it."""
+    try:
+        inputs = sealed_manifest(exports_folder(root, config, report))["inputs"]
+        locations, _ = load_locations(root / config)
+        storage, _ = open_for_pull(data_location(location.data, locations, None), root, report, record=DATA_PUBLICATION)
+        version_matching(storage, inputs)
+    except PublishError as error:  # no published version has these inputs
+        print(f"warning: {error}. The publication could not be reproduced from the published data.", file=sys.stderr)
+        if yes or data_cli.confirmed("Publish the report anyway?"):
+            return 0
+        print("The report was not published.")
+        return 1
+    except (CompareError, StorageError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print("The published data holds every input of this run.")
+    return 0
 
 
 def build_and_publish(argv: list[str]) -> int:
@@ -139,14 +198,17 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--to", help="The location to publish to, or a folder (default: [storage] default)")
     common(parser)
     parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
-    parser.add_argument("--check-reproduce", action="store_true",
-                        help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
-    parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
-    parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy and the rerun")
+    parser.add_argument("--no-compare-published", action="store_true",
+                        help="Do not compare with what the location holds now; publish without that question")
+    parser.add_argument("--no-push-data", action="store_true",
+                        help="Do not publish the input data; check that the published data holds the run's inputs")
+    parser.add_argument("--no-check-reproduce", action="store_true", help="Do not pull the publication back and rerun it")
+    parser.add_argument("--allow-extra-files", action="store_true",
+                        help="Publish although the exports folder has files the run did not record (they are not sent)")
+    parser.add_argument("--dir", help="Pull into this new folder for the rerun (kept only with --keep)")
+    parser.add_argument("--keep", action="store_true", help="Keep the copy pulled for the rerun, and the rerun")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
-    parser.add_argument("--compare-published", action="store_true",
-                        help="Before publishing, compare with what the location holds now, and ask if the files differ")
-    parser.add_argument("--yes", action="store_true", help="Ask nothing")
+    parser.add_argument("--yes", action="store_true", help="Ask nothing, and publish even if nothing changed")
     args = parser.parse_args(argv)
     root = args.project_root.resolve()
     try:
@@ -178,30 +240,41 @@ def build_and_publish(argv: list[str]) -> int:
     build = [] if args.skip_build else [
         ("clean-exports", cli.main, [*paths, "clean-exports", "--config", args.config, "--report", report]),
         ("execute", cli.main, [*paths, "execute", "--config", args.config, "--report", report])]
-    compare_step: list[tuple[str, Callable[[list[str]], int], list[str]]] = []
-    if args.compare_published:
-        check_published = partial(compare_published, location, root, args.config, report, yes=args.yes)
-        compare_step = [("compare-published", lambda _: check_published(), [])]
-    data: list[tuple[str, Callable[[list[str]], int], list[str]]] = []
-    if location.data:  # before the report, so the publication never names data that lacks the run's inputs
-        data = [("data push", data_cli.main, [*shared, "push", "--to", location.data, *(["--yes"] if args.yes else [])])]
-    else:
-        print(f"note: {where} names no data location, so no input data is published")
-    steps: list[tuple[str, Callable[[list[str]], int], list[str]]] = [
-        *build, *compare_step, *data, ("publications push", publications_cli.main, [*shared, "push", "--to", where]),
-        # a file changed after the push shows now
-        ("publications verify", publications_cli.main, [*shared, "verify", "--at", where])]
-    if args.check_reproduce:
-        steps.append(("reproduce-published", reproduce_published, check))
-    for name, step, arguments in steps:
+    plan = {"publish": True}  # compare-published turns this off
+    push = [*shared, "push", "--to", where, *([] if args.allow_extra_files else ["--strict"])]
+    steps: list[tuple[str, Callable[[], int]]] = [(name, partial(step, arguments)) for name, step, arguments in build]
+    steps.append(("check-exports", partial(check_exports, root, args.config, report, allow_extra=args.allow_extra_files)))
+    if not args.no_compare_published:
+        steps.append(("compare-published",
+                      partial(compare_published, location, root, args.config, report, plan, yes=args.yes)))
+    publishing = set()
+    if not location.data:
+        print(f"note: {where} names no data location, so no input data is published or checked")
+    elif args.no_push_data:
+        publishing.add("check-data")
+        steps.append(("check-data", partial(check_data, location, root, args.config, report, yes=args.yes)))
+    else:  # before the report, so the publication never names data that lacks the run's inputs
+        publishing.add("data push")
+        data = [*shared, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
+        steps.append(("data push", partial(data_cli.main, data)))
+    publishing.add("publications push")
+    steps += [("publications push", partial(publications_cli.main, push)),
+              # a file changed after the push shows now
+              ("publications verify", partial(publications_cli.main, [*shared, "verify", "--at", where]))]
+    if not args.no_check_reproduce:
+        steps.append(("reproduce-published", partial(reproduce_published, check)))
+    for name, step_ in steps:
         if args.dry_run:
             print(f"would run: {name} (report {report}, location {where})")
             continue
+        if name in publishing and not plan["publish"]:
+            continue
         print(f"running: {name}", flush=True)
-        if (code := step(arguments)) != 0:
-            hint = {"reproduce-published": " (the publication is already on the location; `poe publications rollback` "
-                                           "can restore the earlier one)",
-                    "publications verify": " (the files on the location differ from what was just published; "
+        if (code := step_()) != 0:
+            pushed = (" (the publication is already on the location; `poe publications rollback` can restore the "
+                      "earlier one)" if plan["publish"] else " (nothing was pushed)")
+            hint = {"reproduce-published": pushed,
+                    "publications verify": " (the files on the location do not match its publication; "
                                            "the output above says which)"}
             print(f"error: build-and-publish stopped at {name}" + hint.get(name, ""), file=sys.stderr)
             return code

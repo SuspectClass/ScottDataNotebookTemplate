@@ -44,6 +44,8 @@ def project(tmp_path, monkeypatch):
         return codes.get("reproduce", 0)
 
     monkeypatch.setattr(publish_cli.reproduce, "reproduce", fake_reproduce)
+    monkeypatch.setattr(publish_cli, "check_exports", lambda root, config, report, allow_extra: 0)
+    monkeypatch.setattr(publish_cli, "pull_published", lambda location, root, report, destination: False)
     return root, calls, codes, state
 
 
@@ -57,19 +59,19 @@ def names(calls):
 
 def test_the_locations_report_is_cleaned_built_and_pushed(project):
     root, calls, _, _ = project
-    assert run(root, "build-and-publish", "--to", "first") == 0
+    assert run(root, "build-and-publish", "--to", "first", "--no-check-reproduce") == 0
     assert names(calls) == ["cli", "cli", "publications", "publications"]
     assert "clean-exports" in calls[0][1] and "execute" in calls[1][1]
     assert all(argv[argv.index("--report") + 1] == "one" for _, argv in calls)
-    assert calls[2][1][-3:] == ["push", "--to", "first"] and calls[3][1][-3:] == ["verify", "--at", "first"]
+    assert calls[2][1][-4:] == ["push", "--to", "first", "--strict"] and calls[3][1][-3:] == ["verify", "--at", "first"]
 
 
 def test_skip_build_only_pushes_and_a_dry_run_runs_nothing(project, capsys):
     root, calls, _, state = project
-    assert run(root, "build-and-publish", "--to", "first", "--dry-run", "--check-reproduce") == 0
+    assert run(root, "build-and-publish", "--to", "first", "--dry-run") == 0
     assert calls == [] and "would run: reproduce-published (report one, location first)" in capsys.readouterr().out
     state["clean"] = False
-    assert run(root, "build-and-publish", "--to", "first", "--skip-build") == 0
+    assert run(root, "build-and-publish", "--to", "first", "--skip-build", "--no-check-reproduce") == 0
     assert names(calls) == ["publications", "publications"]
 
 
@@ -97,7 +99,7 @@ def test_an_unclean_tree_stops_before_anything_is_deleted(project, capsys):
 def test_a_failing_step_stops_the_rest(project, capsys):
     root, calls, codes, _ = project
     codes["cli"] = 2
-    assert run(root, "build-and-publish", "--to", "first", "--check-reproduce") == 2
+    assert run(root, "build-and-publish", "--to", "first") == 2
     assert names(calls) == ["cli"] and "stopped at clean-exports" in capsys.readouterr().err
 
 
@@ -139,12 +141,12 @@ def test_the_input_data_is_published_before_the_report(project, monkeypatch):
         return codes.get("data", 0)
 
     monkeypatch.setattr(publish_cli.data_cli, "main", data)
-    assert run(root, "build-and-publish", "--to", "first", "--yes") == 0
+    assert run(root, "build-and-publish", "--to", "first", "--yes", "--no-check-reproduce") == 0
     assert names(calls) == ["cli", "cli", "data", "publications", "publications"]
     assert calls[2][1][-4:] == ["push", "--to", "inputs", "--yes"]
     calls.clear()
     codes["data"] = 1  # data that is not published stops the report push
-    assert run(root, "build-and-publish", "--to", "first") == 1
+    assert run(root, "build-and-publish", "--to", "first", "--no-check-reproduce") == 1
     assert names(calls) == ["cli", "cli", "data"] and "--yes" not in calls[2][1]
 
 
@@ -152,11 +154,12 @@ def test_the_input_data_is_published_before_the_report(project, monkeypatch):
 def published(project, monkeypatch):
     """Something is published; comparing finds the files in `differences`, and the question is answered by `answer`."""
     root, calls, _, _ = project
-    found = SimpleNamespace(differences=[], answer=True)
+    found = SimpleNamespace(differences=[], changed=[], answer=True)
 
     def compare(published, candidate, *, project_root, review):
         calls.append(("compare", []))
-        return SimpleNamespace(differences=found.differences, provenance=[])
+        rows = [SimpleNamespace(name=name, same=False) for name in found.changed]
+        return SimpleNamespace(differences=found.differences, provenance=rows)
 
     monkeypatch.setattr(publish_cli, "pull_published", lambda location, root, report, destination: True)
     monkeypatch.setattr(publish_cli, "as_published", lambda folder, destination: destination)
@@ -170,10 +173,10 @@ def test_a_declined_difference_publishes_nothing(published):
     root, calls, found = published
     found.differences.append("report.docx")
     found.answer = False
-    assert run(root, "build-and-publish", "--to", "first", "--compare-published") == 1
+    assert run(root, "build-and-publish", "--to", "first", "--no-check-reproduce") == 1
     assert names(calls) == ["cli", "cli", "compare"]
     calls.clear()
-    assert run(root, "build-and-publish", "--to", "first", "--compare-published", "--yes") == 0
+    assert run(root, "build-and-publish", "--to", "first", "--no-check-reproduce", "--yes") == 0
     assert names(calls) == ["cli", "cli", "compare", "publications", "publications"]
 
 
@@ -189,3 +192,54 @@ def test_only_the_files_that_would_be_sent_are_compared(tmp_path):
 def test_an_unpublished_folder_is_told_apart_from_a_failure(tmp_path):
     with pytest.raises(publish_cli.NothingPublished):
         publish_cli.open_for_pull(publish_cli.Location(str(tmp_path), "update"), tmp_path, "one")
+
+
+def test_nothing_changed_pushes_nothing_but_still_reruns_and_yes_publishes_anyway(published):
+    root, calls, _ = published
+    assert run(root, "build-and-publish", "--to", "first") == 0
+    assert names(calls) == ["cli", "cli", "compare", "publications", "publications", "reproduce"]
+    assert [argv[-3] for name, argv in calls if name == "publications"][0] == "verify"  # verify and pull, no push
+    calls.clear()
+    assert run(root, "build-and-publish", "--to", "first", "--yes", "--no-check-reproduce") == 0
+    assert any("push" in argv for name, argv in calls if name == "publications")
+
+
+@pytest.mark.parametrize("answer, pushed", [(True, True), (False, False)])
+def test_identical_files_made_from_something_else_are_asked_about(published, answer, pushed):
+    root, calls, found = published
+    found.changed.append("code commit")
+    found.answer = answer
+    assert run(root, "build-and-publish", "--to", "first", "--no-check-reproduce") == 0
+    assert any("push" in argv for name, argv in calls if name == "publications") is pushed
+
+
+def test_each_check_can_be_turned_off(published):
+    root, calls, _ = published
+    assert run(root, "build-and-publish", "--to", "first", "--no-compare-published", "--no-check-reproduce",
+               "--allow-extra-files") == 0
+    assert names(calls) == ["cli", "cli", "publications", "publications"] and "--strict" not in calls[2][1]
+
+
+@pytest.mark.parametrize("held, options, answer, code, pushed", [
+    (True, [], False, 0, True),
+    (False, [], True, 0, True),
+    (False, [], False, 1, False),
+    (False, ["--yes"], False, 0, True),
+])
+def test_without_a_data_push_the_published_data_is_checked(published, monkeypatch, held, options, answer, code, pushed):
+    root, calls, found = published
+    found.answer = answer
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text().replace('report = "one"\n', 'report = "one"\ndata = "inputs"\n')
+                      + '[locations.inputs]\nurl = "published/inputs"\nmode = "update"\n')
+
+    def matching(storage, inputs):
+        if not held:
+            raise publish_cli.PublishError("No version of the published data matches")
+
+    monkeypatch.setattr(publish_cli, "sealed_manifest", lambda folder: {"inputs": {}})
+    monkeypatch.setattr(publish_cli, "open_for_pull", lambda *args, **kwargs: (None, ""))
+    monkeypatch.setattr(publish_cli, "version_matching", matching)
+    assert run(root, "build-and-publish", "--to", "first", "--no-push-data", "--no-compare-published",
+               "--no-check-reproduce", *options) == code
+    assert any("push" in argv for name, argv in calls if name == "publications") is pushed
