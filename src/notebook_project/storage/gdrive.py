@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .base import Entry, LocationError, NotFound, Storage, StorageError, Version, normalize_path
+from .base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
 
 if TYPE_CHECKING:
     from .gdrive_google import GDriveClient
@@ -322,7 +322,7 @@ def open_for_pull(folder_id: str, mode: str, project_root: Path, report_id: str,
             storage = root.child(name)
             if storage.stat("publication.json") is not None:
                 return storage, f"{label}/{name}"
-        raise LocationError(f"No publications of {report_id} in {label}")
+        raise NothingPublished(f"No publications of {report_id} in {label}")
     if root.stat(record) is None:
-        raise LocationError(f"Nothing has been published at {label}")
+        raise NothingPublished(f"Nothing has been published at {label}")
     return root, label

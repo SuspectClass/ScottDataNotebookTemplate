@@ -1,11 +1,13 @@
 """`build-and-publish` and `reproduce-published`, with the steps they run faked."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from notebook_project import publish_cli
 from notebook_project.storage.guide import reproduce_section
+from tests.test_storage_publication import make_folder
 
 COMMIT = "a" * 40
 
@@ -144,3 +146,46 @@ def test_the_input_data_is_published_before_the_report(project, monkeypatch):
     codes["data"] = 1  # data that is not published stops the report push
     assert run(root, "build-and-publish", "--to", "first") == 1
     assert names(calls) == ["cli", "cli", "data"] and "--yes" not in calls[2][1]
+
+
+@pytest.fixture
+def published(project, monkeypatch):
+    """Something is published; comparing finds the files in `differences`, and the question is answered by `answer`."""
+    root, calls, _, _ = project
+    found = SimpleNamespace(differences=[], answer=True)
+
+    def compare(published, candidate, *, project_root, review):
+        calls.append(("compare", []))
+        return SimpleNamespace(differences=found.differences, provenance=[])
+
+    monkeypatch.setattr(publish_cli, "pull_published", lambda location, root, report, destination: True)
+    monkeypatch.setattr(publish_cli, "as_published", lambda folder, destination: destination)
+    monkeypatch.setattr(publish_cli, "compare_exports", compare)
+    monkeypatch.setattr(publish_cli, "comparison_text", lambda *args, **kwargs: "compared")
+    monkeypatch.setattr(publish_cli.data_cli, "confirmed", lambda question: found.answer)
+    return root, calls, found
+
+
+def test_a_declined_difference_publishes_nothing(published):
+    root, calls, found = published
+    found.differences.append("report.docx")
+    found.answer = False
+    assert run(root, "build-and-publish", "--to", "first", "--compare-published") == 1
+    assert names(calls) == ["cli", "cli", "compare"]
+    calls.clear()
+    assert run(root, "build-and-publish", "--to", "first", "--compare-published", "--yes") == 0
+    assert names(calls) == ["cli", "cli", "compare", "publications", "publications"]
+
+
+def test_only_the_files_that_would_be_sent_are_compared(tmp_path):
+    exports = make_folder(tmp_path / "exports", {"figures/map.png": b"map"})
+    (exports / ".DS_Store").write_text("Finder")
+    (exports / "notes.txt").write_text("added after the run")
+    copied = publish_cli.as_published(exports, tmp_path / "to-publish")
+    assert sorted(path.relative_to(copied).as_posix() for path in copied.rglob("*") if path.is_file()) == [
+        "figures/map.png", "manifest.json"]
+
+
+def test_an_unpublished_folder_is_told_apart_from_a_failure(tmp_path):
+    with pytest.raises(publish_cli.NothingPublished):
+        publish_cli.open_for_pull(publish_cli.Location(str(tmp_path), "update"), tmp_path, "one")
