@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .baseline_runner import BaselineRunner, _normalized_member, matches_ignore_patterns  # not from the library's ignore_patterns: this module imports only the runner and git_provenance
+from .baseline_runner import BaselineRunner, _normalized_member, exports_to_check, matches_ignore_patterns  # not imported from ignore_patterns: this module imports only the runner and git_provenance (tests/test_snapshot_base.py)
 from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
 
 
@@ -387,7 +387,7 @@ class SnapshotBase(BaselineRunner):
             return capture / LEGACY_PRESERVED_DIR / "source"
         return capture / (LEGACY_SAVED_DIR if fmt == FORMAT_SAVED_DIR else PROJECT_DIR)
 
-    def verify(self, destination):
+    def verify(self, destination, *, complete=False):
         destination = destination.expanduser().resolve()
         data = json.loads((destination / MANIFEST_FILE).read_text())
         if data.get("snapshot_format") not in KNOWN_FORMATS:
@@ -429,7 +429,7 @@ class SnapshotBase(BaselineRunner):
             raise ValueError("Recorded inputs differ from preserved input inventory")
         if data["software"]["poetry_lock_sha256"] != lock_hash:
             raise ValueError("Lockfile metadata differs from recorded source")
-        result = BaselineRunner.verify(saved, destination)
+        result = BaselineRunner.verify(saved, destination, complete=complete)
         # Inputs are not stored in the capture; report whether the files it was run on
         # are still the same. Informational: changed inputs do not invalidate the
         # evidence (and must not block cleanup of old captures).
@@ -440,7 +440,7 @@ class SnapshotBase(BaselineRunner):
                                     "changed": sorted(n for n, v in current.items() if v == "changed"),
                                     "missing": sorted(n for n, v in current.items() if v == "missing")}
         for label, record in data["runs"].items():
-            for name in saved.required_exports_for_run(label):
+            for name in exports_to_check(record, saved.required_exports_for_run(label), complete):
                 artifact = destination / label / EXPORTS_DIR / name
                 if not artifact.is_file() or not artifact.stat().st_size:
                     raise ValueError(f"Required artifact is missing or empty: {name}")

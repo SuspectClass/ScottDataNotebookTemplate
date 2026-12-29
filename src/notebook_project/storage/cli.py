@@ -1,6 +1,6 @@
 """`poe publications`: publish a sealed export folder, fetch one back, and look after a location.
 
-    poe publications push                          # the default location, from the report's exports
+    poe publications --report demo push            # the location that declares the report, from its exports
     poe publications push --to official           # a named location (see config/reports.toml)
     poe publications --report ID push             # the location that declares `report = "ID"`
     poe publications pull --from official --to ../pulled/synthetic-voting
@@ -73,35 +73,32 @@ LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
                    "lock": "--at", "unlock": "--at"}
 
 
-def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location],
-           default: str | None) -> tuple[str | None, str | None]:
+def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location]
+           ) -> tuple[str | None, str]:
     """The report and location a command is for, each filled in from the other where a location declares `report`.
 
     A named location that declares a report supplies it, and a `--report` that is given must be that one. With only
-    `--report`, the location is the default if it declares that report, else the one location that does. A folder
-    given directly is taken as it is.
+    `--report`, the location is the one that declares it. With neither there is nothing to go on: no location is
+    picked for you. A folder given directly is taken as it is.
     """
     if choice is not None:
         held = locations[choice].report if choice in locations else None
         if held and report not in (None, held):
             raise LocationError(f"Location {choice!r} holds the report {held!r}, not {report!r}")
         return report or held, choice
-    held = locations[default].report if default else None
+    option = LOCATION_OPTION[command]
     if report is None:
-        return held, None
-    if held == report:
-        return report, default
+        defined = ", ".join(sorted(locations)) or "none"
+        raise LocationError(f"Which location? Give {option} (defined: {defined}), or --report to use the location "
+                            "that declares it")
     holders = [name for name, location in locations.items() if location.report == report]
     if len(holders) == 1:
         return report, holders[0]
-    option = LOCATION_OPTION[command]
     if holders:
         raise LocationError(f"Several locations declare the report {report!r} ({', '.join(holders)}); "
                             f"choose one with {option}")
-    if held:
-        raise LocationError(f"No location declares the report {report!r}, and the default location {default!r} holds "
-                            f"{held!r}; name one with {option}, or add report = {report!r} to a location")
-    return report, None
+    raise LocationError(f"No location declares the report {report!r}; name one with {option}, or add "
+                        f"report = {report!r} to a location")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -116,7 +113,7 @@ def parser() -> argparse.ArgumentParser:
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
                       help="Sealed export folder (default: the report's exports, <output_root>/<report id>)")
-    push.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
+    push.add_argument("--to", help="Location name, or a folder (default: the location that declares --report)")
     push.add_argument("--allow-dirty", action="store_true", help="Publish a run made from an unclean Git tree")
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
@@ -124,29 +121,29 @@ def parser() -> argparse.ArgumentParser:
     push.add_argument("--replaces", metavar="OLD_ID",
                       help="Publish over the publication of OLD_ID, the earlier id of a renamed report")
     reserved = commands.add_parser("reserve", help="Create the empty publication that a guide can name before anything is published")
-    reserved.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
+    reserved.add_argument("--to", help="Location name, or a folder (default: the location that declares --report)")
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
-    pulled.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] default)")
+    pulled.add_argument("--from", dest="source", help="Location name, or a folder (default: the location that declares --report)")
     pulled.add_argument("--to", dest="destination", type=Path, required=True, help="New or empty folder to fill")
     pulled.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest; see `snapshots`)")
     pulled.add_argument("--version", help="An earlier publication: its version, or its date and time (see `list`)")
     listed = commands.add_parser("list", help="List a location's publications, newest first")
-    listed.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    listed.add_argument("--at", help="Location name, or a folder (default: the location that declares --report)")
     listed.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest)")
     snapshots = commands.add_parser("snapshots", help="List the snapshot folders of a `new` location, newest first")
-    snapshots.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    snapshots.add_argument("--at", help="Location name, or a folder (default: the location that declares --report)")
     verified = commands.add_parser("verify", help="Check a location against its publication.json")
-    verified.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    verified.add_argument("--at", help="Location name, or a folder (default: the location that declares --report)")
     verified.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest)")
     rolled = commands.add_parser("rollback", help="Make a location match an earlier publication")
     rolled.add_argument("version", help="The publication to restore: its version, or its date and time (see `list`)")
-    rolled.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    rolled.add_argument("--at", help="Location name, or a folder (default: the location that declares --report)")
     rolled.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                         help="Keep every restored version from being expired by the host (default: on)")
     for name, text in (("lock", "Lock every published file of a location against edits (Google Drive)"),
                        ("unlock", "Unlock every published file of a location, to edit it by hand")):
         locking = commands.add_parser(name, help=text)
-        locking.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+        locking.add_argument("--at", help="Location name, or a folder (default: the location that declares --report)")
     return root
 
 
@@ -155,20 +152,20 @@ def main(argv: list[str] | None = None) -> int:
     project_root = code_dir = args.project_root.resolve()  # the code and the project are one folder here
     config = project_root / args.config
     try:
-        locations, default = load_locations(config)
-        command = args.command or "list"  # no subcommand: list the default location
+        locations = load_locations(config)
+        command = args.command or "list"
         attribute = {"--to": "to", "--from": "source", "--at": "at"}[LOCATION_OPTION[command]]
-        report, choice = locate(command, args.report, getattr(args, attribute, None), locations, default)
+        report, choice = locate(command, args.report, getattr(args, attribute, None), locations)
         setattr(args, attribute, choice)
         report_id, output_dir = report_settings(project_root, args.config, report)
         if command == "push":
-            return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
+            return run_push(args, resolve(args.to, locations), locations, project_root, report_id, output_dir,
                             code_dir, config)
         if command == "reserve":
-            return run_reserve(resolve(args.to, locations, default), project_root, report_id, config)
+            return run_reserve(resolve(args.to, locations), project_root, report_id, config)
         if command == "pull":
-            return run_pull(args, resolve(args.source, locations, default), project_root, report_id)
-        location = resolve(getattr(args, "at", None), locations, default)
+            return run_pull(args, resolve(args.source, locations), project_root, report_id)
+        location = resolve(getattr(args, "at", None), locations)
         if command == "rollback":
             return run_rollback(args, location, project_root, report_id)
         if command == "snapshots":
@@ -189,7 +186,7 @@ def published_data(location: Location, locations: dict[str, Location], project_r
     """The data location `location` names, its storage and its `data-publication.json`, if it names one."""
     if location.data is None:
         return None
-    where = data_location(location.data, locations, None)
+    where = data_location(location.data, locations)
     storage, _ = open_for_pull(where, project_root, report_id, record=DATA_PUBLICATION)  # refuses if none is published
     record = storage.stat(DATA_PUBLICATION)
     if record is None:
@@ -262,7 +259,8 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     storage, label = (open_reserved(location, project_root, reserved[1].folder) if reserved
                       else open_for_push(location, project_root, report_id))
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
-                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces)
+                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces,
+                     copies=location.copies, ignore=location.ignore)
     if reserved:  # the folder now holds the snapshot: name it for that, and record that it is used
         state, reservation = reserved
         name = finish_reserved(location, project_root, reservation.folder, report_id)
@@ -277,6 +275,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         ("Location", f"{location.name} ({label})" if location.name else label), ("Link", folder_link(storage)),
         ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
                   f"{len(result.unchanged)} unchanged)"),
+        ("Also published as", ", ".join(result.copied) if result.copied else None),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
     if ref and reference:
@@ -358,9 +357,9 @@ def run_verify(location, project_root, report_id, snapshot) -> int:
     storage, _ = open_for_pull(location, project_root, report_id, snapshot=snapshot)
     problems = verify(storage)
     print("OK: the location matches its publication." if not problems else "\n".join(problems))
-    if extra := unlisted_files(storage):
+    if extra := unlisted_files(storage, location.leave_alone):
         print(f"  in the location but not in its publication: {', '.join(extra)}")
-    if not problems and (open_files := unlocked(storage)):
+    if not problems and (open_files := unlocked(storage, location.copy_names)):
         print(f"  not locked against edits: {', '.join(open_files)}\n"
               f"  (`poe publications lock --at {location.name or '<location>'}` locks them)")
     return 1 if problems else 0
@@ -370,9 +369,9 @@ def run_lock(lock: bool, location: Location, project_root: Path, report_id: str)
     if location.mode == "new":
         raise LocationError(f"{location.name or location.url} holds snapshots; lock a location that is updated in place")
     storage, label = open_for_pull(location, project_root, report_id, write=True)
-    changed = set_locks(storage, lock)
+    changed = set_locks(storage, lock, location.copy_names)
     state = "locked" if lock else "unlocked"
-    rest = len(published_paths(storage)) - len(changed)
+    rest = len(published_paths(storage, location.copy_names)) - len(changed)
     if not changed:
         summary = f"Every published file of {label} was already {state} ({rest} file(s))."
     else:
@@ -388,7 +387,7 @@ def run_rollback(args, location, project_root, report_id) -> int:
                             "roll back a location that is updated in place")
     storage, label = open_for_pull(location, project_root, report_id, write=True)
     version = resolve_version(storage, args.version)
-    undone = rollback(storage, version, pin=args.pin)
+    undone = rollback(storage, version, pin=args.pin, leave_alone=location.leave_alone)
     print(f"Rolled {label} back to {version}: restored {len(undone.restored)} file(s), "
           f"{len(undone.unchanged)} already matched.")
     if undone.orphaned:

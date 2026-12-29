@@ -100,3 +100,10 @@ def test_report_driven_defaults_can_be_adjusted_with_small_hooks(tmp_path):
     assert project.notebook_name == "r1.ipynb" and project.notebook_sources[1][1] == "r2.ipynb"
     assert project.run_settings["r1/fast"] == {"parameters": {}, "environment": {"FAST": "1"}}
     assert "environment" not in project.run_settings["r1/default"]
+
+
+def test_a_new_capture_needs_every_required_export_but_an_existing_one_only_those_it_recorded():
+    from notebook_project.baseline_runner import exports_to_check
+    record = {"artifact_sha256": {"exports/a.tsv": "x", "notebooks/n.ipynb": "y"}}
+    assert exports_to_check(record, ("a.tsv", "b.tsv"), True) == ("a.tsv", "b.tsv")
+    assert exports_to_check(record, ("a.tsv", "b.tsv"), False) == ("a.tsv",)

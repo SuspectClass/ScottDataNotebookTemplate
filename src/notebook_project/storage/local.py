@@ -26,6 +26,7 @@ from .base import (
     VERSIONS_DIR,
     Entry,
     LocationError,
+    NothingPublished,
     NotFound,
     Storage,
     Version,
@@ -259,9 +260,9 @@ def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
     if mode == "new":
         names = snapshot_names(ref, project_root, report_id)
         if not names:
-            raise LocationError(f"No publications of {report_id} under {_folder(ref, project_root)}")
+            raise NothingPublished(f"No publications of {report_id} under {_folder(ref, project_root)}")
         return open_snapshot(ref, project_root, names[0])
     folder = _folder(ref, project_root)
     if not (folder / record).is_file():
-        raise LocationError(f"Nothing has been published at {folder}")
+        raise NothingPublished(f"Nothing has been published at {folder}")
     return LocalStorage(folder), str(folder)

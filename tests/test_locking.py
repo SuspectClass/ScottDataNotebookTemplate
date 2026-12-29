@@ -75,3 +75,12 @@ def test_the_commands_unlock_then_verify_names_the_unlocked_files_and_lock_puts_
     said = capsys.readouterr().out
     assert "Locked 1 file(s)" in said and "already were" in said
     assert run(project, "verify", "--at", target) == 0 and "not locked" not in capsys.readouterr().out
+
+
+def test_lock_unlock_and_verify_cover_a_locations_copies(published):
+    fake, storage = published
+    storage.write("old-name.md", b"a copy")
+    assert unlocked(storage, ["old-name.md"]) == []  # a write locks it like any other file
+    assert "old-name.md" in set_locks(storage, False, ["old-name.md", "never-written.md"])
+    assert "old-name.md" in unlocked(storage, ["old-name.md"]) and "old-name.md" not in unlocked(storage)
+    assert "old-name.md" in set_locks(storage, True, ["old-name.md"])

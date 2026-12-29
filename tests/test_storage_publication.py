@@ -18,6 +18,7 @@ from notebook_project.storage import (
     rollback,
     verify,
 )
+from notebook_project.storage.publication import unlisted_files
 from notebook_project.storage.base import sha256_hex
 
 REPORT, TABLE = "report.md", "tables/a.tsv"
@@ -344,3 +345,53 @@ def test_verify_notices_a_replaced_manifest_and_a_missing_publication(folder, st
     publish(folder, store, now=Clock())
     store.write(MANIFEST, b"{}")
     assert any("manifest_sha256" in p or MANIFEST in p for p in verify(store))
+
+
+# -- copies under another name, and files that are not ours -------------------------
+
+
+def test_a_copy_is_the_file_under_another_name_and_stays_out_of_the_publication(folder, store):
+    result = publish(folder, store, now=Clock(), copies=[("report-old.md", REPORT)])
+    assert result.copied == ["report-old.md"]
+    assert store.read("report-old.md") == store.read(REPORT)
+    assert "report-old.md" not in [r["path"] for r in read_publication(store)["files"]]
+    assert verify(store) == [] and result.orphaned == []
+    assert unlisted_files(store) == ["report-old.md"]  # not listed, unless the caller says to leave it alone
+    assert unlisted_files(store, {"report-old.md"}) == []
+
+
+def test_republishing_does_not_give_a_copy_a_new_version(folder, store):
+    publish(folder, store, now=Clock(), copies=[("report-old.md", REPORT)])
+    publish(folder, store, now=Clock(), copies=[("report-old.md", REPORT)])
+    assert [v.id for v in store.versions("report-old.md")] == ["v1"]
+
+
+def test_a_copy_follows_the_file_when_it_changes(tmp_path, store):
+    first = make_folder(tmp_path / "one", {REPORT: b"one"})
+    second = make_folder(tmp_path / "two", {REPORT: b"two"})
+    publish(first, store, now=Clock(), copies=[("report-old.md", REPORT)])
+    entry = store.stat("report-old.md")
+    publish(second, store, now=Clock(), copies=[("report-old.md", REPORT)])
+    assert store.read("report-old.md") == b"two"
+    assert store.stat("report-old.md").id == entry.id  # the same file, so an old link shows the new version
+
+
+def test_a_copy_of_a_file_the_run_did_not_publish_is_refused_before_anything_is_written(folder, store):
+    with pytest.raises(PublishError, match="did not publish a file named 'missing.md'"):
+        publish(folder, store, now=Clock(), copies=[("report-old.md", "missing.md")])
+    assert paths(store) == []
+
+
+def test_a_copy_may_not_take_the_name_of_a_published_file(folder, store):
+    with pytest.raises(PublishError, match="already has a file by that name"):
+        publish(folder, store, now=Clock(), copies=[(TABLE, REPORT)])
+    with pytest.raises(PublishError, match="already has a file by that name"):
+        publish(folder, store, now=Clock(), copies=[(PUBLICATION, REPORT)])
+    assert paths(store) == []
+
+
+def test_ignored_files_are_not_reported_as_left_over(folder, store):
+    store.write("flyer.pdf", b"made by hand")
+    store.write("other.pdf", b"someone else's")
+    result = publish(folder, store, now=Clock(), ignore=["flyer.pdf"])
+    assert result.orphaned == ["other.pdf"]

@@ -34,7 +34,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | See whether a change altered any results | `poetry run poe snapshot repeat --open` |
 | Compare two earlier baselines | `poetry run poe snapshot compare OLD NEW --open` |
 | Clean up old baselines | `poetry run poe snapshot cleanup` (preview), `--apply` to delete |
-| Publish a finished run to a folder or Google Drive | `poetry run poe publications push` ([details](#publish-and-reproduce-a-run)) |
+| Publish a finished run to a folder or Google Drive | `poetry run poe publications push --to <location>` ([details](#publish-and-reproduce-a-run)) |
 | Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to <location>` |
 | Check that a publication reproduces, in one command | `poetry run poe reproduce-published --from <location>` |
 | Rerun a published run on another computer and check it matches | `poetry run poe publications pull --to ../pulled/run`, then `poetry run poe reproduce ../pulled/run` |
@@ -506,7 +506,7 @@ Git tree or a drifted environment, or read inputs under a directory marked `.unr
 
 ```bash
 poetry run poe execute                                  # make the run
-poetry run poe publications push                        # to [storage] default, for the report it declares
+poetry run poe publications --report synthetic-voting push   # to the location that declares the report
 poetry run poe publications push --to releases          # a named location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
@@ -523,6 +523,9 @@ Locations are named under `[locations.<name>]` in `config/reports.toml` (`url`, 
 `[locations]` entry defines is an error that lists the defined names; give a folder as a path
 (`./name`, `../name`, `/name`). `config/reports.local.toml` is not tracked and overrides
 the tracked file key by key, so folder ids and personal paths stay out of Git.
+There is no default location: a command publishes, pulls or locks only where you say, with `--to`, `--from` or `--at`,
+or with `--report` when exactly one location declares that report. A `default` or `data_default` under `[storage]` is
+refused.
 `publication.json` is written last and records each file's id, version and sha256; `pull` checks
 every file against it before keeping any.
 
@@ -536,6 +539,26 @@ A published file that did change makes the `curl` line stop with a hash mismatch
 `publications verify` before you share a link; it names every file that differs or is unlocked. To
 put the files back, take the newest publication's version from `publications list` and run
 `publications rollback <version>`. Download published files to read them; do not open them in Drive.
+
+### A folder that already has links out
+
+Someone may already hold a link to a file in the folder you publish to, and file names can change between versions of
+a report. Two settings on a location, best kept in `config/reports.local.toml` because they describe one folder's
+history, deal with that:
+
+```toml
+[locations.official]
+ignore = ["flyer.pdf"]                           # in the folder, not ours: never reported as left over
+copies = { "old-name.docx" = "new-name.docx" }   # extra name = published file it copies
+```
+
+A push writes each published file under its own name, and again under each extra name in `copies`, as an update of
+the same Drive file, so a link to the old name shows the current version. Copies are locked like other published
+files, and `lock` and `unlock` include them. Otherwise a copy is only a convenience: it is not in
+`publication.json`, `verify` does not compare its content, `rollback` does not restore it (it keeps what was last
+pushed until the next push), and a pulled run does not contain it. A name in `copies` may not be a published file, and
+the file it copies must be in the run, or the push is refused before anything is written. To keep a link to a file
+whose name changed, rename the file in Drive (its id and link stay) so the push finds it by the new name.
 
 ### One location per report
 
@@ -552,9 +575,9 @@ report = "synthetic-voting"
 ```
 
 (`[reports.synthetic-voting]` here stands for the report's existing table.) A command that names a
-location then needs no `--report`, and one that names only `--report` uses the default location if
-it holds that report, else the one location that does. A `--report` that disagrees with the location
-is refused, as is a push over a publication of another report.
+location then needs no `--report`, and one that names only `--report` uses the location that declares it; if several
+do, name the location. A `--report` that disagrees with the location is refused, as is a push over a publication of
+another report.
 
 #### Rename a report or move its publication
 
@@ -566,7 +589,7 @@ To **rename** a report, change its table name `[reports.<id>]` and the `report =
 commit, run it, and push once with the earlier id:
 
 ```bash
-poetry run poe publications --report new-id push --replaces old-id
+poetry run poe publications --report new-id push --replaces old-id   # add --to if several locations hold it
 ```
 
 The publication keeps its address, so reproduce lines already handed out now reproduce the renamed
@@ -581,8 +604,8 @@ report; `publications rollback` restores the earlier one. Also:
 ### The input data
 
 `poe data push` publishes the input files the run read (the files its manifest names, each checked
-against the hash the run recorded) to the location named by `data = "<name>"` on a location, or
-`[storage] data_default`. With several reports, give `--report <id>`. A publication then records
+against the hash the run recorded) to the location you name with `--to`, or else to the one named by
+`data = "<name>"` on the report's location, so with several reports give `--report <id>` or `--to`. A publication then records
 where its data is. `poe data pull --for-publication
 ../pulled/run` fetches the version of the data that a pulled run was made from. Data under a
 `.unredacted` directory is never published.
@@ -648,15 +671,33 @@ report's data folder holds exactly the run's inputs, that folder is used and a n
 #### Publish and check in one command
 
 ```bash
-poetry run poe build-and-publish --to official --check-reproduce
+poetry run poe build-and-publish --to official
 poetry run poe reproduce-published --from official
 ```
 
 `build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
-before it deletes `exports/<report id>/`, runs the report and pushes it (`--skip-build` only pushes,
-`--dry-run` only checks). `reproduce-published` pulls the publication, downloads its data and reruns
-from your checkout, without moving it; from another commit it says so and compares anyway. Everything
-it made is deleted after an identical result unless `--keep` is given (`--dir` chooses where).
+before it deletes `exports/<report id>/` and runs the report. Every later check is on unless you turn
+it off:
+
+| Step | What it does | Turn off with |
+| --- | --- | --- |
+| Compare | Shows how the run differs from what is published (a review is saved in `exports/reviews/`), and asks before publishing different files, or identical files made from something else. Nothing changed: nothing is pushed. | `--no-compare-published` |
+| Data | Publishes the input data to the location's `data` location, asking first. | `--no-push-data` (checks that the published data holds the run's inputs, and asks if not) |
+| Push and verify | Publishes, refusing files in the exports folder that the run did not record. | `--allow-extra-files` (allows them; they are not sent) |
+| Reproduce | Runs `reproduce-published`. | `--no-check-reproduce` |
+
+`--yes` runs the same checks, asks nothing and publishes even if nothing changed; use it where there is
+no terminal to answer from. `--skip-build` publishes what is already in the exports folder, and
+`--dry-run` only checks and lists the steps.
+
+To publish several reports, use `--all` (every report with a `guide_location`, leaving out any named
+with `--skip-report`) or repeat `--report`. Each goes to its `guide_location`, one at a time; if one
+fails or is declined the rest are not started, and the command that finishes the job is printed. Give
+reports separate `data` locations: a data push replaces the location's list of files.
+
+`reproduce-published` pulls the publication, downloads its data and reruns from your checkout, without
+moving it; from another commit it says so and compares anyway. Everything it made is deleted after an
+identical result unless `--keep` is given (`--dir` chooses where).
 
 #### Where temporary files go
 
@@ -710,7 +751,8 @@ publication the report's guide points at, in its table in `config/reports.toml`:
 guide_location = "official"   # added to the report's existing table
 ```
 
-`[storage] guide_location` is the default for a report with none. To point a report elsewhere on
+There is no project-wide default: a report with no `guide_location` gets no Reproducibility section, and a
+`[storage] guide_location` is refused, so no guide can name another report's publication. To point a report elsewhere on
 one computer, repeat its table with only `guide_location` in `config/reports.local.toml`; nothing
 else of a report can be changed there. A location that declares `report` can only be the guide
 location of that report.

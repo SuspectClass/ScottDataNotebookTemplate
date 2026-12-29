@@ -244,6 +244,9 @@ Notes for adopters:
 
 - `baseline_runner.py` is the copied core and should stay recognizable; its template
   patches are commented where they are made.
+- An existing capture is verified against the exports its manifest records, so code that requires a new export can
+  still be compared with it. `capture` and `accept` call `verify(..., complete=True)`, which requires every export
+  the code requires; an adapter that overrides `verify` must pass `complete` through.
 - `snapshot_adapter.py` reads the registry, so a project that uses the registry feature
   normally does not edit it. A project with its own configuration format replaces it:
   write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
@@ -396,18 +399,30 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 (`TMPDIR`), deleted after an identical result, and downloads the data a publication names unless given
 `--input-root`. `poe build-and-publish` and `poe reproduce-published` chain the publish and check steps. `scripts/bootstrap.sh` and
 `scripts/bootstrap.py` do all of it from nothing with one `curl` line. A report's guide can carry that
-line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
+line: the runner resolves the report's own `guide_location` (a `[storage] guide_location` is refused) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;
+the location or the location from `--report`. There is no default location:
+a command that names neither is refused, as is a config that sets `[storage] default` or `data_default`, and
+`data push` / `data pull` without `--to` / `--from` use the `data` of the report's location. A push over another report's publication is refused unless `--replaces` names its earlier id;
 `build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
 given as a path such as `./name`), so a misspelled name does not publish into a new folder. On Google Drive every
 published file is locked against edits (`lock = false` on a location turns that off); `publications lock` and
 `unlock` change it, `verify` names unlocked files, and `build-and-publish` runs `verify` after its push.
+`build-and-publish` publishes the input data to the location's `data` location before it pushes the report.
+Every check is on unless turned off: compare the run with what the location holds now (only the files a push
+would send) and ask before publishing a change (`--no-compare-published`), publish the data (`--no-push-data`
+checks it instead), push strictly (`--allow-extra-files`) and rerun what was published (`--no-check-reproduce`).
+`--all`, or `--report` repeated, publishes several reports in turn, each to its `guide_location`.
 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
 on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.
+
+A location may list `ignore` (files in the folder that are not ours, never reported as left over) and `copies`
+(extra name = published file): a push writes the file under the extra name too, so an existing link to that name
+shows the current version. `lock`, `unlock` and `verify`'s lock check cover copies, but a copy is not in
+`publication.json`: `verify` does not compare its content and `rollback` does not restore it.
 
 | Role | Files |
 | --- | --- |
@@ -420,6 +435,12 @@ on this computer, the folder's page for Drive. A new kind of place registers its
 
 The Google libraries are imported only when a Drive location is used; its tests use an in-memory
 stand-in for the Drive API (`tests/test_storage_gdrive.py`).
+
+A guide's line runs `scripts/bootstrap.sh` and `scripts/bootstrap.py` as they were at the tag
+`GUIDE_REPRODUCE_REF`, not as they are now. After taking a change to either script (more than a
+comment), cut your repository's next `reproduce-vN` tag, push it, and point `GUIDE_REPRODUCE_REF` in
+each notebook at it; never move a tag a published guide uses. In particular, a script from before
+linked inputs cannot download them (see "Where each input came from" in the README).
 
 ---
 

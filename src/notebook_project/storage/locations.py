@@ -1,7 +1,6 @@
 """Named publication locations, read from config/reports.toml.
 
     [storage]
-    default = "official"            # used when --to / --from is not given
 
     [locations.official]
     url = "../published/official"   # a folder, or gdrive:<folder id> (a Google Drive folder)
@@ -14,6 +13,8 @@
     [locations.official]
     data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
     report = "synthetic-voting"     # the one report published here; commands then need only the location
+    ignore = ["flyer.pdf"]          # files that live in the folder but are not part of the publication; not reported
+    copies = { "old-name.docx" = "report.docx" }   # publish report.docx also under old-name.docx, so a link to it stays current
     lock = false                    # Google Drive: do not lock published files against edits (default: lock)
 
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
@@ -64,6 +65,18 @@ class Location:
     report: str | None = None  # the one report published here
     lock: bool = True  # lock published files against edits where the place can (Google Drive); false turns it off
 
+    ignore: tuple[str, ...] = ()  # files in the folder that are not ours: never reported as left over
+    copies: tuple[tuple[str, str], ...] = ()  # (extra name, published file it copies), in name order
+
+    @property
+    def copy_names(self) -> tuple[str, ...]:
+        return tuple(extra for extra, _ in self.copies)
+
+    @property
+    def leave_alone(self) -> frozenset[str]:
+        """Names in the folder that are not published files: the ignored ones and the copies' extra names."""
+        return frozenset(self.ignore) | set(self.copy_names)
+
 
 def _read(path: Path) -> dict[str, Any]:
     if not path.is_file():
@@ -72,9 +85,36 @@ def _read(path: Path) -> dict[str, Any]:
         return tomllib.load(stream)
 
 
-def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
-    """The named locations (local overrides applied) and the default location's name."""
+def _names(location: str, table: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = table.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise LocationError(f"Location {location!r}: {key} must be a list of file names")
+    return tuple(value)
+
+
+def _copies(location: str, table: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    value = table.get("copies", {})
+    if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, str) and k and v
+                                              for k, v in value.items()):
+        raise LocationError(f"Location {location!r}: copies must map an extra file name to the published file it copies")
+    for extra, source in value.items():
+        if "/" in extra or extra == source:
+            raise LocationError(f"Location {location!r}: copies names {extra!r}, which must be a plain file name that "
+                                "differs from the file it copies")
+    return tuple(sorted(value.items()))
+
+
+REMOVED_SETTINGS = ("default", "data_default")  # `[storage]` settings that once chose a location unasked
+
+
+def load_locations(config: Path) -> dict[str, Location]:
+    """The named locations (local overrides applied)."""
     base, local = _read(config), _read(local_overrides(config))
+    for source in (base, local):
+        if found := [key for key in REMOVED_SETTINGS if key in (source.get("storage") or {})]:
+            raise LocationError(f"[storage] {found[0]} is no longer used: there is no default location, so no command "
+                                "picks one you did not name. Remove it, and name a location with --to, --from or --at, "
+                                "or a report with --report")
     merged: dict[str, dict[str, Any]] = {}
     for source in (base, local):
         for name, table in (source.get("locations") or {}).items():
@@ -86,15 +126,13 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
             raise LocationError(f"Location {name!r} needs a url and a mode of {' or '.join(MODES)}")
         if not isinstance(table.get("lock", True), bool):
             raise LocationError(f"Location {name!r}: lock must be true or false")
-        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"), table.get("lock", True))
+        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"), table.get("lock", True),
+                                   ignore=_names(name, table, "ignore"), copies=_copies(name, table))
     for location in locations.values():
         if location.data is not None and location.data not in locations:
             raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "
                                 "which is not defined under [locations]")
-    default = (local.get("storage") or {}).get("default") or (base.get("storage") or {}).get("default")
-    if default is not None and default not in locations:
-        raise LocationError(f"The default location {default!r} is not defined under [locations]")
-    return locations, default
+    return locations
 
 
 def storage_setting(config: Path, key: str) -> str | None:
@@ -104,16 +142,15 @@ def storage_setting(config: Path, key: str) -> str | None:
     return None if value is None else str(value)
 
 
-def resolve(choice: str | None, locations: dict[str, Location], default: str | None) -> Location:
-    """A named location, the default one, or a folder given directly (published in place).
+def resolve(choice: str | None, locations: dict[str, Location]) -> Location:
+    """A named location, or a folder given directly (published in place). There is no default location.
 
     A bare word that names no location is an error, not a folder: a misspelled name would otherwise
     publish into a new folder of that name. Give a folder as a path (`./name`, `../name`, `/name`).
     """
     if choice is None:
-        if default is None:
-            raise LocationError("No location given and no [storage] default is configured")
-        return locations[default]
+        defined = ", ".join(sorted(locations)) or "none"
+        raise LocationError(f"No location given (defined: {defined})")
     if choice in locations:
         return locations[choice]
     if not any(mark in choice for mark in "/:") and not choice.startswith((".", "~")):
@@ -122,11 +159,9 @@ def resolve(choice: str | None, locations: dict[str, Location], default: str | N
     return Location(choice, "update")
 
 
-def data_location(choice: str | None, locations: dict[str, Location], data_default: str | None) -> Location:
-    """The location of the input data: `choice`, else `[storage] data_default`. It is updated in place."""
-    if choice is None and data_default is None:
-        raise LocationError("No location given and no [storage] data_default is configured")
-    location = resolve(choice or data_default, locations, None)
+def data_location(choice: str | None, locations: dict[str, Location]) -> Location:
+    """The location of the input data. It is updated in place."""
+    location = resolve(choice, locations)
     if location.mode == "new":
         raise LocationError(f"{location.name or location.url} makes a new folder per push; "
                             "data is kept in one folder that is updated in place")

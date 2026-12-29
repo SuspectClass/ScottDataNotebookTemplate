@@ -20,7 +20,7 @@ made from a dirty Git tree, or read inputs from a directory marked `.unredacted`
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -138,6 +138,7 @@ class PublishResult:
     unchanged: list[str] = field(default_factory=list)
     strays: list[str] = field(default_factory=list)  # on disk, not in the manifest; not published
     orphaned: list[str] = field(default_factory=list)  # in the location, not in this publication
+    copied: list[str] = field(default_factory=list)  # extra names a published file was also written under
     publication: dict[str, Any] | None = None
     changed: bool = False
 
@@ -184,13 +185,26 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
 
 def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, data: dict[str, str] | None = None,
             pin: bool = True, allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
-            now: Callable[[], datetime] = _now, replaces: str | None = None) -> PublishResult:
+            now: Callable[[], datetime] = _now, replaces: str | None = None,
+            copies: Iterable[tuple[str, str]] = (), ignore: Collection[str] = ()) -> PublishResult:
     """Publish a sealed folder's artifacts and manifest; update a location in place if it has one.
+
+    `copies` are (extra name, published file) pairs: the file is also written under the extra name, so a link made to a
+    file by that name keeps showing the current version. A copy is not part of the publication: it is not in
+    `publication.json`, is not verified or rolled back, and a pulled run does not contain it. `ignore` names files that
+    live in the folder but are not ours, so they are not reported as left over (the copies' names never are).
 
     `data` says where the input data is published (`{"url": ..., "record_id": ...}`: the data location and the id of
     its data-publication.json), so someone with only this publication can find it. `replaces` is the earlier id of a
     renamed report, whose publication this one may take the place of."""
     plan = plan_folder(folder, allow_dirty=allow_dirty, strict=strict)
+    copies = tuple(copies)
+    by_path = {f.path: f for f in plan.files}
+    for extra, source in copies:
+        if source not in by_path:
+            raise PublishError(f"Cannot copy {source!r} as {extra!r}: the run did not publish a file named {source!r}")
+        if extra in by_path or extra in (MANIFEST, PUBLICATION, BOOTSTRAP):
+            raise PublishError(f"Cannot copy {source!r} as {extra!r}: the publication already has a file by that name")
     existing = _head_publication(storage)
     if existing is not None and "versioning" not in storage.capabilities and not allow_unversioned:
         raise PublishError("This location keeps no version history, so an in-place update could not be "
@@ -210,6 +224,10 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, da
         *((f.path, f.source.read_bytes, f.sha256) for f in plan.files),
     ], pin=pin)
 
+    if copies:  # after the published files, and kept out of the publication's record
+        write_files(storage, [(extra, by_path[source].source.read_bytes, by_path[source].sha256)
+                              for extra, source in copies], pin=pin)
+        result.copied = [extra for extra, _ in copies]
     publication: dict[str, Any] = {
         "schema": SCHEMA, "generator": GENERATOR, "git_remote": git_remote,
         "manifest_sha256": sha256_hex(plan.manifest_bytes),
@@ -223,7 +241,7 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, da
     else:
         storage.write(PUBLICATION, _dump(publication), pin=pin)
         result.publication, result.changed = publication, True
-    published = {r["path"] for r in records} | {PUBLICATION, BOOTSTRAP}
+    published = {r["path"] for r in records} | {PUBLICATION, BOOTSTRAP} | {extra for extra, _ in copies} | set(ignore)
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in published)
     return result
 
@@ -309,7 +327,7 @@ class RollbackResult:
 
 
 def rollback(storage: Storage, version: str, *, pin: bool = True,
-             now: Callable[[], datetime] = _now) -> RollbackResult:
+             now: Callable[[], datetime] = _now, leave_alone: Collection[str] = ()) -> RollbackResult:
     """Make the location match an earlier publication, using the version history.
 
     Every file whose current content differs from that publication is restored first;
@@ -351,7 +369,7 @@ def rollback(storage: Storage, version: str, *, pin: bool = True,
                    "restored_from": {"version": version, "published_at": target["published_at"]}}
     storage.write(PUBLICATION, _dump(publication), pin=pin)
     result.publication = publication
-    keep = {f["path"] for f in files} | {PUBLICATION, BOOTSTRAP}
+    keep = {f["path"] for f in files} | {PUBLICATION, BOOTSTRAP} | set(leave_alone)
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in keep)
     return result
 
@@ -388,10 +406,11 @@ def verify(storage: Storage) -> list[str]:
     return problems
 
 
-def unlisted_files(storage: Storage) -> list[str]:
-    """Files in the location that its head publication does not list (it still holds them, but they are not published)."""
+def unlisted_files(storage: Storage, leave_alone: Collection[str] = ()) -> list[str]:
+    """Files in the location that its head publication does not list (it still holds them, but they are not published),
+    other than the names in `leave_alone` (a location's ignored files and copies)."""
     publication = _head_publication(storage)
     if publication is None:
         return []
-    listed = {record["path"] for record in publication["files"]} | {PUBLICATION, BOOTSTRAP}
+    listed = {record["path"] for record in publication["files"]} | {PUBLICATION, BOOTSTRAP} | set(leave_alone)
     return sorted(entry.path for entry in storage.entries() if entry.path not in listed)

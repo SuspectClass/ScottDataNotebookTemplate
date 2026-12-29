@@ -3,7 +3,8 @@
     [reports.<id>]
     guide_location = "drive"    # the location whose publication the guide's reproduce command points at
 
-A report with none uses `[storage] guide_location`, if set. `reports.local.toml` may repeat a report's table to change
+A report with none has no guide location: there is no project-wide default, which would name one report's
+publication in another's guide. `reports.local.toml` may repeat a report's table to change
 its `guide_location` on this computer, and nothing else of a report.
 
 For a location updated in place (mode `update`), its `publication.json` keeps one address however often it is
@@ -46,8 +47,8 @@ def guide_location(config: Path, report_id: str) -> str | None:
     """The name of the location the guide's reproduce command points at, if the report has one.
 
     It is the report's `guide_location` in `config/reports.toml`, unless `config/reports.local.toml` gives that
-    report another; a report with none uses the project-wide `[storage] guide_location`, if set. The local
-    file may change nothing else of a report, so a published run is still made from what the tracked configuration says.
+    report another. A `[storage] guide_location` is refused, because it would give every report without its own
+    one the same publication. The local file may change nothing else of a report, so a published run is still made from what the tracked configuration says.
     """
     tracked = _reports(config)
     local = _reports(local_overrides(config))
@@ -58,8 +59,10 @@ def guide_location(config: Path, report_id: str) -> str | None:
         if table not in tracked:
             raise LocationError(f"reports.local.toml names report {table!r}, which is not in config/reports.toml")
     name = {**tracked.get(report_id, {}), **local.get(report_id, {})}.get("guide_location")
-    if name is None:
-        name = storage_setting(config, "guide_location")  # the template's project-wide setting, for a report that has none
+    if storage_setting(config, "guide_location") is not None:
+        raise LocationError("[storage] guide_location is no longer used: it named one publication for every report without "
+                            "its own. Remove it, and give each report that needs a guide location a `guide_location` in its "
+                            "[reports.<id>] table")
     return None if name is None else str(name)
 
 
@@ -84,7 +87,7 @@ def guide_publication(config: Path, project_root: Path, report_id: str) -> str:
     name = guide_location(config, report_id)
     if name is None:
         return ""
-    locations, _ = load_locations(config)
+    locations = load_locations(config)
     if name not in locations:
         raise LocationError(f"guide_location of report {report_id!r} names {name!r}, which is not defined under [locations]")
     location = locations[name]
