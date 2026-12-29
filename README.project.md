@@ -710,7 +710,8 @@ publication the report's guide points at, in its table in `config/reports.toml`:
 guide_location = "official"   # added to the report's existing table
 ```
 
-`[storage] guide_location` is the default for a report with none. To point a report elsewhere on
+There is no project-wide default: a report with no `guide_location` gets no Reproducibility section, and a
+`[storage] guide_location` is refused, so no guide can name another report's publication. To point a report elsewhere on
 one computer, repeat its table with only `guide_location` in `config/reports.local.toml`; nothing
 else of a report can be changed there. A location that declares `report` can only be the guide
 location of that report.

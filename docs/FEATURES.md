@@ -389,7 +389,7 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 (`TMPDIR`), deleted after an identical result, and downloads the data a publication names unless given
 `--input-root`. `poe build-and-publish` and `poe reproduce-published` chain the publish and check steps. `scripts/bootstrap.sh` and
 `scripts/bootstrap.py` do all of it from nothing with one `curl` line. A report's guide can carry that
-line: the runner resolves the report's `guide_location` (else `[storage] guide_location`) into the notebook
+line: the runner resolves the report's own `guide_location` (a `[storage] guide_location` is refused) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
 the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;

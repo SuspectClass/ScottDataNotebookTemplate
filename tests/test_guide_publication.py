@@ -16,7 +16,7 @@ from notebook_project.storage.gdrive import GDriveStorage
 
 def name_guide_location(config, name):
     text = config.read_text()
-    config.write_text(re.sub(r'guide_location = "[^"]*"\n', "", text).replace("[storage]\n", f'[storage]\nguide_location = "{name}"\n'))
+    config.write_text(re.sub(r'guide_location = "[^"]*"\n', "", text).replace("[reports.demo]\n", f'[reports.demo]\nguide_location = "{name}"\n'))
 
 
 @pytest.fixture

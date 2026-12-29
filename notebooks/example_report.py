@@ -278,7 +278,7 @@ deferred_markdown(render_markdown_template("summary", globals(), notebook_path=n
 
 # %% tags=["report_internal"]
 # The guide's "Reproducibility check". It is written only when the run was given the publication to point at
-# (REPRODUCE_PUBLICATION: set the location in `[storage] guide_location`, see the README), and names the script
+# (REPRODUCE_PUBLICATION: set `guide_location` in the report's table, see the README), and names the script
 # by a tag, so the guide's text does not change from one commit to the next. The wording is in
 # `reproduce_section`: a project makes it its own.
 from notebook_project.storage.guide import reproduce_section

@@ -49,10 +49,15 @@ def test_a_local_table_for_a_report_that_does_not_exist_is_refused(project):  # 
         guide.guide_location(config, "demo")
 
 
-def test_the_project_wide_setting_is_the_default_for_a_report_with_none(project):  # noqa: F811
+def test_a_project_wide_guide_location_is_refused(project):  # noqa: F811
     config = with_config(project, LOCATIONS)
     config.write_text(config.read_text().replace("[storage]\n", '[storage]\nguide_location = "official"\n', 1))
-    assert guide.guide_location(config, "demo") == "official"
+    with pytest.raises(LocationError, match=r"\[storage\] guide_location is no longer used"):
+        guide.guide_location(config, "demo")
+
+
+def test_a_report_with_none_has_no_guide_location(project):  # noqa: F811
+    assert guide.guide_location(with_config(project, LOCATIONS), "demo") is None
 
 
 def test_a_guide_location_that_holds_another_report_is_refused(project):  # noqa: F811

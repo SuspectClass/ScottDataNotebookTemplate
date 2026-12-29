@@ -29,12 +29,11 @@ FOCUS_ELECTION = "2024-11-05"
 #   mode = "new":    every push creates a <report id>-<time> folder under url
 # `guide_location` names the location whose publication a report's guide tells readers to
 # reproduce (see README, "Preserve and reproduce a run"); leave it out for no such section.
-# Put it in a report's table, or here as the default for every report.
+# Put it in the report's own table; there is no project-wide default, and one set here is refused.
 # `report = "<report id>"` on a location says it holds that one report's publication: commands
 # then need only --to / --from / --at, or only --report.
 [storage]
 default = "official"
-# guide_location = "official"
 # reservations_file = "published/reservations.toml"   # only for a "new" guide_location
 
 [locations.official]

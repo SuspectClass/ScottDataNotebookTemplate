@@ -97,7 +97,7 @@ def test_a_guide_location_that_makes_snapshots_needs_a_reservation_first(project
     with pytest.raises(LocationError, match=r"no unused reservation for its next snapshot: run `poe publications reserve --to releases`"):
         guide.guide_publication(config, project, "demo")
     plain = project / "config" / "reports.toml"
-    plain.write_text(CONFIG.replace('default = "official"\n', 'default = "official"\nguide_location = "releases"\n'))
+    plain.write_text(CONFIG.replace("[reports.demo]\n", '[reports.demo]\nguide_location = "releases"\n'))
     with pytest.raises(LocationError, match="set reservations_file under \\[storage\\]"):
         guide.guide_publication(plain, project, "demo")
 
