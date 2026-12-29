@@ -1,7 +1,6 @@
 """Named publication locations, read from config/reports.toml.
 
     [storage]
-    default = "official"            # used when --to / --from is not given
 
     [locations.official]
     url = "../published/official"   # a folder, or gdrive:<folder id> (a Google Drive folder)
@@ -105,9 +104,17 @@ def _copies(location: str, table: dict[str, Any]) -> tuple[tuple[str, str], ...]
     return tuple(sorted(value.items()))
 
 
-def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
-    """The named locations (local overrides applied) and the default location's name."""
+REMOVED_SETTINGS = ("default", "data_default")  # `[storage]` settings that once chose a location unasked
+
+
+def load_locations(config: Path) -> dict[str, Location]:
+    """The named locations (local overrides applied)."""
     base, local = _read(config), _read(local_overrides(config))
+    for source in (base, local):
+        if found := [key for key in REMOVED_SETTINGS if key in (source.get("storage") or {})]:
+            raise LocationError(f"[storage] {found[0]} is no longer used: there is no default location, so no command "
+                                "picks one you did not name. Remove it, and name a location with --to, --from or --at, "
+                                "or a report with --report")
     merged: dict[str, dict[str, Any]] = {}
     for source in (base, local):
         for name, table in (source.get("locations") or {}).items():
@@ -125,10 +132,7 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
         if location.data is not None and location.data not in locations:
             raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "
                                 "which is not defined under [locations]")
-    default = (local.get("storage") or {}).get("default") or (base.get("storage") or {}).get("default")
-    if default is not None and default not in locations:
-        raise LocationError(f"The default location {default!r} is not defined under [locations]")
-    return locations, default
+    return locations
 
 
 def storage_setting(config: Path, key: str) -> str | None:
@@ -138,16 +142,15 @@ def storage_setting(config: Path, key: str) -> str | None:
     return None if value is None else str(value)
 
 
-def resolve(choice: str | None, locations: dict[str, Location], default: str | None) -> Location:
-    """A named location, the default one, or a folder given directly (published in place).
+def resolve(choice: str | None, locations: dict[str, Location]) -> Location:
+    """A named location, or a folder given directly (published in place). There is no default location.
 
     A bare word that names no location is an error, not a folder: a misspelled name would otherwise
     publish into a new folder of that name. Give a folder as a path (`./name`, `../name`, `/name`).
     """
     if choice is None:
-        if default is None:
-            raise LocationError("No location given and no [storage] default is configured")
-        return locations[default]
+        defined = ", ".join(sorted(locations)) or "none"
+        raise LocationError(f"No location given (defined: {defined})")
     if choice in locations:
         return locations[choice]
     if not any(mark in choice for mark in "/:") and not choice.startswith((".", "~")):
@@ -156,11 +159,9 @@ def resolve(choice: str | None, locations: dict[str, Location], default: str | N
     return Location(choice, "update")
 
 
-def data_location(choice: str | None, locations: dict[str, Location], data_default: str | None) -> Location:
-    """The location of the input data: `choice`, else `[storage] data_default`. It is updated in place."""
-    if choice is None and data_default is None:
-        raise LocationError("No location given and no [storage] data_default is configured")
-    location = resolve(choice or data_default, locations, None)
+def data_location(choice: str | None, locations: dict[str, Location]) -> Location:
+    """The location of the input data. It is updated in place."""
+    location = resolve(choice, locations)
     if location.mode == "new":
         raise LocationError(f"{location.name or location.url} makes a new folder per push; "
                             "data is kept in one folder that is updated in place")

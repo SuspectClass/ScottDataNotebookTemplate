@@ -615,7 +615,7 @@ def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root,
     top = drive.folder("", "official")
     config = tmp_path / "reports.toml"
     config.write_text(f'[locations.open]\nurl = "gdrive:{top}"\nlock = false\n[locations.shut]\nurl = "gdrive:{top}"\n')
-    locations, _ = load_locations(config)
+    locations = load_locations(config)
     assert locations["open"].lock is False and locations["shut"].lock is True
     monkeypatch.setattr("notebook_project.storage.gdrive.connect_client", lambda write=False: drive)
     storage, _ = open_for_push(locations["open"], tmp_path, "demo")

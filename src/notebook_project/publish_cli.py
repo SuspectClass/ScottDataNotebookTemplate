@@ -78,11 +78,10 @@ def common(parser: argparse.ArgumentParser, *, report: bool = True) -> None:
 def locate(command: str, report: str | None, choice: str | None, root: Path, config: str
            ) -> tuple[str, str, Location]:
     """The report, the location's name (or folder) and the location, as `poe publications` would find them."""
-    locations, default = load_locations(root / config)
+    locations = load_locations(root / config)
     reports = [entry.id for entry in load_reports(root, config)]
-    report, choice = publications_cli.locate(command, report, choice, locations, default)
-    choice = choice or default
-    location = resolve(choice, locations, default)
+    report, choice = publications_cli.locate(command, report, choice, locations)
+    location = resolve(choice, locations)
     if report is None:
         if len(reports) != 1:
             option = publications_cli.LOCATION_OPTION[command]
@@ -182,8 +181,8 @@ def check_data(location: Location, root: Path, config: str, report: str, *, yes:
     """Whether the data already published holds every input of the run, for a publish that does not push it."""
     try:
         inputs = sealed_manifest(exports_folder(root, config, report))["inputs"]
-        locations, _ = load_locations(root / config)
-        storage, _ = open_for_pull(data_location(location.data, locations, None), root, report, record=DATA_PUBLICATION)
+        locations = load_locations(root / config)
+        storage, _ = open_for_pull(data_location(location.data, locations), root, report, record=DATA_PUBLICATION)
         version_matching(storage, inputs)
     except PublishError as error:  # no published version has these inputs
         print(f"warning: {error}. The publication could not be reproduced from the published data.", file=sys.stderr)
@@ -200,7 +199,7 @@ def check_data(location: Location, root: Path, config: str, report: str, *, yes:
 
 def warn_shared_data(root: Path, config: str, reports: list[str]) -> None:
     """Warn where reports publish their input data to one location: each push replaces its list of files."""
-    locations, _ = load_locations(root / config)
+    locations = load_locations(root / config)
     users: dict[str, list[str]] = {}
     for entry in load_reports(root, config):
         where = guide_location(root / config, entry.id)
@@ -259,7 +258,7 @@ def build_and_publish(argv: list[str]) -> int:
         prog="build-and-publish",
         description="Delete a report's exports folder, run the report as a sealed run into it, then publish it to a "
                     "location. Every check is on unless turned off.")
-    parser.add_argument("--to", help="The location to publish to, or a folder (default: [storage] default)")
+    parser.add_argument("--to", help="The location to publish to, or a folder (default: the location that declares --report)")
     parser.add_argument("--report", action="append", default=[],
                         help="Report id; needed only when the location does not say which. Repeat to publish several, "
                              "each to its guide_location")

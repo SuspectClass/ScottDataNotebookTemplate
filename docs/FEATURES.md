@@ -395,7 +395,9 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's own `guide_location` (a `[storage] guide_location` is refused) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. A push over another report's publication is refused unless `--replaces` names its earlier id;
+the location or the location from `--report`. There is no default location:
+a command that names neither is refused, as is a config that sets `[storage] default` or `data_default`, and
+`data push` / `data pull` without `--to` / `--from` use the `data` of the report's location. A push over another report's publication is refused unless `--replaces` names its earlier id;
 `build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
 a comparison refuse a run made by another report, and a bare word that names no location is an error (a folder is
 given as a path such as `./name`), so a misspelled name does not publish into a new folder. On Google Drive every

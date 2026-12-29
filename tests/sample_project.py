@@ -10,12 +10,10 @@ input_root = "examples/data"
 guide_sections = ["introduction", "inputs", "elections"]
 required_templates = ["summary", "overview"]
 
-[storage]
-default = "official"
-
 [locations.official]
 url = "published/official"
 mode = "update"
+report = "synthetic-voting"
 '''
 
 NOTEBOOK = '''# %% [markdown] tags=["markdown-template:overview"]

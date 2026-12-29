@@ -119,8 +119,8 @@ def data_pointer(baseline: Path) -> str | None:
 
 def fetch_data(url: str, destination: Path, *, manifest: dict[str, Any], project_root: Path) -> None:
     """The version of the data published at `url` that holds the run's inputs, every file checked, in `destination`."""
-    locations, _ = load_locations(project_root / manifest["report_config"])
-    storage, label = open_for_pull(data_location(url, locations, None), project_root, manifest["report_id"],
+    locations = load_locations(project_root / manifest["report_config"])
+    storage, label = open_for_pull(data_location(url, locations), project_root, manifest["report_id"],
                                    record=DATA_PUBLICATION)
     print(f"Downloading the input data the publication names, from {label}", flush=True)
     pull_data(storage, destination, version=version_matching(storage, manifest["inputs"]))
