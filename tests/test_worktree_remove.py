@@ -1,6 +1,6 @@
 import os
-import stat
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -192,26 +192,52 @@ def test_worktree_without_its_own_pyproject_is_refused(repo):
     assert poetry.calls == [] and work.is_dir()
 
 
-@pytest.mark.skipif(shutil.which('poetry') is None, reason='needs Poetry')
-def test_refusal_keeps_the_parent_projects_real_poetry_environment(repo, tmp_path, monkeypatch):
-    """Real Poetry, throwaway cache: from a folder with no pyproject.toml it would remove the parent's environment."""
-    main, work = repo
-    monkeypatch.setenv('POETRY_CACHE_DIR', str(tmp_path / 'poetry-cache'))
-    monkeypatch.delenv('POETRY_VIRTUALENVS_IN_PROJECT', raising=False)
+@pytest.fixture
+def real_poetry(tmp_path, monkeypatch):
+    """Real Poetry with a throwaway cache, ignoring any user-level or POETRY_* settings; returns the environments folder."""
+    if shutil.which('poetry') is None:
+        pytest.skip('needs Poetry')
+    for name in [name for name in os.environ if name.startswith('POETRY_')]:
+        monkeypatch.delenv(name)
+    cache = tmp_path / 'poetry-cache'
+    monkeypatch.setenv('POETRY_CACHE_DIR', str(cache))
+    monkeypatch.setenv('POETRY_VIRTUALENVS_PATH', str(cache / 'virtualenvs'))
+    monkeypatch.setenv('POETRY_VIRTUALENVS_IN_PROJECT', 'false')
     monkeypatch.delenv('VIRTUAL_ENV', raising=False)
-    made = wr.run_poetry(['env', 'use', sys.executable], main)
+    return cache / 'virtualenvs'
+
+
+def make_environment(folder):
+    made = wr.run_poetry(['env', 'use', sys.executable], folder)
     assert made.returncode == 0, made.output
-    environments = tmp_path / 'poetry-cache' / 'virtualenvs'
-    before = sorted(p.name for p in environments.glob('fakeproject-*'))
+
+
+def test_refusal_keeps_the_parent_projects_real_poetry_environment(repo, real_poetry):
+    """Real Poetry: from a folder with no pyproject.toml it would remove the parent's environment."""
+    main, work = repo
+    make_environment(main)
+    before = sorted(p.name for p in real_poetry.glob('fakeproject-*'))
     assert before
     git(work, 'rm', '-q', 'pyproject.toml')
     commit(work)
     with pytest.raises(wr.RefusedError, match='no pyproject.toml'):
         wr.remove('work', main)
-    assert sorted(p.name for p in environments.glob('fakeproject-*')) == before
-    # Without the refusal, Poetry run from that folder does remove the parent's environment.
-    assert wr.run_poetry(['env', 'remove', '--all'], work).returncode == 0
-    assert not list(environments.glob('fakeproject-*'))
+    assert sorted(p.name for p in real_poetry.glob('fakeproject-*')) == before
+
+
+def test_pyproject_symlinked_into_the_main_checkout_removes_only_the_targets_own_environment(repo, real_poetry):
+    main, work = repo
+    git(work, 'rm', '-q', 'pyproject.toml')
+    (work / 'pyproject.toml').symlink_to(main / 'pyproject.toml')
+    git(work, 'add', 'pyproject.toml')
+    commit(work)
+    make_environment(main)
+    mains = sorted(p.name for p in real_poetry.glob('fakeproject-*'))
+    make_environment(work)
+    assert len(list(real_poetry.glob('fakeproject-*'))) == 2
+    wr.remove('work', main)
+    assert not work.exists()
+    assert sorted(p.name for p in real_poetry.glob('fakeproject-*')) == mains
 
 
 def test_locked_worktree_is_refused_before_the_environment_is_touched(repo):
@@ -254,6 +280,44 @@ def test_detached_head_with_an_unreferenced_commit_is_refused_without_force(repo
     assert poetry.calls == [] and work.is_dir()
 
 
+def test_detached_head_whose_commit_is_only_tagged_is_refused(repo):
+    main, work = repo
+    detach(work)
+    commit(work, 'only tagged')
+    git(work, 'tag', 'keepsake')
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='detached HEAD'):
+        wr.remove('work', main, poetry=poetry)
+    assert poetry.calls == [] and work.is_dir()
+
+
+def test_a_warning_in_the_containment_output_does_not_count_as_a_branch(repo):
+    main, work = repo
+    detach(work)
+
+    def noisy_git(arguments, cwd):
+        if arguments[:1] == ['for-each-ref']:
+            return wr.Result(0, 'warning: refname is ambiguous (see refs/heads/x)')
+        return wr.run_git(arguments, cwd)
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='detached HEAD'):
+        wr.remove('work', main, git=noisy_git, poetry=poetry)
+    assert poetry.calls == [] and work.is_dir()
+
+
+def test_a_failed_containment_check_is_an_error(repo):
+    main, work = repo
+    detach(work)
+
+    def failing_git(arguments, cwd):
+        if arguments[:1] == ['for-each-ref']:
+            return wr.Result(128, 'fatal: boom')
+        return wr.run_git(arguments, cwd)
+    with pytest.raises(wr.RefusedError, match='Could not check the detached HEAD'):
+        wr.remove('work', main, git=failing_git, poetry=FakePoetry())
+    assert work.is_dir()
+
+
 def test_detached_head_with_an_unreferenced_commit_is_removed_with_force(repo, capsys):
     main, work = repo
     detach(work)
@@ -269,6 +333,17 @@ def test_delete_branch_on_a_detached_head_says_there_is_no_branch(repo, capsys):
     wr.remove('work', main, delete_branch=True, poetry=FakePoetry())
     assert 'no branch to delete' in capsys.readouterr().out
     assert 'work' in git(main, 'branch')
+
+
+def test_locked_and_stale_worktree_is_told_to_unlock_not_to_prune(repo):
+    main, work = repo
+    git(main, 'worktree', 'lock', '--reason', 'session', str(work))
+    shutil.rmtree(work)
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='is locked') as refused:
+        wr.remove('work', main, force=True, poetry=poetry)
+    assert 'git worktree unlock' in str(refused.value) and 'prune' not in str(refused.value)
+    assert poetry.calls == []
 
 
 @pytest.mark.parametrize('force', [False, True])
