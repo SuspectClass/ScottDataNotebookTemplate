@@ -402,6 +402,11 @@ published file is locked against edits (`lock = false` on a location turns that 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
 on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.
 
+A location may list `ignore` (files in the folder that are not ours, never reported as left over) and `copies`
+(extra name = published file): a push writes the file under the extra name too, so an existing link to that name
+shows the current version. `lock`, `unlock` and `verify`'s lock check cover copies, but a copy is not in
+`publication.json`: `verify` does not compare its content and `rollback` does not restore it.
+
 | Role | Files |
 | --- | --- |
 | Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`, `links`, `locking`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
