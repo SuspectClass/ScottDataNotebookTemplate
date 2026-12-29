@@ -667,6 +667,11 @@ it off:
 no terminal to answer from. `--skip-build` publishes what is already in the exports folder, and
 `--dry-run` only checks and lists the steps.
 
+To publish several reports, use `--all` (every report with a `guide_location`, leaving out any named
+with `--skip-report`) or repeat `--report`. Each goes to its `guide_location`, one at a time; if one
+fails or is declined the rest are not started, and the command that finishes the job is printed. Give
+reports separate `data` locations: a data push replaces the location's list of files.
+
 `reproduce-published` pulls the publication, downloads its data and reruns from your checkout, without
 moving it; from another commit it says so and compares anyway. Everything it made is deleted after an
 identical result unless `--keep` is given (`--dir` chooses where).

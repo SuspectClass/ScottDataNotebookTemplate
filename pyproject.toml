@@ -61,7 +61,7 @@ worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "
 publications = { cmd = "python -m notebook_project.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
 data = { cmd = "python -m notebook_project.storage.data_cli", help = "Publish or fetch the data a run read: data push|pull (--help)" }
 reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
-build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-publish", help = "Rebuild one report as a sealed run and publish it: build-and-publish [--to LOCATION] [--dry-run] [--skip-build] [--check-reproduce]" }
+build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
 reproduce-published = { cmd = "python -m notebook_project.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 checkout-run = { cmd = "python -m notebook_project.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 compare-exports = { cmd = "python -m notebook_project.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }

@@ -243,3 +243,74 @@ def test_without_a_data_push_the_published_data_is_checked(published, monkeypatc
     assert run(root, "build-and-publish", "--to", "first", "--no-push-data", "--no-compare-published",
                "--no-check-reproduce", *options) == code
     assert any("push" in argv for name, argv in calls if name == "publications") is pushed
+
+
+@pytest.fixture
+def several(project, monkeypatch):
+    """Reports `one` and `two` have guide locations; report `draft` has none."""
+    root, calls, codes, _ = project
+    config = root / "config" / "reports.toml"
+    text = config.read_text()
+    for name, where in (("one", "first"), ("two", "second")):
+        text = text.replace(f"[reports.{name}]\n", f'[reports.{name}]\nguide_location = "{where}"\n')
+    config.write_text(text + '[reports.draft]\nsource = "a.py"\nslug = "draft"\ntitle = "d"\ninput_root = "../data"\n'
+                      'required_templates = []\n[locations.second]\nurl = "published/second"\nmode = "update"\n')
+    return root, calls, codes
+
+
+def built(calls):
+    return [argv[argv.index("--report") + 1] for name, argv in calls if name == "cli" and "execute" in argv]
+
+
+def test_all_does_each_report_that_has_a_guide_location_one_at_a_time(several, capsys):
+    root, calls, _ = several
+    assert run(root, "build-and-publish", "--all", "--no-check-reproduce") == 0
+    assert built(calls) == ["one", "two"] and "skipping draft" in capsys.readouterr().out
+    calls.clear()
+    assert run(root, "build-and-publish", "--all", "--skip-report", "one", "--no-check-reproduce") == 0
+    assert built(calls) == ["two"]
+    calls.clear()
+    assert run(root, "build-and-publish", "--report", "two", "--report", "one", "--no-check-reproduce") == 0
+    assert built(calls) == ["two", "one"]
+
+
+@pytest.mark.parametrize("options, command", [
+    (["--all", "--yes"], "--all --skip-report one --no-check-reproduce --yes"),
+    (["--report", "one", "--report", "two"], "--report two --no-check-reproduce"),
+])
+def test_a_failure_says_how_to_continue(several, monkeypatch, capsys, options, command):
+    root, calls, _ = several
+
+    def cli_main(argv):
+        calls.append(("cli", argv))
+        return int("execute" in argv and "two" in argv)
+
+    monkeypatch.setattr(publish_cli.cli, "main", cli_main)
+    assert run(root, "build-and-publish", *options, "--no-check-reproduce") == 1
+    message = capsys.readouterr().err
+    assert "Finished: one. Not finished: two." in message
+    assert f"poetry run poe build-and-publish {command}\n" in message
+
+
+@pytest.mark.parametrize("options", [
+    ["--all", "--report", "one"],
+    ["--all", "--to", "elsewhere"],
+    ["--skip-report", "one"],
+    ["--report", "one", "--report", "draft"],
+    ["--all", "--skip-report", "typo"],
+])
+def test_options_that_do_not_fit_are_refused_before_anything_runs(several, options):
+    root, calls, _ = several
+    assert run(root, "build-and-publish", *options) == 2
+    assert calls == []
+
+
+def test_reports_sharing_a_data_location_are_warned_about(several, capsys):
+    root, _, _ = several
+    config = root / "config" / "reports.toml"
+    text = config.read_text()
+    for where in ("first", "second"):
+        text = text.replace(f"[locations.{where}]\n", f'[locations.{where}]\ndata = "inputs"\n')
+    config.write_text(text + '[locations.inputs]\nurl = "published/inputs"\nmode = "update"\n')
+    publish_cli.warn_shared_data(root, "config/reports.toml", ["one"])
+    assert "one and two publish their input data to the same location, inputs" in capsys.readouterr().err

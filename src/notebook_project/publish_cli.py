@@ -2,6 +2,8 @@
 
     poe build-and-publish --to official [--report ID] [--skip-build] [--dry-run] [--yes]
         [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]
+    poe build-and-publish --all [--skip-report ID ...]
+    poe build-and-publish --report ID --report ID ...
     poe reproduce-published --from official [--report ID] [--dir DIR] [--keep]
 
 `build-and-publish` does every check it has unless an option turns one off. It checks what it can first, runs
@@ -20,12 +22,17 @@
 `--yes` runs the same checks and prints the same results, asks nothing, and publishes even if nothing changed.
 A location that declares `report = "<id>"` supplies the report; otherwise give `--report` when more than one
 report is configured.
+
+With `--all`, or `--report` more than once, the reports are done one at a time, each to its `guide_location`; `--all`
+takes every report that has one. If one fails or is declined, the rest are not started, and the command that
+finishes the job is printed.
 """
 from __future__ import annotations
 
 import argparse
 import importlib.util
 import json
+import shlex
 import shutil
 import sys
 import tempfile
@@ -43,6 +50,7 @@ from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError
 from .storage.data import DATA_PUBLICATION, version_matching
+from .storage.guide import guide_location
 from .storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
 from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
@@ -59,8 +67,9 @@ def refuse(message: str) -> int:
     return 2
 
 
-def common(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--report", help="Report id; needed only when the location does not say which")
+def common(parser: argparse.ArgumentParser, *, report: bool = True) -> None:
+    if report:
+        parser.add_argument("--report", help="Report id; needed only when the location does not say which")
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Project root (default: the current directory)")
     parser.add_argument("--config", default="config/reports.toml",
                         help="Report config, relative to the project root (default: config/reports.toml)")
@@ -189,14 +198,74 @@ def check_data(location: Location, root: Path, config: str, report: str, *, yes:
     return 0
 
 
+def warn_shared_data(root: Path, config: str, reports: list[str]) -> None:
+    """Warn where reports publish their input data to one location: each push replaces its list of files."""
+    locations, _ = load_locations(root / config)
+    users: dict[str, list[str]] = {}
+    for entry in load_reports(root, config):
+        where = guide_location(root / config, entry.id)
+        if where in locations and (data := locations[where].data):
+            users.setdefault(data, []).append(entry.id)
+    for data, sharing in users.items():
+        if len(sharing) > 1 and set(sharing) & set(reports):
+            print(f"warning: {' and '.join(sharing)} publish their input data to the same location, {data}. A data "
+                  "push for one replaces the list of files the other needs; give each its own data location.",
+                  file=sys.stderr)
+
+
+def chosen_reports(args: argparse.Namespace, root: Path) -> list[str]:
+    """The reports of a run over several: those named, or with `--all` every one with a `guide_location`."""
+    known = [entry.id for entry in load_reports(root, args.config)]
+    if unknown := [name for name in [*args.report, *args.skip_report] if name not in known]:
+        raise ValueError(f"unknown report: {', '.join(unknown)} (reports: {', '.join(known)})")
+    if not args.all:
+        if without := [name for name in args.report if guide_location(root / args.config, name) is None]:
+            raise ValueError(f"no guide_location, so nowhere to publish: {', '.join(without)}")
+        return list(dict.fromkeys(args.report))
+    chosen = []
+    for name in known:
+        if name in args.skip_report:
+            print(f"skipping {name}: --skip-report")
+        elif guide_location(root / args.config, name) is None:
+            print(f"skipping {name}: it has no guide_location")
+        else:
+            chosen.append(name)
+    if not chosen:
+        raise ValueError("there is no report to publish")
+    return chosen
+
+
+def resume_command(args: argparse.Namespace, done: list[str], left: list[str]) -> str:
+    """The command that does the reports `left`, with the same options."""
+    words = ["poetry", "run", "poe", "build-and-publish"]
+    if args.all:
+        words.append("--all")
+        for name in dict.fromkeys([*args.skip_report, *done]):
+            words += ["--skip-report", name]
+    else:
+        for name in left:
+            words += ["--report", name]
+    if args.config != "config/reports.toml":
+        words += ["--config", args.config]
+    words += [f"--{option.replace('_', '-')}" for option in
+              ("skip_build", "no_compare_published", "no_push_data", "no_check_reproduce", "allow_extra_files",
+               "keep", "yes") if getattr(args, option)]
+    return shlex.join(words)
+
+
 def build_and_publish(argv: list[str]) -> int:
     """Rebuild one report as a sealed run and publish it to its location, checking first what could fail afterwards."""
     parser = argparse.ArgumentParser(
         prog="build-and-publish",
         description="Delete a report's exports folder, run the report as a sealed run into it, then publish it to a "
-                    "location. Checks the location, the Git tree, the environment and the Google sign-in first.")
+                    "location. Every check is on unless turned off.")
     parser.add_argument("--to", help="The location to publish to, or a folder (default: [storage] default)")
-    common(parser)
+    parser.add_argument("--report", action="append", default=[],
+                        help="Report id; needed only when the location does not say which. Repeat to publish several, "
+                             "each to its guide_location")
+    parser.add_argument("--all", action="store_true", help="Every report with a guide_location, one at a time")
+    parser.add_argument("--skip-report", action="append", default=[], help="With --all: leave this report out (repeatable)")
+    common(parser, report=False)
     parser.add_argument("--skip-build", action="store_true", help="Publish what is already in the report's exports folder")
     parser.add_argument("--no-compare-published", action="store_true",
                         help="Do not compare with what the location holds now; publish without that question")
@@ -211,10 +280,46 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--yes", action="store_true", help="Ask nothing, and publish even if nothing changed")
     args = parser.parse_args(argv)
     root = args.project_root.resolve()
+    several = args.all or len(args.report) > 1
+    if args.all and args.report:
+        return refuse("--all and --report cannot be combined; use --skip-report to leave reports out")
+    if args.skip_report and not args.all:
+        return refuse("--skip-report goes with --all")
+    if several and (args.to or args.dir):
+        return refuse("--to and --dir are for one report; several each go to their guide_location")
     try:
-        report, where, location = locate("push", args.report, args.to, root, args.config)
-    except StorageError as error:
+        if several:
+            targets = [locate("push", name, guide_location(root / args.config, name), root, args.config)
+                       for name in chosen_reports(args, root)]
+        else:
+            targets = [locate("push", args.report[0] if args.report else None, args.to, root, args.config)]
+        warn_shared_data(root, args.config, [report for report, _, _ in targets])
+    except (StorageError, ValueError, OSError) as error:
         return refuse(str(error))
+    for report, where, location in targets:  # what can be checked for all of them, before the first is built
+        if code := preflight(args, root, report, where, location):
+            return code
+    done: list[str] = []
+    for number, (report, where, location) in enumerate(targets, 1):
+        if several:
+            print(f"\n=== {report} ({number} of {len(targets)}) to {where} ===", flush=True)
+        try:
+            code = publish_one(args, root, report, where, location)
+        except KeyboardInterrupt:
+            print("\nInterrupted.", file=sys.stderr)
+            code = 130
+        if code != 0:
+            if several:
+                left = [name for name, _, _ in targets[number - 1:]]
+                print(f"Finished: {', '.join(done) or 'none'}. Not finished: {', '.join(left)}.\n"
+                      f"To continue:\n    {resume_command(args, done, left)}", file=sys.stderr)
+            return code
+        done.append(report)
+    return 0
+
+
+def preflight(args: argparse.Namespace, root: Path, report: str, where: str, location: Location) -> int:
+    """What can be known to fail before anything is built."""
     if location.url.startswith("gdrive:") and not google_ready():
         return refuse("Google Drive needs the optional packages and a saved sign-in: `poetry install --with storage`, "
                       "then `poe gdrive-login --write`.")
@@ -234,6 +339,11 @@ def build_and_publish(argv: list[str]) -> int:
             return refuse(str(error))
     if occupied(args.dir):
         return refuse(f"{args.dir} exists and is not empty; choose a new folder")
+    return 0
+
+
+def publish_one(args: argparse.Namespace, root: Path, report: str, where: str, location: Location) -> int:
+    """Build one report and publish it to `location`."""
     paths = ["--project-root", str(root)]
     shared = [*paths, "--config", args.config, "--report", report]
     check = [*shared, "--from", where, *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])]
