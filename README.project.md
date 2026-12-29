@@ -668,15 +668,33 @@ report's data folder holds exactly the run's inputs, that folder is used and a n
 #### Publish and check in one command
 
 ```bash
-poetry run poe build-and-publish --to official --check-reproduce
+poetry run poe build-and-publish --to official
 poetry run poe reproduce-published --from official
 ```
 
 `build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
-before it deletes `exports/<report id>/`, runs the report and pushes it (`--skip-build` only pushes,
-`--dry-run` only checks). `reproduce-published` pulls the publication, downloads its data and reruns
-from your checkout, without moving it; from another commit it says so and compares anyway. Everything
-it made is deleted after an identical result unless `--keep` is given (`--dir` chooses where).
+before it deletes `exports/<report id>/` and runs the report. Every later check is on unless you turn
+it off:
+
+| Step | What it does | Turn off with |
+| --- | --- | --- |
+| Compare | Shows how the run differs from what is published (a review is saved in `exports/reviews/`), and asks before publishing different files, or identical files made from something else. Nothing changed: nothing is pushed. | `--no-compare-published` |
+| Data | Publishes the input data to the location's `data` location, asking first. | `--no-push-data` (checks that the published data holds the run's inputs, and asks if not) |
+| Push and verify | Publishes, refusing files in the exports folder that the run did not record. | `--allow-extra-files` (allows them; they are not sent) |
+| Reproduce | Runs `reproduce-published`. | `--no-check-reproduce` |
+
+`--yes` runs the same checks, asks nothing and publishes even if nothing changed; use it where there is
+no terminal to answer from. `--skip-build` publishes what is already in the exports folder, and
+`--dry-run` only checks and lists the steps.
+
+To publish several reports, use `--all` (every report with a `guide_location`, leaving out any named
+with `--skip-report`) or repeat `--report`. Each goes to its `guide_location`, one at a time; if one
+fails or is declined the rest are not started, and the command that finishes the job is printed. Give
+reports separate `data` locations: a data push replaces the location's list of files.
+
+`reproduce-published` pulls the publication, downloads its data and reruns from your checkout, without
+moving it; from another commit it says so and compares anyway. Everything it made is deleted after an
+identical result unless `--keep` is given (`--dir` chooses where).
 
 #### Where temporary files go
 

@@ -41,6 +41,10 @@ class LocationError(StorageError):
     """The location is unknown, misconfigured, or has nothing published."""
 
 
+class NothingPublished(LocationError):
+    """The location is readable but holds no publication yet."""
+
+
 class VersioningUnsupported(StorageError):
     """The backend keeps no version history."""
 
