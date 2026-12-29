@@ -537,6 +537,26 @@ A published file that did change makes the `curl` line stop with a hash mismatch
 put the files back, take the newest publication's version from `publications list` and run
 `publications rollback <version>`. Download published files to read them; do not open them in Drive.
 
+### A folder that already has links out
+
+Someone may already hold a link to a file in the folder you publish to, and file names can change between versions of
+a report. Two settings on a location, best kept in `config/reports.local.toml` because they describe one folder's
+history, deal with that:
+
+```toml
+[locations.official]
+ignore = ["flyer.pdf"]                           # in the folder, not ours: never reported as left over
+copies = { "old-name.docx" = "new-name.docx" }   # extra name = published file it copies
+```
+
+A push writes each published file under its own name, and again under each extra name in `copies`, as an update of
+the same Drive file, so a link to the old name shows the current version. Copies are locked like other published
+files, and `lock` and `unlock` include them. Otherwise a copy is only a convenience: it is not in
+`publication.json`, `verify` does not compare its content, `rollback` does not restore it (it keeps what was last
+pushed until the next push), and a pulled run does not contain it. A name in `copies` may not be a published file, and
+the file it copies must be in the run, or the push is refused before anything is written. To keep a link to a file
+whose name changed, rename the file in Drive (its id and link stay) so the push finds it by the new name.
+
 ### One location per report
 
 A location holds one report's publication. With several reports, give each its own locations and

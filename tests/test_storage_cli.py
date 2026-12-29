@@ -330,3 +330,41 @@ def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out
     assert "(HTTP 404)" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not here either
+
+
+def test_a_location_may_ignore_files_and_publish_copies(project):
+    (project / "config" / "reports.local.toml").write_text(
+        '[locations.official]\nignore = ["flyer.pdf"]\n[locations.official.copies]\n"old.docx" = "new.docx"\n')
+    found, _ = load_locations(project / "config" / "reports.toml")
+    official = found["official"]
+    assert official.ignore == ("flyer.pdf",) and official.copies == (("old.docx", "new.docx"),)
+    assert official.leave_alone == {"flyer.pdf", "old.docx"}
+    assert found["releases"].ignore == () and found["releases"].copies == ()
+
+
+@pytest.mark.parametrize("setting, message", [
+    ('ignore = "flyer.pdf"', "ignore must be a list of file names"),
+    ('ignore = [1]', "ignore must be a list of file names"),
+    ('copies = ["a"]', "copies must map an extra file name"),
+    ('copies = { "a.docx" = "a.docx" }', "differs from the file it copies"),
+    ('copies = { "dir/a.docx" = "b.docx" }', "must be a plain file name"),
+])
+def test_ignore_and_copies_are_checked(project, setting, message):
+    (project / "config" / "reports.local.toml").write_text(f"[locations.official]\n{setting}\n")
+    with pytest.raises(LocationError, match=message):
+        load_locations(project / "config" / "reports.toml")
+
+
+def test_a_push_writes_a_locations_copies_and_leaves_its_ignored_files_unreported(project, capsys, tmp_path):
+    (project / "config" / "reports.local.toml").write_text(
+        f'[locations.official]\nignore = ["flyer.pdf"]\n[locations.official.copies]\n"old-name.md" = "{REPORT}"\n')
+    place = tmp_path / "published" / "official"
+    place.mkdir(parents=True)
+    (place / "flyer.pdf").write_bytes(b"by hand")
+    assert run(project, "push") == 0
+    out = capsys.readouterr().out
+    assert "Also published as:" in out and "old-name.md" in out
+    assert "No longer published" not in out
+    assert (place / "old-name.md").read_bytes() == (place / REPORT).read_bytes()
+    assert run(project, "verify") == 0
+    assert "not in its publication" not in capsys.readouterr().out
