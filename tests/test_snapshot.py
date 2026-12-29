@@ -16,7 +16,7 @@ from notebook_project.input_files import InputFiles
 from notebook_project.snapshot_adapter import SnapshotAdapter
 from notebook_project.snapshot_cli import main
 from notebook_project.baseline_runner import BaselineRunner
-from notebook_project.config import load_reports, effective_parameters
+from notebook_project.config import Report, load_reports, effective_parameters
 
 CONFIG = '''[reports.example]
 source = "notebooks/example.py"
@@ -1250,3 +1250,12 @@ def test_the_review_shows_a_table_that_is_not_utf8(project,tmp_path,name):
     (tmp_path/name).write_bytes(b'id\n\xb0\n')
     preview=SnapshotAdapter(project)._review_diff(None,tmp_path/name,name)
     assert '+id' in preview and '\ufffd' in preview
+
+
+def test_a_capture_made_before_the_code_required_another_export_is_still_verified(project, monkeypatch):
+    adapter, run = capture(project)
+    before = Report.report_files.fget
+    monkeypatch.setattr(Report, 'report_files', property(lambda self: [*before(self), 'added-since.txt']))
+    assert adapter.verify(run)['verified']  # held to what it recorded, so a new run can be compared with it
+    with pytest.raises(RuntimeError, match='required exports missing: added-since.txt'):
+        adapter.verify(run, complete=True)  # a capture being made or accepted is held to the code's list
