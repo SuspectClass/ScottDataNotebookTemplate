@@ -1,0 +1,43 @@
+tool
+
+tool snapshot
+    --project-root | StoreAction | dest=project_root | type=Path
+    --config | StoreAction | dest=config | default=config/reports.toml
+    --kernel-name | StoreAction | dest=kernel_name | help=Jupyter kernel (default: $SNAPSHOT_KERNEL, else the snapshot kernel)
+
+tool snapshot capture
+    path | StoreAction | dest=path | nargs=? | type=Path
+    --report | StoreAction | dest=report | help=Only this report
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git); input hashes are still recorded
+    --cleanup --no-cleanup | BooleanOptionalAction | dest=cleanup | nargs=0 | help=Delete older captures after a successful capture (default: [snapshot.cleanup] enabled, else off)
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+
+tool snapshot verify
+    path | StoreAction | dest=path | nargs=? | type=Path
+
+tool snapshot compare
+    --report | StoreAction | dest=report | help=Compare only this report
+    paths | StoreAction | dest=paths | nargs=* | metavar=BASELINE CANDIDATE | type=Path
+    --output | StoreAction | dest=output | type=Path | help=Write the HTML review here instead of beside the candidate
+    --open | StoreTrueAction | dest=open | nargs=0 | help=Open the generated HTML review in your browser
+
+tool snapshot accept
+    path | StoreAction | dest=path | nargs=? | type=Path
+
+tool snapshot repeat
+    path | StoreAction | dest=path | nargs=? | type=Path
+    --report | StoreAction | dest=report | help=Only this report
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git); input hashes are still recorded
+    --baseline | StoreAction | dest=baseline | type=Path | help=Compare against this snapshot instead of accepted
+    --open | StoreTrueAction | dest=open | nargs=0 | help=Open the generated HTML review in your browser
+    --cleanup --no-cleanup | BooleanOptionalAction | dest=cleanup | nargs=0 | help=Delete older captures after a successful capture (default: [snapshot.cleanup] enabled, else off)
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+
+tool snapshot cleanup
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+    --apply | StoreTrueAction | dest=apply | nargs=0
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=Default: preview only
+    only one of: --apply, --dry-run
+
+tool snapshot help
+    topic | StoreAction | dest=topic | nargs=?
