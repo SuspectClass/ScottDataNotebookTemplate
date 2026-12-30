@@ -85,11 +85,12 @@ is merged. Run it from outside the worktree; a relative path is resolved from th
 It refuses, removing nothing:
 
 - uncommitted changes (`--force` removes them anyway);
-- a detached HEAD whose commit is on no branch (`--force` removes it anyway);
+- a detached HEAD whose commit is on no local or remote branch (`--force` removes it anyway);
 - a locked worktree (run `git worktree unlock PATH` first);
 - a worktree with no `pyproject.toml` of its own, because Poetry would then act on the main
   checkout's environment (remove that one by hand);
-- a worktree folder that is already gone (run `git worktree prune`).
+- a worktree folder that is already gone (run `git worktree prune`; prune skips a locked entry, so that one
+  is refused as locked: unlock it, then run the command again).
 
 Git-ignored files in the worktree are deleted without asking, including its `.snapshots/`,
 `exports/` and `published/`, so copy out anything you want first.
