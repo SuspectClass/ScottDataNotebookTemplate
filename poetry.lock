@@ -777,14 +777,15 @@ pillow = {version = ">=10", optional = true}
 
 [package.extras]
 authoring = ["ipython (>=8,<10)", "matplotlib (>=3.9,<4)", "nbformat (>=5.10,<6)"]
+gdrive = ["google-api-python-client (>=2,<3)", "google-auth-oauthlib (>=1,<2)"]
 runner = ["jupytext (>=1.17,<2)"]
 snapshot = ["ipykernel (>=6.29,<8)", "jupytext (>=1.17,<2)", "papermill (>=2.6,<3)", "pillow (>=10)"]
 
 [package.source]
 type = "git"
 url = "https://github.com/SuspectClass/CivicNotebookTools.git"
-reference = "ffabfb863a1af16f4663c8f97b282a3005954f3a"
-resolved_reference = "ffabfb863a1af16f4663c8f97b282a3005954f3a"
+reference = "62fdac1aa40cca65ad96c952479f8d8a6da22135"
+resolved_reference = "62fdac1aa40cca65ad96c952479f8d8a6da22135"
 
 [[package]]
 name = "click"
@@ -5255,4 +5256,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11.5"
-content-hash = "2a6b6163526a43542d0f78a7e7759e9310c6830e6679b338577b97b10b137c2b"
+content-hash = "e490029149d11fa25eb90fca8fe0b2c4653e500681b70d98994b937bf6594d4e"
