@@ -1,8 +1,9 @@
 """The publishing commands, run for real on a copy of the template that publishes to local folders.
 
 Snapshots do not exercise publishing, so this is what says a change to it still works: each step is the
-command a person types, run as its own process, in a throwaway Git checkout. Nothing leaves the
-temporary directory.
+command a person types, run as its own process, in a throwaway Git checkout. It writes only to the
+temporary directory, and its processes cannot look up other hosts (a push otherwise asks GitHub
+whether the reproduce script can be fetched).
 """
 import os
 import shutil
@@ -17,6 +18,20 @@ REPORT = "synthetic-voting"
 FILES = ("pyproject.toml", "poetry.lock", "jupytext.toml", "README.md", ".gitignore", "config/reports.toml",
          "notebooks/example_report.py")
 FOLDERS = ("src", "examples", "scripts")
+# Python imports `sitecustomize` at startup, so this reaches every process the commands start.
+NO_NETWORK = '''import socket
+
+_getaddrinfo = socket.getaddrinfo
+
+
+def local_only(host, *args, **kwargs):
+    if host not in (None, "localhost", "127.0.0.1", "::1"):
+        raise socket.gaierror(f"the publishing test has no network: {host}")
+    return _getaddrinfo(host, *args, **kwargs)
+
+
+socket.getaddrinfo = local_only
+'''
 
 
 class Checkout:
@@ -33,8 +48,12 @@ class Checkout:
             f'[locations.official]\nurl = "{self.published / "report"}"\nmode = "update"\n'
             f'report = "{REPORT}"\ndata = "data"\n'
             f'[locations.data]\nurl = "{self.published / "data"}"\nmode = "update"\n')
+        offline = base / "offline"
+        offline.mkdir()
+        (offline / "sitecustomize.py").write_text(NO_NETWORK)
         self.environment = {name: value for name, value in os.environ.items() if name != "NOTEBOOK_PROJECT_ROOT"}
-        self.environment |= {"PYTHONPATH": str(self.root / "src"), "PYTHONDONTWRITEBYTECODE": "1"}
+        self.environment |= {"PYTHONPATH": os.pathsep.join((str(offline), str(self.root / "src"))),
+                             "PYTHONDONTWRITEBYTECODE": "1"}
         for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "start")):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
                            cwd=self.root, check=True, capture_output=True)
@@ -55,7 +74,7 @@ def checkout(tmp_path):
 def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_path):
     checkout.run("cli", "execute", "--report", REPORT)
     checkout.run("storage.data_cli", "--report", REPORT, "push", "--yes")
-    checkout.run("storage.cli", "push", "--to", "official")
+    assert "could not be checked" in checkout.run("storage.cli", "push", "--to", "official")  # no network
     checkout.run("storage.cli", "verify", "--at", "official")
 
     pulled = tmp_path / "pulled"
