@@ -12,7 +12,7 @@ import sys
 
 TEMPLATE_REPOSITORY = 'SuspectClass/ScottDataNotebookTemplate'
 # The files that name the repository the one-line "reproduce from nothing" command fetches its script from.
-HOSTED_FILES = ('scripts/bootstrap.sh', 'scripts/bootstrap.py', 'src/notebook_project/storage/bootstrap.py')
+HOSTED_FILES = ('scripts/bootstrap.sh', 'scripts/bootstrap.py', 'src/notebook_project/publishing.py')
 
 
 def git_output(root, *args):

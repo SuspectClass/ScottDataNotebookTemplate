@@ -410,7 +410,7 @@ def test_a_rerun_is_given_its_original_runs_publication_without_looking_for_one(
 
 
 def test_a_publication_that_cannot_be_found_stops_the_run_before_it_starts(fake_run, monkeypatch):
-    from notebook_project.storage.base import LocationError
+    from civic_notebook_tools.storage.base import LocationError
 
     def refuse(*args):
         raise LocationError("drive has no publication or reservation yet")

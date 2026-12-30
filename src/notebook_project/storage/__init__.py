@@ -1,31 +1,16 @@
-"""Copy report inputs and outputs to and from named storage hosts, with version history."""
+"""Google Drive for the library's storage module (`civic_notebook_tools.storage`).
 
-from .base import (
-    Entry,
-    InvalidPath,
-    NotFound,
-    Storage,
-    StorageError,
-    Version,
-    VersioningUnsupported,
-)
-from .local import LocalStorage
-from .publication import (
-    MANIFEST,
-    PUBLICATION,
-    PublishError,
-    PublishResult,
-    RollbackResult,
-    history,
-    plan_folder,
-    publish,
-    read_publication,
-    rollback,
-    verify,
-)
+Importing this registers it: `gdrive:` and drive.google.com folder locations open with `gdrive`, and
+commands print a link to them. The Google libraries are imported only when a location is used.
+"""
+from civic_notebook_tools.storage.links import folder_link
+from civic_notebook_tools.storage.locations import register_backend
 
-__all__ = [
-    "Entry", "InvalidPath", "LocalStorage", "MANIFEST", "NotFound", "PUBLICATION", "PublishError",
-    "PublishResult", "RollbackResult", "Storage", "StorageError", "Version", "VersioningUnsupported",
-    "history", "plan_folder", "publish", "read_publication", "rollback", "verify",
-]
+from . import gdrive
+
+register_backend(gdrive, "gdrive", "https")
+
+
+@folder_link.register
+def _(storage: gdrive.GDriveStorage) -> str | None:
+    return f"https://drive.google.com/drive/folders/{storage.folder_id}"

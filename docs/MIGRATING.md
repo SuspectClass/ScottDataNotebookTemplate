@@ -2,8 +2,8 @@
 
 For projects that copied files from this template, moving to the
 [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far the `project`,
-`provenance`, `authoring`, `commands` and `snapshot` modules exist.** Runner, export and storage files stay copied
-for now, and need their imports changed (step 3).
+`provenance`, `authoring`, `commands`, `snapshot` and `storage` modules exist.** Runner, export, Google Drive,
+comparing and reproducing files stay copied for now, and need their imports changed (step 3).
 
 ## 1. Add the dependency
 
@@ -40,6 +40,7 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 | `report_display.py`, `figures.py`, `report_templates.py`, `deferred_markdown.py`, `table_metadata.py` | `civic_notebook_tools.authoring.<same name>` |
 
 | `baseline_runner.py`, `snapshot_base.py`, `snapshot_cli.py`, `kernel.py`, `temporary.py`, `assets/` | `civic_notebook_tools.snapshot` (see step 5) |
+| `storage/` except `gdrive.py` and `gdrive_google.py`, `link_download.py` | `civic_notebook_tools.storage` (see step 6) |
 
 Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
 
@@ -64,8 +65,7 @@ format, so notebooks do not need to be rerun for that.
 The registry may be written either way: a `[reports.<id>]` table for each report, or the older
 `[[reports]]` list, which the library keeps reading because saved snapshot captures use it. If a
 report sets `guide_location`, your report class needs that field, as `TemplateReport` has; the
-library's `Report` does not, and refuses a key it does not know. The copied `storage/guide.py`
-takes `report_entries` from `civic_notebook_tools.project.registry`.
+library's `Report` does not, and refuses a key it does not know.
 
 ## 3. Change imports in the files you still copy
 
@@ -118,6 +118,24 @@ instead. A project that names a report's files itself overrides `report_files_fo
 
 `verify` and `compare` rebuild the adapter from your current code, with the config and lockfile the capture saved,
 so existing captures need nothing. Run `poetry install` again so the `snapshot` script is rewritten.
+
+## 6. Publishing
+
+Commands, options, help text, config keys and what is published are unchanged. What your project keeps:
+
+- **`publishing.py`**, as the template's: a `PublishingProject` subclass naming your `Registry`, your GitHub
+  repository and the generator string `notebook_project.storage/1` (with your package's name if you changed it).
+  The repository moves here from `storage/bootstrap.py`.
+- **`storage/__init__.py`**, as the template's, which registers your `gdrive.py` with the library. Import it from
+  your package's `__init__.py`: a command that never imports it cannot open a Drive location.
+- **`commands.py`**: add `PublicationCommands` and `DataCommands`, and point the `publications` and `data` tasks at
+  `python -m yourpackage.commands publications` (and `data`).
+- **`labels.py`**: re-export `civic_notebook_tools.commands.labels`; keep the file, which the hosted scripts look for.
+- **`publish_cli.py`** calls `PUBLICATIONS.main` and `DATA.main`; `gdrive_google.py` takes `REPOSITORY` from
+  `publishing`; the notebook takes `reproduce_section` from `publishing`.
+
+A project that changed the wording of `reproduce_section` in its copied `guide.py` writes that function in
+`publishing.py`.
 
 ## Customizing
 

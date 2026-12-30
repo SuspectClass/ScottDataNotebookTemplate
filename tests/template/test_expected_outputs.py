@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from notebook_project.runner import execute
-from notebook_project.storage.guide import PARAMETER
+from civic_notebook_tools.storage.guide import PARAMETER
 
 ROOT = Path(__file__).resolve().parents[2]
 WHAT_TO_DO = """The example report no longer matches its expected copy.

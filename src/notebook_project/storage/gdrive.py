@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
+from civic_notebook_tools.storage.base import Entry, NothingPublished, NotFound, Storage, StorageError, Version, normalize_path
 
 if TYPE_CHECKING:
     from .gdrive_google import GDriveClient

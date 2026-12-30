@@ -1,14 +1,13 @@
 """`poe publications lock`, `unlock` and the note `verify` makes about files that are not locked (storage/locking.py)."""
 import pytest
 
-from notebook_project.storage import StorageError
+from civic_notebook_tools.storage import StorageError
 from notebook_project.storage.gdrive import GDriveStorage
-from notebook_project.storage.locking import can_lock, set_locks, unlocked
-from notebook_project.storage.local import LocalStorage
-from tests.test_storage_cli import project, run  # noqa: F401  (a fixture)
+from civic_notebook_tools.storage.locking import set_locks, unlocked
+from tests.publication_helpers import project, run  # noqa: F401  (a fixture)
 from tests.test_storage_gdrive import drive  # noqa: F401  (a fixture)
-from tests.test_storage_publication import Clock, make_folder
-from notebook_project.storage.publication import publish as publish_to
+from tests.publication_helpers import Clock, make_folder
+from civic_notebook_tools.storage.publication import publish as publish_to
 
 
 @pytest.fixture
@@ -41,13 +40,6 @@ def test_unlock_opens_every_file_and_a_later_write_locks_it_again(published):
     assert len(set_locks(storage, False)) == len(storage.entries()) and len(unlocked(storage)) == len(storage.entries())
     storage.write("manifest.json", b"{}")
     assert "manifest.json" not in unlocked(storage)
-
-
-def test_a_place_that_cannot_lock_has_nothing_to_report_and_refuses_the_command(tmp_path):
-    local = LocalStorage(tmp_path / "out")
-    assert not can_lock(local) and unlocked(local) == []
-    with pytest.raises(StorageError, match="cannot lock"):
-        set_locks(local, True)
 
 
 def test_nothing_published_yet_is_an_error_not_an_empty_success(drive):  # noqa: F811

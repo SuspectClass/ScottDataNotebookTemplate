@@ -46,14 +46,16 @@ from .compare import report as comparison_text
 from .config import load_reports, output_directory
 from civic_notebook_tools.provenance.git_provenance import git_state
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
-from .storage import cli as publications_cli
-from .storage import data_cli, gdrive_google
-from .storage.base import NothingPublished, StorageError
-from .storage.data import DATA_PUBLICATION, version_matching
-from .storage.guide import guide_location
-from .storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
-from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
-from .storage.pull import pull
+from civic_notebook_tools.storage import cli as publications_cli
+from civic_notebook_tools.storage import data_cli
+from civic_notebook_tools.storage.base import NothingPublished, StorageError
+from civic_notebook_tools.storage.data import DATA_PUBLICATION, version_matching
+from civic_notebook_tools.storage.guide import guide_location
+from civic_notebook_tools.storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
+from civic_notebook_tools.storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
+from civic_notebook_tools.storage.pull import pull
+from .commands import DATA, PUBLICATIONS
+from .storage import gdrive_google
 from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 
@@ -365,11 +367,11 @@ def publish_one(args: argparse.Namespace, root: Path, report: str, where: str, l
     else:  # before the report, so the publication never names data that lacks the run's inputs
         publishing.add("data push")
         data = [*shared, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
-        steps.append(("data push", partial(data_cli.main, data)))
+        steps.append(("data push", partial(DATA.main, data)))
     publishing.add("publications push")
-    steps += [("publications push", partial(publications_cli.main, push)),
+    steps += [("publications push", partial(PUBLICATIONS.main, push)),
               # a file changed after the push shows now
-              ("publications verify", partial(publications_cli.main, [*shared, "verify", "--at", where]))]
+              ("publications verify", partial(PUBLICATIONS.main, [*shared, "verify", "--at", where]))]
     if not args.no_check_reproduce:
         steps.append(("reproduce-published", partial(reproduce_published, check)))
     for name, step_ in steps:
@@ -425,7 +427,7 @@ def reproduce_published(argv: list[str]) -> int:
             print(f"Kept: the pulled copy {pulled}", file=sys.stderr if code else sys.stdout)
         return code
 
-    code = publications_cli.main(["--project-root", str(root), "--config", args.config, "--report", report,
+    code = PUBLICATIONS.main(["--project-root", str(root), "--config", args.config, "--report", report,
                                   "pull", "--from", where, "--to", str(pulled)])
     if code != 0:
         return finish(code)

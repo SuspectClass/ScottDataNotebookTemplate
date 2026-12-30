@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 # The only place code is cloned from. A project made from the template sets this and the same name in
-# scripts/bootstrap.sh and src/notebook_project/storage/bootstrap.py to its own repository.
+# scripts/bootstrap.sh and src/notebook_project/publishing.py to its own repository.
 REPOSITORY = "https://github.com/SuspectClass/ScottDataNotebookTemplate.git"
 SCHEMA = 1  # the publication.json this script understands
 DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"  # no sign-in

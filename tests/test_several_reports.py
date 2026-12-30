@@ -6,9 +6,6 @@ import pytest
 from notebook_project import cli, publish_cli
 from notebook_project.config import load_report
 from notebook_project.runner import check_notebook_defaults
-from notebook_project.storage.base import LocationError, StorageError
-from notebook_project.storage.cli import report_settings
-from notebook_project.storage.guide import guide_publication
 
 SECOND = '''
 [reports.turnout]
@@ -65,12 +62,6 @@ def test_other_commands_refuse_unknown_arguments(project):
         run(project, "execute", "--no-browser")
 
 
-def test_publishing_does_not_pick_a_report_when_there_are_several(project):
-    with pytest.raises(StorageError, match="Which report.*synthetic-voting, turnout"):
-        report_settings(project, "config/reports.toml", None)
-    assert report_settings(project, "config/reports.toml", "turnout")[0] == "turnout"
-
-
 def parameters(project, name, cell):
     (project / "notebooks" / f"{name}.py").write_text(f'# %% tags=["parameters"]\n{cell}\n')
 
@@ -105,17 +96,6 @@ def publish_by_hand(project, report_id):
     config.write_text(config.read_text().replace("[reports.turnout]", '[reports.turnout]\nguide_location = "shared"')
                       + '\n[locations.shared]\nurl = "published/shared"\nmode = "update"\n')
     return config
-
-
-def test_a_guide_does_not_link_to_another_reports_publication(project):
-    config = publish_by_hand(project, "synthetic-voting")
-    with pytest.raises(LocationError, match="holds a publication of the report 'synthetic-voting'"):
-        guide_publication(config, project, "turnout")
-
-
-def test_a_guide_may_link_where_a_renamed_report_published_under_its_old_id(project):
-    config = publish_by_hand(project, "an-earlier-id")
-    assert guide_publication(config, project, "turnout").endswith("publication.json")
 
 
 def test_build_and_publish_refuses_another_reports_location_before_rebuilding(project, capsys):

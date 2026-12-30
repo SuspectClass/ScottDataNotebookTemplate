@@ -10,7 +10,7 @@ import pytest
 
 from notebook_project.reproduce import Facts, check_checkout, checkout_run, gather_facts, main, reproduce
 from civic_notebook_tools.provenance.run_manifest import file_digest
-from notebook_project.storage.base import StorageError
+from civic_notebook_tools.storage.base import StorageError
 from tests.test_compare import make_folder
 
 COMMIT = "a" * 40

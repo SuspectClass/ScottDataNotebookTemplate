@@ -733,7 +733,7 @@ link", or set `GOOGLE_ACCESS_TOKEN` from `poe gdrive-token`).
 
 **This names the repository the script is fetched from.** Setup sets it to the clone's GitHub
 `origin` (or `--repository OWNER/NAME`) in `scripts/bootstrap.sh`, `scripts/bootstrap.py` and
-`src/notebook_project/storage/bootstrap.py`. If there was no GitHub origin then, or the repository moves,
+`src/notebook_project/publishing.py`. If there was no GitHub origin then, or the repository moves,
 change it in those three files by hand. Once the repository is pushed, create the tag the guide uses
 (`git tag reproduce-v1 && git push origin reproduce-v1`).
 

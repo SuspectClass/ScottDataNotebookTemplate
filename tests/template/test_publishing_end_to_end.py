@@ -73,12 +73,12 @@ def checkout(tmp_path):
 
 def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_path):
     checkout.run("cli", "execute", "--report", REPORT)
-    checkout.run("storage.data_cli", "--report", REPORT, "push", "--yes")
-    assert "could not be checked" in checkout.run("storage.cli", "push", "--to", "official")  # no network
-    checkout.run("storage.cli", "verify", "--at", "official")
+    checkout.run("commands", "data", "--report", REPORT, "push", "--yes")
+    assert "could not be checked" in checkout.run("commands", "publications", "push", "--to", "official")  # no network
+    checkout.run("commands", "publications", "verify", "--at", "official")
 
     pulled = tmp_path / "pulled"
-    checkout.run("storage.cli", "pull", "--from", "official", "--to", str(pulled))
+    checkout.run("commands", "publications", "pull", "--from", "official", "--to", str(pulled))
     checkout.run("compare", str(pulled), str(checkout.root / "exports" / REPORT))
     output = checkout.run("reproduce", "run", str(pulled))
     assert "Downloading the input data the publication names" in output
@@ -88,7 +88,7 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
     # does not see it in a local folder, whose history it trusts.)
     published = next(checkout.published.glob("report/tables/*.tsv"))
     published.write_text(published.read_text() + "extra\n")
-    checkout.run("storage.cli", "pull", "--from", "official", "--to", str(tmp_path / "again"), status=1)
+    checkout.run("commands", "publications", "pull", "--from", "official", "--to", str(tmp_path / "again"), status=1)
 
 
 def test_build_and_publish_then_reproduce_published(checkout):

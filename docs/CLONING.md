@@ -40,7 +40,7 @@ configuration are separate actions as well.
 
 The hosted reproduce scripts name the repository they are fetched from. Setup sets it to the clone's GitHub
 `origin` (or `--repository OWNER/NAME`) in `scripts/bootstrap.sh`, `scripts/bootstrap.py` and
-`src/notebook_project/storage/bootstrap.py`, and tells you when it found none. Once the repository is pushed (and
+`src/notebook_project/publishing.py`, and tells you when it found none. Once the repository is pushed (and
 public, or readers use a token), create the tag the guide uses: `git tag reproduce-v1 && git push origin reproduce-v1`.
 
 Clone into `<name>/code` if you keep data, snapshots and exports beside the repository

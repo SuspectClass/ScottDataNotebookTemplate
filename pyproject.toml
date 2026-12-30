@@ -61,8 +61,8 @@ vscode = { cmd = "notebook-project vscode", help = "Set up VS Code for this chec
 integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
 enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
 worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
-publications = { cmd = "python -m notebook_project.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
-data = { cmd = "python -m notebook_project.storage.data_cli", help = "Publish or fetch the data a run read: data push|pull (--help)" }
+publications = { cmd = "python -m notebook_project.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
+data = { cmd = "python -m notebook_project.commands data", help = "Publish or fetch the data a run read: data push|pull (--help)" }
 reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
 build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
 reproduce-published = { cmd = "python -m notebook_project.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
