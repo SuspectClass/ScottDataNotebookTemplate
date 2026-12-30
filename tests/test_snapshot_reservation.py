@@ -1,6 +1,7 @@
 """Reserving the folder of a snapshot, so the snapshot's own guide can name it: on this computer and on Google Drive."""
 
 import json
+import subprocess
 
 import pytest
 
@@ -145,3 +146,15 @@ def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_tracebac
     monkeypatch.setattr(sys, "argv", ["notebook-project", "--project-root", str(project), "execute"])
     assert cli.main() == 2
     assert capsys.readouterr().err == "error: releases has no unused reservation for its next snapshot\n"
+
+
+@pytest.mark.parametrize("setting, shared", [("../published/reservations.toml", True), ("notes/reservations.toml", False)])
+def test_a_worktree_finds_the_reservations_file_as_it_finds_a_location_folder(tmp_path, setting, shared):
+    """Outside the project it is the one the main checkout uses, so a reservation made there is seen here."""
+    main, worktree = tmp_path / "main", tmp_path / "trees" / "work"
+    (main / "config").mkdir(parents=True)
+    (main / "config" / "reports.toml").write_text(f"[storage]\nreservations_file = '{setting}'\n")
+    for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "start"], ["worktree", "add", "-q", str(worktree)]):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=main, check=True)
+    found = reservations.state_file(worktree / "config" / "reports.toml", worktree)
+    assert found == ((main if shared else worktree) / setting).resolve()
