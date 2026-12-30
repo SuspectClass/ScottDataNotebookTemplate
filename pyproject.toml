@@ -8,12 +8,12 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
-  "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@045788499d331449a1a135f8893b3bbff54d2ce3",
+  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@316dd04734fdbb0530e3ead546e64d97bb1e5878",
 ]
 
 [project.scripts]
 notebook-project = "notebook_project.cli:main"
-snapshot = "notebook_project.snapshot_cli:main"
+snapshot = "notebook_project.commands:snapshot"
 
 [tool.poetry]
 packages = [{ include = "notebook_project", from = "src" }]

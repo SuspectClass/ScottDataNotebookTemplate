@@ -14,8 +14,8 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 Features are copied, not installed, and no project depends on this repository at runtime
 ([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
-`display`, `figures`, `templates` and `table-metadata` features come from the CivicNotebookTools
-library, and features that depend on them need it
+`display`, `figures`, `templates`, `table-metadata` and `snapshots` features come from the
+CivicNotebookTools library, and features that depend on them need it
 installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
@@ -117,7 +117,8 @@ packages differ from `poetry.lock`.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py`, `pkg/temporary.py` |
+| Library | `civic_notebook_tools.snapshot.temporary` |
+| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
@@ -136,7 +137,7 @@ accidentally reach the network. It is an accident guard, not a security sandbox.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/kernel.py` |
+| Library | `civic_notebook_tools.snapshot.kernel` |
 | Used by | 2 Notebook runner, 8 Snapshots (both write a kernel spec pointing at it) |
 | Dependencies | `ipykernel` |
 
@@ -228,37 +229,35 @@ may override to add what describes the run (such as a manifest) so every run has
 
 | Role | Files |
 | --- | --- |
-| Library | `civic_notebook_tools.project.ignore_patterns` |
-| Copy as is | `pkg/baseline_runner.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
-| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/temporary.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
+| Library | `civic_notebook_tools.snapshot` (the `snapshot` extra) and `civic_notebook_tools.commands` |
+| Copy as is (wiring) | `pkg/commands.py` (the command groups the project takes), `pkg/snapshot_adapter.py` (binds the library's adapter to the project's report registry) |
 | Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting and `directory`, where captures are kept) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
-| Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
+| Script entry | `snapshot = "notebook_project.commands:snapshot"` in `[project.scripts]` |
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
-| Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
+| Tests | `tests/test_snapshot.py` (the wiring; the tool is tested in the library) |
 | Agent rules | "Baselines and validation" section of `AGENTS.project.md` |
-| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest (the library's `git_provenance`) |
-| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
+| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest |
+| Python packages | those of the `snapshot` extra |
 
 Notes for adopters:
 
-- `baseline_runner.py` is the copied core and should stay recognizable; its template
-  patches are commented where they are made.
 - An existing capture is verified against the exports its manifest records, so code that requires a new export can
   still be compared with it. `capture` and `accept` call `verify(..., complete=True)`, which requires every export
   the code requires; an adapter that overrides `verify` must pass `complete` through.
-- `snapshot_adapter.py` reads the registry, so a project that uses the registry feature
-  normally does not edit it. A project with its own configuration format replaces it:
-  write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
-  its own config (use `parse_snapshot_settings` for the `[snapshot]` table), and supplies
-  the members listed in the `SnapshotBase` docstring. Override
-  `kernel_module` and `kernel_environment` if your kernel entry point differs; a capture keeps
-  the kernel spec it ran with. Report ids must not clash with the capture's fixed names
-  (`project`, `jupyter`, `manifest.json` ...; `check_report_ids`). `snapshot_cli.py` imports
-  `SnapshotAdapter` from `.snapshot_adapter`, so keep those names.
+- A project that uses the registry feature sets `registry_class` on its adapter and needs nothing
+  else. A project with its own configuration format subclasses the library's
+  `snapshot.base.SnapshotBase` instead, reads its own config (use `parse_snapshot_settings` for
+  the `[snapshot]` table), supplies the members listed in the `SnapshotBase` docstring, and sets
+  that class as `adapter_class` in `commands.py`. Override `kernel_module` and
+  `kernel_environment` if your kernel entry point differs; a capture keeps the kernel spec it ran
+  with. Report ids must not clash with the capture's fixed names (`project`, `jupyter`,
+  `manifest.json` ...; `check_report_ids`). Name a report's files yourself in `report_files_for`.
+- To change a command or add an option, override the method of the same name, or
+  `configure_<command>`, in the `SnapshotCommands` subclass in `commands.py`.
 - If your project needs a different setting (kernel name, extra ignored package
   fields, ignored table columns, a review warning), override the matching hook in a
-  subclass instead of editing the copied core.
+  subclass instead of copying the library's code.
 - An existing project that already has an older baseline runner: bring every
   file above, then run `poetry run poe snapshot capture` and `accept` to start a new
   baseline. Old capture layouts are not migrated.
@@ -380,7 +379,7 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 | --- | --- |
 | Library | `civic_notebook_tools.provenance` (`run_manifest`, `git_provenance`, `lockcheck`, `seal`, `unredacted`, `input_files`, `input_sources`: where each input came from, off unless a report sets `input_sources`), with its tests |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots (`pkg/snapshot_adapter.py` calls `Sealer`) |
-| Tests | `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_adapter_input_sources.py`, `tests/test_ignore_patterns.py` (publishing) |
+| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_adapter_input_sources.py`, `tests/test_ignore_patterns.py` (publishing) |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | `civic-notebook-tools` |
 
@@ -520,28 +519,23 @@ Which package modules import which (derived from the code; check it with
 
 ```text
 config.py            (no package imports)
-kernel.py            (no package imports)
-baseline_runner.py   (no package imports)
 data_methods_export.py (no package imports)
 link_download.py   (no package imports)
 report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
 runner.py          -> config, snapshot_adapter
-cli.py             -> config, runner, temporary
-temporary.py       (no package imports)
+cli.py             -> config, runner
 worktree_remove.py   (no package imports)
-compare.py         -> baseline_runner, config, snapshot_adapter, temporary
-reproduce.py       -> compare, runner, snapshot_adapter, storage, temporary
-publish_cli.py     -> cli, compare, config, reproduce, storage, temporary
-snapshot_base.py    -> baseline_runner
-snapshot_adapter.py-> config, report_export, snapshot_base
-snapshot_cli.py    -> snapshot_adapter, snapshot_base, temporary
+compare.py         -> config, snapshot_adapter
+reproduce.py       -> compare, runner, snapshot_adapter, storage
+publish_cli.py     -> cli, compare, config, reproduce, storage
+snapshot_adapter.py-> config
+commands.py        -> snapshot_adapter
 ```
 
-`kernel.py` is not imported; the runner and the snapshot adapter launch it as the
-kernel module. A feature needs every module in its row of the graph, so adopting
-snapshots alone means also bringing `config.py`, `report_export.py` (and so
-`data_methods_export.py`), `kernel.py` and the library with its `authoring` extra.
+The snapshot tool and its kernel are in the library (`civic_notebook_tools.snapshot`). A feature
+needs every module in its row of the graph, so adopting snapshots alone means also bringing
+`config.py` and the library with its `authoring` and `snapshot` extras.
 
 ## Keeping this file accurate
 

@@ -54,7 +54,7 @@ from .storage.guide import guide_location
 from .storage.locations import Location, data_location, held_report, load_locations, open_for_pull, resolve
 from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
-from .temporary import unusable_tmpdir
+from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 
 def google_ready() -> bool:

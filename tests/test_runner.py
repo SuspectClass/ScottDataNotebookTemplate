@@ -3,7 +3,8 @@ import json
 import pytest
 from pathlib import Path
 from notebook_project.config import load_report, relative_path
-from notebook_project import baseline_runner, runner
+from civic_notebook_tools.snapshot import runner as baseline_runner
+from notebook_project import runner
 from civic_notebook_tools.provenance.input_files import InputFiles
 from civic_notebook_tools.provenance.run_manifest import RUN, SCHEMA_VERSION, read_manifest
 from notebook_project.snapshot_adapter import SnapshotAdapter
@@ -76,7 +77,7 @@ def test_a_report_names_its_own_files_from_the_slug_and_lists_no_figures_or_tabl
 
 
 def test_kernel_rejects_external_network():
-    from notebook_project.kernel import local_address
+    from civic_notebook_tools.snapshot.kernel import local_address
     local_address(("127.0.0.1", 5555))
     local_address(("::1", 5555))
     with pytest.raises(OSError, match="Offline"):
@@ -273,7 +274,7 @@ def test_a_figure_written_outside_a_full_run_marks_the_directory_mixed(fake_run)
 
 def test_runs_warn_once_when_the_tree_is_not_clean_or_has_no_git(root, inputs, tmp_path, fake_kernel, monkeypatch, capsys):
     state = {"commit": "a" * 40, "clean": False, "changed_files": ["src/x.py"]}
-    monkeypatch.setattr("notebook_project.snapshot_adapter.read_git_state", lambda root, skip=False: state)
+    monkeypatch.setattr("civic_notebook_tools.snapshot.adapter.read_git_state", lambda root, skip=False: state)
     execute(root, input_root=inputs, output_root=tmp_path / "out")
     assert capsys.readouterr().err.count("unclean working tree (1 changed file(s): src/x.py)") == 1
     state.update(commit=None, clean=None, note="not a Git repository", changed_files=[])
@@ -283,7 +284,7 @@ def test_runs_warn_once_when_the_tree_is_not_clean_or_has_no_git(root, inputs, t
 
 def test_the_manifest_records_the_git_state_the_run_started_from(root, inputs, tmp_path, fake_kernel, monkeypatch):
     state = {"commit": "a" * 40, "clean": True, "changed_files": []}
-    monkeypatch.setattr("notebook_project.snapshot_adapter.read_git_state", lambda root, skip=False: dict(state))
+    monkeypatch.setattr("civic_notebook_tools.snapshot.adapter.read_git_state", lambda root, skip=False: dict(state))
     fake_kernel["files"] = {"synthetic-voting.md": "report"}
     destination = execute(root, input_root=inputs, output_root=tmp_path / "out")
     assert json.loads((destination / "manifest.json").read_text())["git"]["commit"] == "a" * 40
