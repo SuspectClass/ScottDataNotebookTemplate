@@ -1,11 +1,12 @@
 """The command groups this project takes from the library: `snapshot`, `publications` and `data`, each the
-poe task of the same name.
+poe task of the same name, and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
 import sys
 
 from civic_notebook_tools.commands.command_line import CommandLine
+from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands
 from civic_notebook_tools.storage.data_cli import DataCommands
@@ -20,7 +21,7 @@ class ProjectSnapshot(SnapshotCommands):
 
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = DataCommands(PUBLISHING)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA])
+COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING)])
 
 
 def snapshot(argv: list[str] | None = None) -> int:

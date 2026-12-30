@@ -46,6 +46,7 @@ from .compare import report as comparison_text
 from .config import load_reports, output_directory
 from civic_notebook_tools.provenance.git_provenance import git_state
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from civic_notebook_tools.gdrive import gdrive_google
 from civic_notebook_tools.storage import cli as publications_cli
 from civic_notebook_tools.storage import data_cli
 from civic_notebook_tools.storage.base import NothingPublished, StorageError
@@ -55,7 +56,6 @@ from civic_notebook_tools.storage.locations import Location, data_location, held
 from civic_notebook_tools.storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from civic_notebook_tools.storage.pull import pull
 from .commands import DATA, PUBLICATIONS
-from .storage import gdrive_google
 from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 

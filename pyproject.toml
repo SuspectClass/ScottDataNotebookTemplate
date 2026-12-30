@@ -68,8 +68,8 @@ build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-pu
 reproduce-published = { cmd = "python -m notebook_project.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 checkout-run = { cmd = "python -m notebook_project.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 compare-exports = { cmd = "python -m notebook_project.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
-gdrive-login = { cmd = "python -m notebook_project.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
-gdrive-token = { cmd = "python -m notebook_project.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
+gdrive-login = { cmd = "python -m notebook_project.commands gdrive-login", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
+gdrive-token = { cmd = "python -m notebook_project.commands gdrive-login --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 snapshot = { cmd = "snapshot", help = "Baseline tool: capture, repeat, compare, accept, verify, cleanup (poe snapshot help)" }
 
 [tool.ruff.lint]

@@ -1,7 +1,5 @@
 """What the publishing tests that stay in this project share: a small project, a sealed folder and the command."""
 import json
-import re
-from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -31,15 +29,6 @@ mode = "new"
 REPORT, TABLE = "report.md", "tables/a.tsv"
 OFFICIAL = '[locations.official]\nurl = "../published/official"\nmode = "update"\nreport = "demo"\n'
 
-
-
-class Clock:
-    def __init__(self):
-        self.now = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
-
-    def __call__(self):
-        self.now += timedelta(minutes=1)
-        return self.now
 
 
 def make_folder(root, files=None, *, status="complete", clean=True, unredacted_inputs=(), manifest_extra=None):
@@ -80,8 +69,3 @@ def run(project, *argv):
 def with_config(project, official):
     (project / "config" / "reports.toml").write_text(CONFIG.replace(OFFICIAL, official))
     return project / "config" / "reports.toml"
-
-
-def name_guide_location(config, name):
-    text = config.read_text()
-    config.write_text(re.sub(r'guide_location = "[^"]*"\n', "", text).replace("[reports.demo]\n", f'[reports.demo]\nguide_location = "{name}"\n'))
