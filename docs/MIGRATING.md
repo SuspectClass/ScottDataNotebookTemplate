@@ -1,15 +1,15 @@
 # Migrating from copied template files
 
 For projects that copied files from this template, moving to the
-[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far only the `project`,
-`provenance` and `authoring` modules exist.** Runner, snapshot, export and storage files stay copied for now, and
-need their imports changed (step 3).
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far the `project`,
+`provenance`, `authoring`, `commands` and `snapshot` modules exist.** Runner, export and storage files stay copied
+for now, and need their imports changed (step 3).
 
 ## 1. Add the dependency
 
 ```toml
 dependencies = [
-  "civic-notebook-tools[authoring,runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
+  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
 ]
 ```
 
@@ -22,7 +22,7 @@ The lock check then refuses runs, because the lock cannot say which library code
 dependency groups, as in `poetry sync --with notebook,dev`, or `sync` removes them.
 
 Leave out `runner` if you never read a notebook's parameter defaults, and `authoring` if you use
-none of its modules. Then run `poetry lock` and
+none of its modules, and `snapshot` if you take no snapshots. Then run `poetry lock` and
 `poetry sync`, and delete `.mypy_cache/` (an old cache makes the library's types look like `Any`).
 
 If your `AGENTS.md` forbids runtime dependencies on the template or a sibling repository, change
@@ -38,6 +38,8 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 | `ignore_patterns.py` | `civic_notebook_tools.project.ignore_patterns` |
 | `run_manifest.py`, `seal.py`, `input_files.py`, `input_sources.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
 | `report_display.py`, `figures.py`, `report_templates.py`, `deferred_markdown.py`, `table_metadata.py` | `civic_notebook_tools.authoring.<same name>` |
+
+| `baseline_runner.py`, `snapshot_base.py`, `snapshot_cli.py`, `kernel.py`, `temporary.py`, `assets/` | `civic_notebook_tools.snapshot` (see step 5) |
 
 Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
 
@@ -96,6 +98,26 @@ class SnapshotAdapter(SnapshotBase):
 The manifest has the same fields as before. A report with `input_sources` also needs that field on your report
 class, as `TemplateReport` has, and your adapter checks and records the table around the seal; the template's
 `finalize_exports` is the example.
+
+## 5. Snapshots
+
+Commands, options, help text and existing captures are unchanged. In `snapshot_adapter.py`, keep only what differs
+from the library's adapter:
+
+```python
+from civic_notebook_tools.snapshot.adapter import RegistrySnapshotAdapter
+
+class SnapshotAdapter(RegistrySnapshotAdapter):
+    registry_class = Registry
+```
+
+Add `commands.py`, as the template's `src/notebook_project/commands.py`, and point the `snapshot` script at its
+`snapshot` function. If you replaced the adapter by patching `snapshot_cli.SnapshotAdapter`, set `adapter_class`
+instead. A project that names a report's files itself overrides `report_files_for`. Imports of `BaselineRunner` and
+`unusable_tmpdir` come from `civic_notebook_tools.snapshot.runner` and `.temporary`.
+
+`verify` and `compare` rebuild the adapter from your current code, with the config and lockfile the capture saved,
+so existing captures need nothing. Run `poetry install` again so the `snapshot` script is rewritten.
 
 ## Customizing
 

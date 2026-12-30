@@ -10,7 +10,7 @@ from .config import load_report, load_reports
 from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
 from .storage.base import StorageError
 from .storage.guide import PARAMETER
-from .temporary import unusable_tmpdir
+from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 from .runner import clean_exports, commit_summary, execute, materialize
 
 # Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.

@@ -43,7 +43,7 @@ from .snapshot_adapter import SnapshotAdapter
 from .storage.base import StorageError
 from .storage.data import DATA_PUBLICATION, pull_data, version_matching
 from .storage.locations import data_location, load_locations, open_for_pull
-from .temporary import unusable_tmpdir
+from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 
 @dataclass(frozen=True)
