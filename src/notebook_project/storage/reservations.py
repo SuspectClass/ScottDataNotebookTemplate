@@ -8,7 +8,7 @@ guide then names the reservation's `publication.json`, and the push that publish
 Reservations are recorded in a TOML file that `reports.local.toml` names:
 
     [storage]
-    reservations_file = "../published/reservations.toml"   # measured from the project root
+    reservations_file = "../published/reservations.toml"   # as a location folder is: ../x is shared by worktrees
 
     [reservations."synthetic-voting"."drive-snapshots"]        # [reservations."<report id>"."<location name>"]
     publication = "1AbC..."                                 # what the reproduce script is given
@@ -27,6 +27,7 @@ import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from ..config import location_base
 from .base import LocationError, Storage
 from .locations import storage_setting
 from .publication import PUBLICATION, is_reserved
@@ -49,7 +50,7 @@ def state_file(config: Path, project_root: Path) -> Path | None:
     if setting is None:
         return None
     path = Path(setting).expanduser()
-    return path if path.is_absolute() else (project_root / path).resolve()
+    return path if path.is_absolute() else (location_base(project_root, path) / path).resolve()
 
 
 def require_state_file(config: Path, project_root: Path) -> Path:
