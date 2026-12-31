@@ -8,7 +8,7 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
-  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@62fdac1aa40cca65ad96c952479f8d8a6da22135",
+  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@5976d0acc3c28aca380a50200d44014155a072e0",
 ]
 
 [project.scripts]
@@ -63,11 +63,11 @@ enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in th
 worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m notebook_project.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
 data = { cmd = "python -m notebook_project.commands data", help = "Publish or fetch the data a run read: data push|pull (--help)" }
-reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
-build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
-reproduce-published = { cmd = "python -m notebook_project.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
-checkout-run = { cmd = "python -m notebook_project.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
-compare-exports = { cmd = "python -m notebook_project.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
+reproduce = { cmd = "python -m notebook_project.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
+build-and-publish = { cmd = "python -m notebook_project.commands build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
+reproduce-published = { cmd = "python -m notebook_project.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
+checkout-run = { cmd = "python -m notebook_project.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
+compare-exports = { cmd = "python -m notebook_project.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
 gdrive-login = { cmd = "python -m notebook_project.commands gdrive-login", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
 gdrive-token = { cmd = "python -m notebook_project.commands gdrive-login --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 snapshot = { cmd = "snapshot", help = "Baseline tool: capture, repeat, compare, accept, verify, cleanup (poe snapshot help)" }

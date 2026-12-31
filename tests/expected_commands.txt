@@ -112,3 +112,46 @@ tool gdrive-login
 tool gdrive-token
     --write | StoreTrueAction | dest=write | nargs=0 | help=Also allow publishing to Drive (full Drive access instead of read-only)
     --print-token | StoreTrueAction | dest=print_token | nargs=0 | default=True | help=Print a short-lived access token for the saved sign-in instead of signing in (for `GOOGLE_ACCESS_TOKEN` to read a private folder with the reproduce script)
+
+tool compare-exports
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    baseline | StoreAction | dest=baseline | type=Path | help=Sealed exports folder to compare against, e.g. a pulled run
+    candidate | StoreAction | dest=candidate | nargs=? | type=Path | help=Sealed exports folder to check (default: the report's exports, <output_root>/<report id>)
+    --review | StoreAction | dest=review | type=Path | help=Write an HTML review of the differences here
+
+tool reproduce
+    --project-root | StoreAction | dest=project_root | type=Path | help===SUPPRESS==
+    baseline | StoreAction | dest=baseline | type=Path | help=The pulled run (a sealed exports folder)
+    --review | StoreAction | dest=review | type=Path | help=Write an HTML review of any differences here
+    --force | StoreTrueAction | dest=force | nargs=0 | help=Rerun even if this checkout is not what made the run
+    --input-root | StoreAction | dest=input_root | type=Path | help=Read the inputs here (default: download the data the publication names)
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the rerun and downloaded data after an identical result
+
+tool checkout-run
+    --project-root | StoreAction | dest=project_root | type=Path | help===SUPPRESS==
+    baseline | StoreAction | dest=baseline | type=Path | help=The pulled run (a sealed exports folder)
+
+tool build-and-publish
+    --to | StoreAction | dest=to | help=The location to publish to, or a folder (default: the location that declares --report)
+    --report | AppendAction | dest=report | default=[] | help=Report id; needed only when the location does not say which. Repeat to publish several, each to its guide_location
+    --all | StoreTrueAction | dest=all | nargs=0 | help=Every report with a guide_location, one at a time
+    --skip-report | AppendAction | dest=skip_report | default=[] | help=With --all: leave this report out (repeatable)
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --skip-build | StoreTrueAction | dest=skip_build | nargs=0 | help=Publish what is already in the report's exports folder
+    --no-compare-published | StoreTrueAction | dest=no_compare_published | nargs=0 | help=Do not compare with what the location holds now; publish without that question
+    --no-push-data | StoreTrueAction | dest=no_push_data | nargs=0 | help=Do not publish the input data; check that the published data holds the run's inputs
+    --no-check-reproduce | StoreTrueAction | dest=no_check_reproduce | nargs=0 | help=Do not pull the publication back and rerun it
+    --allow-extra-files | StoreTrueAction | dest=allow_extra_files | nargs=0 | help=Publish although the exports folder has files the run did not record (they are not sent)
+    --dir | StoreAction | dest=dir | help=Pull into this new folder for the rerun (kept only with --keep)
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the copy pulled for the rerun, and the rerun
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=Run the checks and print the steps, change nothing
+    --yes | StoreTrueAction | dest=yes | nargs=0 | help=Ask nothing, and publish even if nothing changed
+
+tool reproduce-published
+    --from | StoreAction | dest=source | help=The location to pull from, or a folder
+    --report | StoreAction | dest=report | help=Report id; needed only when the location does not say which
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --dir | StoreAction | dest=dir | help=Pull into this new or empty folder, not a temporary one; deleted unless --keep
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the pulled copy and the rerun, and print where they are

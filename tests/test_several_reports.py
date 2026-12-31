@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from notebook_project import cli, publish_cli
+from notebook_project import cli
+from notebook_project.commands import main
 from notebook_project.config import load_report
 from notebook_project.runner import check_notebook_defaults
 
@@ -103,6 +104,6 @@ def test_build_and_publish_refuses_another_reports_location_before_rebuilding(pr
     exports = project / "exports" / "turnout"
     exports.mkdir(parents=True)
     (exports / "kept").write_text("x")
-    code = publish_cli.main(["build-and-publish", "--project-root", str(project), "--report", "turnout", "--to", "shared"])
+    code = main(["build-and-publish", "--project-root", str(project), "--report", "turnout", "--to", "shared"])
     assert code != 0 and "holds a publication of the report 'synthetic-voting'" in capsys.readouterr().err
     assert (exports / "kept").is_file()
