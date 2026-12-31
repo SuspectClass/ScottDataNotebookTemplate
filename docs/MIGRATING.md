@@ -134,8 +134,9 @@ Commands, options, help text, config keys and what is published are unchanged. W
   and `data` tasks at `python -m yourpackage.commands publications` (and `data`), `gdrive-login` at
   `python -m yourpackage.commands gdrive-login`, and `gdrive-token` at the same with `--print-token`.
 - **`labels.py`**: re-export `civic_notebook_tools.commands.labels`; keep the file, which the hosted scripts look for.
-- **`compare.py`, `reproduce.py` and `publish_cli.py`** go, with their tests. `publishing.py` gains `run_report` and
-  `clean_report`, which call your runner's `execute` and `clean_exports`; `commands.py` adds a
+- **`compare.py`, `reproduce.py` and `publish_cli.py`** go, with their tests. `publishing.py` gains `run_report`,
+  which calls your runner's `execute` (give each updated-in-place location its `report`; a location without one is
+  refused); `commands.py` adds a
   `ReproductionCommands` subclass with your snapshot adapter as `adapter_class`, given your `publications` and `data`
   groups; and the `compare-exports`, `reproduce`, `checkout-run`, `build-and-publish` and `reproduce-published` tasks
   run `python -m yourpackage.commands <name>`. A `main` that picks a group by name uses `COMMANDS.commands`, not

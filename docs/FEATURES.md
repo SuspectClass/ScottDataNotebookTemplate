@@ -401,7 +401,9 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's own `guide_location` (a `[storage] guide_location` is refused) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. There is no default location:
+the location or the location from `--report`. A named location that is updated in place (`mode = "update"`) and has
+no `report` is refused by every `publications` subcommand and `build-and-publish`; data and `new` locations need
+none. `build-and-publish` deletes nothing before its run. There is no default location:
 a command that names neither is refused, as is a config that sets `[storage] default` or `data_default`, and
 `data push` / `data pull` without `--to` / `--from` use the `data` of the report's location. A push over another report's publication is refused unless `--replaces` names its earlier id;
 `build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
@@ -427,7 +429,7 @@ shows the current version. `lock`, `unlock` and `verify`'s lock check cover copi
 | --- | --- |
 | Library | `civic_notebook_tools.reproduction` (`compare-exports`, `reproduce`, `checkout-run`, `build-and-publish`, `reproduce-published`), `civic_notebook_tools.storage` (locations in folders, publications, the `publications` and `data` commands, guides, reservations), `civic_notebook_tools.gdrive` (Google Drive locations, `gdrive-login`, `gdrive-token`) and `civic_notebook_tools.commands.labels`, with their tests |
 | Copy as is | `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
-| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator, `run_report` and `clean_report`, `gdrive.enable`); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
+| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator, `run_report`, `gdrive.enable`); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Edit | the repository in `pkg/publishing.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py` (three places) |
 | Wire in | `import` of `pkg/publishing` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS`, `DATA`, `ProjectReproduction` and `GoogleDriveCommands` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
 | Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_sealed.py`, `tests/test_temporary.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |

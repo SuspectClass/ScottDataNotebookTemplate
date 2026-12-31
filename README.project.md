@@ -564,7 +564,8 @@ whose name changed, rename the file in Drive (its id and link stay) so the push 
 ### One location per report
 
 A location holds one report's publication. With several reports, give each its own locations and
-say which report each holds:
+say which report each holds. A location updated in place (`mode = "update"`) must declare `report`, or
+it is refused; a `new` location and a data location need none:
 
 ```toml
 [reports.synthetic-voting]
@@ -677,8 +678,9 @@ poetry run poe reproduce-published --from official
 ```
 
 `build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
-before it deletes `exports/<report id>/` and runs the report. Every later check is on unless you turn
-it off:
+before it runs the report into `exports/<report id>/`. It deletes nothing first, so a file there that the
+run did not write makes the run `mixed` and stops it before publishing (`poe clean-exports` removes the
+exports folders). Every later check is on unless you turn it off:
 
 | Step | What it does | Turn off with |
 | --- | --- | --- |
