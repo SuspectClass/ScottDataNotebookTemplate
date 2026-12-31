@@ -22,11 +22,6 @@ class Publishing(PublishingProject):
         return execute(self.code_root, config=self.config, report_id=report_id, input_root=input_root,
                        output_root=output_root, parameters=parameters)
 
-    def clean_report(self, report_id: str) -> list[Path]:
-        from .runner import clean_exports
-
-        return clean_exports(self.code_root, config=self.config, report_id=report_id)
-
 
 PUBLISHING = Publishing()
 gdrive.enable(PUBLISHING)  # Google Drive locations; the setup help links to this repository

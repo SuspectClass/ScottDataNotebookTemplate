@@ -100,7 +100,9 @@ def publish_by_hand(project, report_id):
 
 
 def test_build_and_publish_refuses_another_reports_location_before_rebuilding(project, capsys):
-    publish_by_hand(project, "synthetic-voting")
+    config = publish_by_hand(project, "synthetic-voting")
+    # An updated location names its report, or it is refused for that before the publication is looked at.
+    config.write_text(config.read_text().replace('url = "published/shared"\n', 'url = "published/shared"\nreport = "turnout"\n'))
     exports = project / "exports" / "turnout"
     exports.mkdir(parents=True)
     (exports / "kept").write_text("x")

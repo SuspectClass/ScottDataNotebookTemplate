@@ -48,7 +48,7 @@ tool publications
     --report | StoreAction | dest=report | help=Report id (default: the one the location declares)
 
 tool publications push
-    --from | StoreAction | dest=source | type=Path | help=Sealed export folder (default: the report's exports, <output_root>/<report id>)
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder (default: the report's own exports folder)
     --to | StoreAction | dest=to | help=Location name, or a folder (default: the location that declares --report)
     --allow-dirty | StoreTrueAction | dest=allow_dirty | nargs=0 | help=Publish a run made from an unclean Git tree
     --strict | StoreTrueAction | dest=strict | nargs=0 | help=Refuse if the folder holds files its manifest does not list
@@ -92,7 +92,7 @@ tool data
     --report | StoreAction | dest=report | help=Report id (needed when there are several reports)
 
 tool data push
-    --from | StoreAction | dest=source | type=Path | help=Sealed export folder of the run (default: the report's exports, <output_root>/<report id>)
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder of the run (default: the report's own exports folder)
     --to | StoreAction | dest=to | help=Location name, or a folder (default: the `data` of the report's location)
     --yes | StoreTrueAction | dest=yes | nargs=0 | help=Do not ask for confirmation
     --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=List what would be uploaded and what is unchanged; write nothing
@@ -116,7 +116,7 @@ tool gdrive-token
 tool compare-exports
     --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
     baseline | StoreAction | dest=baseline | type=Path | help=Sealed exports folder to compare against, e.g. a pulled run
-    candidate | StoreAction | dest=candidate | nargs=? | type=Path | help=Sealed exports folder to check (default: the report's exports, <output_root>/<report id>)
+    candidate | StoreAction | dest=candidate | nargs=? | type=Path | help=Sealed exports folder to check (default: the report's own exports folder)
     --review | StoreAction | dest=review | type=Path | help=Write an HTML review of the differences here
 
 tool reproduce
