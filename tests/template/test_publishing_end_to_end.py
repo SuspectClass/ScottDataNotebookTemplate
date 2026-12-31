@@ -72,7 +72,7 @@ def checkout(tmp_path):
 
 
 def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_path):
-    checkout.run("cli", "execute", "--report", REPORT)
+    checkout.run("commands", "execute", "--report", REPORT)
     checkout.run("commands", "data", "--report", REPORT, "push", "--yes")
     assert "could not be checked" in checkout.run("commands", "publications", "push", "--to", "official")  # no network
     checkout.run("commands", "publications", "verify", "--at", "official")

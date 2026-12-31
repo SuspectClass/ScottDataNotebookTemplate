@@ -10,7 +10,7 @@ import pytest
 from civic_notebook_tools.gdrive import gdrive_google
 from civic_notebook_tools.storage.base import LocationError
 from civic_notebook_tools.storage.guide import guide_location
-from notebook_project import cli
+from notebook_project.runner import ProjectRunner
 from notebook_project.commands import COMMANDS, DATA, main
 from notebook_project.config import load_report
 from tests.publication_helpers import CONFIG, OFFICIAL, make_folder, project, run, with_config  # noqa: F401  (a fixture)
@@ -83,7 +83,6 @@ def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_tracebac
     def refuse(*args, **kwargs):
         raise LocationError("releases has no unused reservation for its next snapshot")
 
-    monkeypatch.setattr(cli, "execute", refuse)
-    monkeypatch.setattr(sys, "argv", ["notebook-project", "--project-root", str(project), "execute"])
-    assert cli.main() == 2
+    monkeypatch.setattr(ProjectRunner, "execute", refuse)
+    assert main(["execute", "--project-root", str(project)]) == 2
     assert capsys.readouterr().err == "error: releases has no unused reservation for its next snapshot\n"

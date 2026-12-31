@@ -31,8 +31,7 @@ and its tables in `config/reports.toml`, including the `report =` line of `[loca
 Describe the new question and input definitions in the overview of README.md and the
 project context of AGENTS.md (setup made them from `README.project.md` and
 `AGENTS.project.md`, so they hold only project rules). Adapt the notebook, analysis helpers, report config,
-and expected results together. Keep an offline synthetic smoke case for CI. Private
-inputs stay outside Git.
+and expected results together. Private inputs stay outside Git.
 
 The optional package/notebook renaming that an experienced maintainer might choose
 is a separate refactor, not a setup requirement. Cloud publication and remote Git

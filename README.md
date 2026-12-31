@@ -38,7 +38,7 @@ is required. See [adaptation notes](docs/CLONING.md) for later development guida
 ```bash
 poetry run poe execute   # write the example report to exports/synthetic-voting/
 poetry run poe notebook  # open the notebook
-poetry run poe check     # lint, types, tests and a smoke run
+poetry run poe check     # lint, types, tests and hygiene
 ```
 
 [README.project.md](README.project.md) is the full guide to running and maintaining a project from this

@@ -1,26 +1,29 @@
 """What the library's publishing commands need to know about this project."""
-from pathlib import Path
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from civic_notebook_tools import gdrive
-from civic_notebook_tools.storage.publishing_project import PublishingProject
+from civic_notebook_tools.runner.publishing import RunnerPublishingProject
 
 from .config import Registry
+
+if TYPE_CHECKING:  # only for the annotation
+    from civic_notebook_tools.runner.runner import Runner
 
 # A project made from the template has its own here, and in scripts/bootstrap.sh and scripts/bootstrap.py.
 REPOSITORY = "SuspectClass/ScottDataNotebookTemplate"
 
 
-class Publishing(PublishingProject):
+class Publishing(RunnerPublishingProject):
     registry_class = Registry
     repository = REPOSITORY
     generator = "notebook_project.storage/1"  # recorded in each publication.json
 
-    def run_report(self, report_id: str, *, input_root: Path | None = None, output_root: Path | None = None,
-                   parameters: dict | None = None) -> Path:
-        from .runner import execute  # imported here: a notebook imports this module, and needs no runner
+    def runner(self) -> Runner:
+        from .runner import ProjectRunner  # imported here: a notebook imports this module, and needs no runner
 
-        return execute(self.code_root, config=self.config, report_id=report_id, input_root=input_root,
-                       output_root=output_root, parameters=parameters)
+        return ProjectRunner(self.code_root, self.config)
 
 
 PUBLISHING = Publishing()

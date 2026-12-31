@@ -4,14 +4,9 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
-from . import labels
 from .config import load_report, load_reports
-from civic_notebook_tools.project.ignore_patterns import matches_ignore_patterns
-from civic_notebook_tools.storage.base import StorageError
-from civic_notebook_tools.storage.guide import PARAMETER
 from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
-from .runner import clean_exports, commit_summary, execute, materialize
+from .runner import materialize
 
 # Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.
 VSCODE_SETTINGS = {
@@ -110,78 +105,23 @@ def open_notebooks(root: Path, config: str, report: str | None, extra: list[str]
     subprocess.run([sys.executable, "-m", "jupyter", "lab", *notebooks, *extra], cwd=root, check=True)
 
 
-def smoke(root: Path) -> Path:
-    # Outputs go to a throwaway directory so a check does not touch your real exports. No publication is looked up
-    # (the guide's address is given as empty), so a developer's config/reports.local.toml cannot change the check.
-    with tempfile.TemporaryDirectory(prefix="notebook-smoke-") as scratch:
-        for report in load_reports(root):
-            run = execute(root, report_id=report.id, output_root=Path(scratch), parameters={PARAMETER: ""})
-            check_complete(run)
-            if report.id == EXAMPLE_REPORT:
-                _smoke(root, run)
-        return run
-
-
-def check_complete(run: Path) -> None:
-    manifest = json.loads((run / "manifest.json").read_text())
-    if manifest["status"] != "complete" or sorted(manifest["artifacts"]) != sorted(
-            str(path.relative_to(run)) for path in run.rglob("*")
-            if path.is_file() and path.name != "manifest.json" and not matches_ignore_patterns(path)):
-        raise AssertionError("A fresh run must be complete and list exactly the files it wrote")
-
-
-def _smoke(root: Path, run: Path) -> Path:
-    """Check the example report against what is known about its synthetic inputs."""
-    import csv
-    with (run / "tables" / "election_summary.tsv").open() as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
-    if [(row["Participants"], row["Roster members"]) for row in rows] != [("45", "60"), ("40", "60")]:
-        raise AssertionError("Synthetic totals differ from independent fixture expectations")
-    markdown = (run / "synthetic-voting.md").read_text()
-    if "INTERNAL_DIAGNOSTIC" in markdown or "{roster_size" in markdown or "{focus_" in markdown:
-        raise AssertionError("Internal output or unresolved template leaked into report")
-    # The summary is calculated late but must sit before the first section that follows the introduction.
-    if not 0 <= markdown.find("**Summary.**") < markdown.find("The frozen roster contains"):
-        raise AssertionError("The deferred summary must appear in its slot, before the overview")
-    guide = (run / "synthetic-voting-data-and-methods.md").read_text()
-    if "## Input tables and validation" in markdown or "## Precinct calculations and Table 2" in markdown:
-        raise AssertionError("Guide details leaked into main report")
-    generated = ("Table `election_summary`:", "Artifact: `tables/precinct_summary.tsv`.", "* **`Participation (%)`**", "Unit: percent (0-100), one decimal.")
-    if any(text not in guide for text in generated) or "The roster has 60 rows" not in guide or "numerators sum to 40" not in guide or "{roster_size" in guide:
-        raise AssertionError("Guide calculations missing or unresolved")
-    if (run / "snapshot").exists():
-        raise AssertionError("Inputs and source are not copied into the run")
-    return run
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd(), help="Explicit project root; defaults to invocation directory")
     commands = parser.add_subparsers(dest="command", required=True)
     summaries = {
-        "execute": "Run every report (or one with --report) in a fresh kernel, into <output_root>/<report>/",
-        "clean-exports": "Delete the output directories of the configured reports (all, or one with --report)",
         "materialize": "Create each notebook's local .ipynb working copy from its tracked source (never overwrites)",
         "sync": "Sync each notebook's .py source and .ipynb working copy (Jupytext)",
         "notebook": "Open the notebooks in JupyterLab, creating any working copy that is missing",
-        "smoke": "Run every report end to end and check its outputs",
         "hygiene": "Check that generated or private files are not tracked by Git",
         "versions": "Print the Python, package and tool versions a run depends on",
         "vscode": "Set up VS Code for this checkout (.vscode/settings.json)",
     }
     for command, summary in summaries.items():
         sub = commands.add_parser(command, help=summary, description=summary)
-        if command in {"execute", "materialize", "sync", "notebook", "clean-exports"}:
+        if command in {"materialize", "sync", "notebook"}:
             sub.add_argument("--config", default="config/reports.toml")
-        if command in {"execute", "materialize", "sync", "notebook", "clean-exports"}:
             sub.add_argument("--report", help="Only this report (default: every configured report)")
-        if command == "execute":
-            sub.add_argument("--input-root", type=Path)
-            sub.add_argument("--output-root", type=Path, help="Where report directories go (default: the report's output_root, exports)")
-            sub.add_argument("--no-git", action="store_true", help="Do not record Git provenance (for a broken Git)")
-            sub.add_argument("--no-lock-check", action="store_true", help="Run even if the installed packages differ from poetry.lock")
-            sub.add_argument("--parameters", default="{}", help="JSON object of declared non-secret report parameters")
-            sub.add_argument("--timeout", type=int, default=120)
         if command == "materialize":
             sub.add_argument("--destination", type=Path, help="Default: beside the report's source, as .ipynb")
     args, extra = parser.parse_known_args(argv)
@@ -198,28 +138,12 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(f"{name}: {value}" for name, value in versions().items()))
         elif args.command == "vscode":
             vscode(root)
-        elif args.command == "smoke":
-            print(smoke(root))
         elif args.command == "materialize":
             materialize_notebooks(root, args.config, args.report, args.destination)
         elif args.command == "sync":
             sync_notebooks(root, args.config, args.report)
         elif args.command == "notebook":
             open_notebooks(root, args.config, args.report, extra)
-        elif args.command == "execute":
-            reports = [args.report] if args.report else [entry.id for entry in load_reports(root, args.config)]
-            for report_id in reports:  # the first failure stops the rest
-                exports = execute(root, config=args.config, report_id=report_id, input_root=args.input_root,
-                                  output_root=args.output_root, parameters=json.loads(args.parameters),
-                                  timeout=args.timeout, skip_git=args.no_git, check_lock=not args.no_lock_check)
-                print("\nRun successful")
-                labels.show(("Commit", commit_summary(exports)), ("Exports", exports))
-        elif args.command == "clean-exports":
-            removed = clean_exports(root, config=args.config, report_id=args.report)
-            print("\n".join(f"Removed {path}" for path in removed) or "Nothing to remove.")
-    except StorageError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 2
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2

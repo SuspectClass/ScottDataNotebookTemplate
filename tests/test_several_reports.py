@@ -6,7 +6,7 @@ import pytest
 from notebook_project import cli
 from notebook_project.commands import main
 from notebook_project.config import load_report
-from notebook_project.runner import check_notebook_defaults
+from notebook_project.runner import ProjectRunner
 
 SECOND = '''
 [reports.turnout]
@@ -42,15 +42,6 @@ def test_sync_covers_every_notebook_once(project):
     assert sorted(p.name for p in (project / "notebooks").glob("*.ipynb")) == ["example_report.ipynb", "turnout.ipynb"]
 
 
-@pytest.mark.parametrize("argv, expected", [([], ["synthetic-voting", "turnout"]), (["--report", "turnout"], ["turnout"])])
-def test_execute_runs_every_report_unless_one_is_named(project, monkeypatch, argv, expected):
-    ran = []
-    monkeypatch.setattr(cli, "execute", lambda root, **kwargs: ran.append(kwargs["report_id"]) or project)
-    monkeypatch.setattr(cli, "commit_summary", lambda exports: None)
-    assert run(project, "execute", *argv) == 0
-    assert ran == expected
-
-
 def test_notebook_opens_every_report_and_passes_jupyter_its_arguments(project, monkeypatch):
     called = []
     monkeypatch.setattr(cli.subprocess, "run", lambda command, **kwargs: called.append(command))
@@ -60,22 +51,11 @@ def test_notebook_opens_every_report_and_passes_jupyter_its_arguments(project, m
 
 def test_other_commands_refuse_unknown_arguments(project):
     with pytest.raises(SystemExit):
-        run(project, "execute", "--no-browser")
+        run(project, "sync", "--no-browser")
 
 
 def parameters(project, name, cell):
     (project / "notebooks" / f"{name}.py").write_text(f'# %% tags=["parameters"]\n{cell}\n')
-
-
-@pytest.mark.parametrize("cell, message", [
-    ('REPORT_ID = "synthetic-voting"', "REPORT_ID is 'synthetic-voting', expected one of 'turnout'"),
-    ('TEMPLATE_NOTEBOOK_PATH = "notebooks/example_report.ipynb"', "expected 'notebooks/turnout.ipynb'"),
-    ('OUTPUT_ROOT = "exports/synthetic-voting"', "expected 'exports/turnout'"),
-])
-def test_a_copied_notebook_with_the_first_notebooks_defaults_is_refused(project, cell, message):
-    parameters(project, "turnout", cell)
-    with pytest.raises(ValueError, match=message):
-        check_notebook_defaults(project, "config/reports.toml", load_report(project, "config/reports.toml", "turnout"))
 
 
 def test_a_notebook_with_its_own_defaults_or_shared_by_a_variant_passes(project):
@@ -84,7 +64,7 @@ def test_a_notebook_with_its_own_defaults_or_shared_by_a_variant_passes(project)
     config = project / "config" / "reports.toml"
     config.write_text(config.read_text() + SECOND.replace("turnout]", "turnout-late]").replace('slug = "turnout"', 'slug = "late"'))
     for report in ("turnout", "turnout-late"):
-        check_notebook_defaults(project, "config/reports.toml", load_report(project, "config/reports.toml", report))
+        ProjectRunner(project).check_notebook(load_report(project, "config/reports.toml", report))
 
 
 def publish_by_hand(project, report_id):

@@ -42,6 +42,22 @@ tool snapshot cleanup
 tool snapshot help
     topic | StoreAction | dest=topic | nargs=?
 
+tool execute
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+    --input-root | StoreAction | dest=input_root | type=Path | help=Read the inputs here (default: the report's input_root)
+    --output-root | StoreAction | dest=output_root | type=Path | help=Where report directories go (default: the report's own exports)
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git)
+    --no-lock-check | StoreTrueAction | dest=no_lock_check | nargs=0 | help=Run even if the installed packages differ from poetry.lock
+    --parameters | StoreAction | dest=parameters | default={} | help=JSON object of declared non-secret report parameters
+    --timeout | StoreAction | dest=timeout | type=int | help=Seconds a notebook cell may run (default: [snapshot] timeout in the config, else the project's)
+
+tool clean-exports
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=The report whose output directory is deleted
+
 tool publications
     --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
     --config | StoreAction | dest=config | type=Path | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
@@ -138,7 +154,8 @@ tool build-and-publish
     --skip-report | AppendAction | dest=skip_report | default=[] | help=With --all: leave this report out (repeatable)
     --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
     --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
-    --skip-build | StoreTrueAction | dest=skip_build | nargs=0 | help=Publish what is already in the report's exports folder
+    --output-root | StoreAction | dest=output_root | type=Path | help=Build into <DIR>/<report id> and publish from there, leaving the report's exports alone
+    --skip-build | StoreTrueAction | dest=skip_build | nargs=0 | help=Publish what is already built, without running the report
     --no-compare-published | StoreTrueAction | dest=no_compare_published | nargs=0 | help=Do not compare with what the location holds now; publish without that question
     --no-push-data | StoreTrueAction | dest=no_push_data | nargs=0 | help=Do not publish the input data; check that the published data holds the run's inputs
     --no-check-reproduce | StoreTrueAction | dest=no_check_reproduce | nargs=0 | help=Do not pull the publication back and rerun it
