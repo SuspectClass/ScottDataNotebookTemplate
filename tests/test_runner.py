@@ -2,7 +2,7 @@ import pytest
 from pathlib import Path
 from notebook_project.config import load_report, relative_path
 from notebook_project.snapshot_adapter import SnapshotAdapter
-from notebook_project.runner import materialize
+from civic_notebook_tools.notebooks.working_copies import materialize
 
 
 @pytest.fixture
@@ -132,6 +132,6 @@ def test_missing_inputs_are_all_named_with_what_the_directory_holds(tmp_path):
 
 
 def test_versions_lists_python_packages_and_tools():
-    from notebook_project.cli import versions
+    from civic_notebook_tools.devtools.versions import versions
     found = versions()
     assert found["python"].count(".") == 2 and found["papermill"] != "not installed" and "pandoc" in found

@@ -172,3 +172,33 @@ tool reproduce-published
     --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
     --dir | StoreAction | dest=dir | help=Pull into this new or empty folder, not a temporary one; deleted unless --keep
     --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the pulled copy and the rerun, and print where they are
+
+tool materialize
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+    --destination | StoreAction | dest=destination | type=Path | help=Default: beside the report's source, as .ipynb
+
+tool sync
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+
+tool notebook
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+
+tool vscode
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool hygiene
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool versions
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool worktree-remove
+    target | StoreAction | dest=target | metavar=NAME_OR_PATH | help=a folder under .claude/worktrees, or a path
+    --force | StoreTrueAction | dest=force | nargs=0 | help=remove even with uncommitted changes
+    --delete-branch | StoreTrueAction | dest=delete_branch | nargs=0 | help=also run git branch -d on its branch

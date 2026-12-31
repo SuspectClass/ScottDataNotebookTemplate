@@ -92,7 +92,8 @@ Remove a worktree with `poetry run poe worktree-remove NAME` from the main check
 folder under `.claude/worktrees`, or give a path), not with a bare `git worktree remove`, which
 leaves the worktree's Poetry environment behind. It removes that environment with
 `poetry env remove --all`, then the worktree. It keeps the branch; add `--delete-branch` once it
-is merged. Run it from outside the worktree; a relative path is resolved from the repository root.
+is merged. A `.venv` that is a symlink is unlinked first, leaving the environment it points to.
+Run it from outside the worktree; a relative path is resolved from the repository root.
 It refuses, removing nothing:
 
 - uncommitted changes (`--force` removes them anyway);

@@ -119,20 +119,16 @@ packages differ from `poetry.lock`. A project changes how a run goes by overridi
 | Role | Files |
 | --- | --- |
 | Library | `civic_notebook_tools.runner` (the run and the `execute` and `clean-exports` commands), `civic_notebook_tools.snapshot.temporary` |
-| Copy, then edit | `pkg/runner.py` (the project's subclass of `Runner`, and `materialize`), `ProjectRun` in `pkg/commands.py` |
-| Copy as is | `pkg/cli.py` (`materialize`, `hygiene`, `versions`) |
+| Copy, then edit | `pkg/runner.py` (the project's subclass of `Runner`), `ProjectRun` in `pkg/commands.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
 | Python packages | `civic-notebook-tools[runner]` |
 
-Commands: `poetry run poe execute | clean-exports` (`python -m notebook_project.commands`), and
-`materialize | sync | notebook | hygiene | versions | vscode` (the `notebook-project` script for
-those it provides). `execute` runs every report unless `--report` names one, and refuses a notebook
+Commands: `poetry run poe execute | clean-exports` (`python -m notebook_project.commands`, also installed
+as the `notebook-project` script). `execute` runs every report unless `--report` names one, and refuses a notebook
 whose `REPORT_ID`, `OUTPUT_ROOT` or `TEMPLATE_NOTEBOOK_PATH` default points at another report.
 `clean-exports` needs `--report`.
-
-`pkg/cli.py` also holds `hygiene` (see feature 10); take the whole file.
 
 ## 3. Local kernel with network guard
 
@@ -279,15 +275,18 @@ local, ignored files.
 | Copy as is | `jupytext.toml` |
 | Project-owned | `notebooks/` (your notebooks) |
 | Ignore rules | `*.ipynb` in `.gitignore` |
-| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` (commands in `pkg/cli.py`, feature 2) |
-| Python packages | `jupytext`; the `notebook` group adds `jupyterlab` |
+| Library | `civic_notebook_tools.notebooks` (the `materialize`, `sync`, `notebook` and `vscode` commands) |
+| Copy, then edit | `ProjectNotebooks` in `pkg/commands.py` (the report registry, and any different kernel name or VS Code settings) |
+| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` |
+| Tests | `tests/test_several_reports.py` (the wiring; the commands are tested in the library) |
+| Depends on | 1 Report registry |
+| Python packages | `civic-notebook-tools[notebooks]`; the `notebook` group adds `jupyterlab` |
 
 `poetry run poe vscode` sets up VS Code for the checkout; see "Using VS Code" in the README.
 
 | Role | Files |
 | --- | --- |
-| Code | `vscode`, `VSCODE_SETTINGS` and `VSCODE_EXTENSIONS` in `pkg/cli.py` (feature 2) |
-| Tests | `tests/test_vscode.py` |
+| Library | `NotebookCommands` in `civic_notebook_tools.notebooks`; a project changes `vscode_settings` or `vscode_extensions` |
 | Ignore rules | `.vscode/` in `.gitignore` |
 | Agent rules | "Setting up a worktree for VS Code" in `AGENTS.project.md` |
 
@@ -302,7 +301,8 @@ test from a clone.
 | --- | --- |
 | Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
 | Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
-| Code | `hygiene` in `pkg/cli.py` |
+| Library | `civic_notebook_tools.devtools` (the `hygiene` and `versions` commands), added by `DevToolCommands()` in `pkg/commands.py` |
+| Poe tasks | `hygiene`, `versions` |
 | Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/`, and the `update-expected` task marked `# template only` in `pyproject.toml` (setup removes it) |
 | Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit`; `pytest-regressions` (used by the template-only test) |
 
@@ -458,9 +458,8 @@ See "From a Git worktree" in the README.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/worktree_remove.py` |
+| Library | `civic_notebook_tools.devtools` (the `worktree-remove` command), added by `DevToolCommands()` in `pkg/commands.py` |
 | Poe task | `worktree-remove` |
-| Tests | `tests/test_worktree_remove.py` |
 | Agent rules | "Worktrees" in `AGENTS.project.md` |
 | Depends on | nothing else here; Git and Poetry on `PATH` |
 
@@ -533,10 +532,8 @@ labels.py            (no package imports)
 report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
 runner.py          -> config, snapshot_adapter
-cli.py             -> config, runner
-worktree_remove.py   (no package imports)
 snapshot_adapter.py-> config
-commands.py        -> publishing, runner, snapshot_adapter
+commands.py        -> config, publishing, runner, snapshot_adapter
 ```
 
 The snapshot tool and its kernel are in the library (`civic_notebook_tools.snapshot`). A feature
