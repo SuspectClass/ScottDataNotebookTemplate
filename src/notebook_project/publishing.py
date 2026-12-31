@@ -1,4 +1,5 @@
 """What the library's publishing commands need to know about this project."""
+from civic_notebook_tools import gdrive
 from civic_notebook_tools.storage.publishing_project import PublishingProject
 
 from .config import Registry
@@ -14,4 +15,5 @@ class Publishing(PublishingProject):
 
 
 PUBLISHING = Publishing()
+gdrive.enable(PUBLISHING)  # Google Drive locations; the setup help links to this repository
 reproduce_section = PUBLISHING.reproduce_section  # what a notebook writes into its guide

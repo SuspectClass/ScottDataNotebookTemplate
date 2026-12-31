@@ -14,8 +14,8 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 Features are copied, not installed, and no project depends on this repository at runtime
 ([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
-`display`, `figures`, `templates`, `table-metadata` and `snapshots` features, and the storage part of
-`publish`, come from the CivicNotebookTools library, and features that depend on them need it
+`display`, `figures`, `templates`, `table-metadata` and `snapshots` features, and the storage and Google
+Drive parts of `publish`, come from the CivicNotebookTools library, and features that depend on them need it
 installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
@@ -425,17 +425,17 @@ shows the current version. `lock`, `unlock` and `verify`'s lock check cover copi
 
 | Role | Files |
 | --- | --- |
-| Library | `civic_notebook_tools.storage` (locations in folders, publications, the `publications` and `data` commands, guides, reservations) and `civic_notebook_tools.commands.labels`, with their tests |
-| Copy as is | `pkg/storage/` (Google Drive: `gdrive`, `gdrive_google`, and `__init__`, which registers it with the library), `pkg/publish_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
-| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
+| Library | `civic_notebook_tools.storage` (locations in folders, publications, the `publications` and `data` commands, guides, reservations), `civic_notebook_tools.gdrive` (Google Drive locations, `gdrive-login`, `gdrive-token`) and `civic_notebook_tools.commands.labels`, with their tests |
+| Copy as is | `pkg/publish_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator, `gdrive.enable`); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Edit | the repository in `pkg/publishing.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py` (three places) |
-| Wire in | `import` of `pkg/storage` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS` and `DATA` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_gdrive.py`, `tests/test_storage_sealed.py`, `tests/test_guide_publication.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_folder_links.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
+| Wire in | `import` of `pkg/publishing` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS`, `DATA` and `GoogleDriveCommands` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_sealed.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
-The Google libraries are imported only when a Drive location is used; its tests use an in-memory
-stand-in for the Drive API (`tests/test_storage_gdrive.py`).
+The Google libraries are imported only when a Drive location is used; the library tests Drive against
+an in-memory stand-in for its API.
 
 A guide's line runs `scripts/bootstrap.sh` and `scripts/bootstrap.py` as they were at the tag
 `GUIDE_REPRODUCE_REF`, not as they are now. After taking a change to either script (more than a
@@ -522,10 +522,9 @@ Which package modules import which (derived from the code; check it with
 ```text
 config.py            (no package imports)
 data_methods_export.py (no package imports)
-__init__.py        -> storage
+__init__.py        -> publishing
 publishing.py      -> config
 labels.py            (no package imports)
-storage/             -> publishing (gdrive_google)
 report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
 runner.py          -> config, snapshot_adapter

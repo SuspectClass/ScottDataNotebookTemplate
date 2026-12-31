@@ -2,7 +2,7 @@
 
 For projects that copied files from this template, moving to the
 [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far the `project`,
-`provenance`, `authoring`, `commands`, `snapshot` and `storage` modules exist.** Runner, export, Google Drive,
+`provenance`, `authoring`, `commands`, `snapshot`, `storage` and `gdrive` modules exist.** Runner, export,
 comparing and reproducing files stay copied for now, and need their imports changed (step 3).
 
 ## 1. Add the dependency
@@ -41,6 +41,7 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 
 | `baseline_runner.py`, `snapshot_base.py`, `snapshot_cli.py`, `kernel.py`, `temporary.py`, `assets/` | `civic_notebook_tools.snapshot` (see step 5) |
 | `storage/` except `gdrive.py` and `gdrive_google.py`, `link_download.py` | `civic_notebook_tools.storage` (see step 6) |
+| `storage/gdrive.py`, `storage/gdrive_google.py` | `civic_notebook_tools.gdrive` (see step 6) |
 
 Delete the copied files and their tests. Remove their rows from `docs/VENDORED_FEATURES.md`.
 
@@ -126,13 +127,15 @@ Commands, options, help text, config keys and what is published are unchanged. W
 - **`publishing.py`**, as the template's: a `PublishingProject` subclass naming your `Registry`, your GitHub
   repository and the generator string `notebook_project.storage/1` (with your package's name if you changed it).
   The repository moves here from `storage/bootstrap.py`.
-- **`storage/__init__.py`**, as the template's, which registers your `gdrive.py` with the library. Import it from
-  your package's `__init__.py`: a command that never imports it cannot open a Drive location.
-- **`commands.py`**: add `PublicationCommands` and `DataCommands`, and point the `publications` and `data` tasks at
-  `python -m yourpackage.commands publications` (and `data`).
+- **Google Drive:** `publishing.py` calls `gdrive.enable(PUBLISHING)` (from `civic_notebook_tools import gdrive`), and
+  your package's `__init__.py` imports `publishing`: a command that never imports `gdrive` cannot open a Drive
+  location. Keep the two Google libraries in your optional `storage` group.
+- **`commands.py`**: add `PublicationCommands`, `DataCommands` and `GoogleDriveCommands`, and point the `publications`
+  and `data` tasks at `python -m yourpackage.commands publications` (and `data`), `gdrive-login` at
+  `python -m yourpackage.commands gdrive-login`, and `gdrive-token` at the same with `--print-token`.
 - **`labels.py`**: re-export `civic_notebook_tools.commands.labels`; keep the file, which the hosted scripts look for.
-- **`publish_cli.py`** calls `PUBLICATIONS.main` and `DATA.main`; `gdrive_google.py` takes `REPOSITORY` from
-  `publishing`; the notebook takes `reproduce_section` from `publishing`.
+- **`publish_cli.py`** calls `PUBLICATIONS.main` and `DATA.main`, and imports `gdrive_google` from
+  `civic_notebook_tools.gdrive`; the notebook takes `reproduce_section` from `publishing`.
 
 A project that changed the wording of `reproduce_section` in its copied `guide.py` writes that function in
 `publishing.py`.
