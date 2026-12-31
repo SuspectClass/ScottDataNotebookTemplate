@@ -41,3 +41,66 @@ tool snapshot cleanup
 
 tool snapshot help
     topic | StoreAction | dest=topic | nargs=?
+
+tool publications
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    --config | StoreAction | dest=config | type=Path | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Report id (default: the one the location declares)
+
+tool publications push
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder (default: the report's exports, <output_root>/<report id>)
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the location that declares --report)
+    --allow-dirty | StoreTrueAction | dest=allow_dirty | nargs=0 | help=Publish a run made from an unclean Git tree
+    --strict | StoreTrueAction | dest=strict | nargs=0 | help=Refuse if the folder holds files its manifest does not list
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every published version from being expired by the host (default: on)
+    --replaces | StoreAction | dest=replaces | metavar=OLD_ID | help=Publish over the publication of OLD_ID, the earlier id of a renamed report
+
+tool publications reserve
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications pull
+    --from | StoreAction | dest=source | help=Location name, or a folder (default: the location that declares --report)
+    --to | StoreAction | dest=destination | type=Path | help=New or empty folder to fill
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest; see `snapshots`)
+    --version | StoreAction | dest=version | help=An earlier publication: its version, or its date and time (see `list`)
+
+tool publications list
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest)
+
+tool publications snapshots
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications verify
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest)
+
+tool publications rollback
+    version | StoreAction | dest=version | help=The publication to restore: its version, or its date and time (see `list`)
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every restored version from being expired by the host (default: on)
+
+tool publications lock
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications unlock
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool data
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    --config | StoreAction | dest=config | type=Path | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Report id (needed when there are several reports)
+
+tool data push
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder of the run (default: the report's exports, <output_root>/<report id>)
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the `data` of the report's location)
+    --yes | StoreTrueAction | dest=yes | nargs=0 | help=Do not ask for confirmation
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=List what would be uploaded and what is unchanged; write nothing
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every published version from being expired by the host (default: on)
+
+tool data pull
+    --from | StoreAction | dest=source | help=Location name, or a folder (default: the `data` of the report's location)
+    --to | StoreAction | dest=destination | type=Path | help=New or empty folder to fill (default: the report's data folder)
+    --version | StoreAction | dest=version | help=An earlier data publication: its version, or its date and time
+    --for-publication | StoreAction | dest=publication | metavar=FOLDER | type=Path | help=A pulled publication: fetch the version of the data its manifest's inputs match
+    only one of: --version, --for-publication

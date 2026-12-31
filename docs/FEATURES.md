@@ -14,8 +14,8 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 Features are copied, not installed, and no project depends on this repository at runtime
 ([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
-`display`, `figures`, `templates`, `table-metadata` and `snapshots` features come from the
-CivicNotebookTools library, and features that depend on them need it
+`display`, `figures`, `templates`, `table-metadata` and `snapshots` features, and the storage part of
+`publish`, come from the CivicNotebookTools library, and features that depend on them need it
 installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
@@ -379,7 +379,7 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 | --- | --- |
 | Library | `civic_notebook_tools.provenance` (`run_manifest`, `git_provenance`, `lockcheck`, `seal`, `unredacted`, `input_files`, `input_sources`: where each input came from, off unless a report sets `input_sources`), with its tests |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots (`pkg/snapshot_adapter.py` calls `Sealer`) |
-| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_adapter_input_sources.py`, `tests/test_ignore_patterns.py` (publishing) |
+| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_adapter_input_sources.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | `civic-notebook-tools` |
 
@@ -416,7 +416,7 @@ checks it instead), push strictly (`--allow-extra-files`) and rerun what was pub
 `--all`, or `--report` repeated, publishes several reports in turn, each to its `guide_location`.
 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
-on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.
+on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register` and how it is opened with `register_backend`.
 
 A location may list `ignore` (files in the folder that are not ours, never reported as left over) and `copies`
 (extra name = published file): a push writes the file under the extra name too, so an existing link to that name
@@ -425,10 +425,12 @@ shows the current version. `lock`, `unlock` and `verify`'s lock check cover copi
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`, `links`, `locking`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
-| Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
-| Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_folder_links.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
+| Library | `civic_notebook_tools.storage` (locations in folders, publications, the `publications` and `data` commands, guides, reservations) and `civic_notebook_tools.commands.labels`, with their tests |
+| Copy as is | `pkg/storage/` (Google Drive: `gdrive`, `gdrive_google`, and `__init__`, which registers it with the library), `pkg/publish_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
+| Edit | the repository in `pkg/publishing.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py` (three places) |
+| Wire in | `import` of `pkg/storage` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS` and `DATA` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_gdrive.py`, `tests/test_storage_sealed.py`, `tests/test_guide_publication.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_folder_links.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
@@ -520,17 +522,20 @@ Which package modules import which (derived from the code; check it with
 ```text
 config.py            (no package imports)
 data_methods_export.py (no package imports)
-link_download.py   (no package imports)
+__init__.py        -> storage
+publishing.py      -> config
+labels.py            (no package imports)
+storage/             -> publishing (gdrive_google)
 report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
 runner.py          -> config, snapshot_adapter
 cli.py             -> config, runner
 worktree_remove.py   (no package imports)
 compare.py         -> config, snapshot_adapter
-reproduce.py       -> compare, runner, snapshot_adapter, storage
-publish_cli.py     -> cli, compare, config, reproduce, storage
+reproduce.py       -> compare, runner, snapshot_adapter
+publish_cli.py     -> cli, commands, compare, config, reproduce, storage
 snapshot_adapter.py-> config
-commands.py        -> snapshot_adapter
+commands.py        -> publishing, snapshot_adapter
 ```
 
 The snapshot tool and its kernel are in the library (`civic_notebook_tools.snapshot`). A feature

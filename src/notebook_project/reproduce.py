@@ -40,9 +40,9 @@ from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from civic_notebook_tools.provenance.run_manifest import file_digest
 from .runner import execute
 from .snapshot_adapter import SnapshotAdapter
-from .storage.base import StorageError
-from .storage.data import DATA_PUBLICATION, pull_data, version_matching
-from .storage.locations import data_location, load_locations, open_for_pull
+from civic_notebook_tools.storage.base import StorageError
+from civic_notebook_tools.storage.data import DATA_PUBLICATION, pull_data, version_matching
+from civic_notebook_tools.storage.locations import data_location, load_locations, open_for_pull
 from civic_notebook_tools.snapshot.temporary import unusable_tmpdir
 
 

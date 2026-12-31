@@ -8,14 +8,14 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/setup_project.py"
 ROOT = SCRIPT.parents[1]
 
 
-HOSTED = ("scripts/bootstrap.sh", "scripts/bootstrap.py", "src/notebook_project/storage/bootstrap.py")
+HOSTED = ("scripts/bootstrap.sh", "scripts/bootstrap.py", "src/notebook_project/publishing.py")
 
 
 def clone(tmp_path, remote="https://example.invalid/template.git"):
     project = tmp_path / "project"
     (project / "scripts").mkdir(parents=True)
     (project / "docs").mkdir()
-    (project / "src/notebook_project/storage").mkdir(parents=True)
+    (project / "src/notebook_project").mkdir(parents=True)
     shutil.copy(SCRIPT, project / "scripts/setup_project.py")
     for name in ("pyproject.toml", "README.md", "README.project.md", "AGENTS.md", "AGENTS.project.md",
                  "docs/FEATURES.md", *HOSTED):

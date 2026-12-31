@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from notebook_project import cli
-from notebook_project.storage.guide import PARAMETER
+from civic_notebook_tools.storage.guide import PARAMETER
 
 
 def test_the_smoke_run_gives_the_guide_no_publication_to_look_up(monkeypatch, sample_root, tmp_path):

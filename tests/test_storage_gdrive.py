@@ -8,16 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from notebook_project.storage import LocalStorage, NotFound, StorageError, publish
-from notebook_project.storage.base import md5_hex, sha256_hex
-from notebook_project.storage import local
+from civic_notebook_tools.storage import LocalStorage, NotFound, StorageError, publish
+from civic_notebook_tools.storage.base import md5_hex, sha256_hex
+from civic_notebook_tools.storage import local
 from notebook_project.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, LOCK_REASON, parse_url
-from notebook_project.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
-from notebook_project.storage.publication import history, publish as publish_to, read_publication, rollback, verify
-from notebook_project.storage.pull import pull
-from tests.test_storage_cli import run
-from tests.test_storage_cli import project  # noqa: F401  (a fixture)
-from tests.test_storage_publication import REPORT, TABLE, Clock, make_folder
+from civic_notebook_tools.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
+from civic_notebook_tools.storage.publication import history, publish as publish_to, read_publication, rollback, verify
+from civic_notebook_tools.storage.pull import pull
+from tests.publication_helpers import project, run  # noqa: F401  (project is a fixture)
+from tests.publication_helpers import REPORT, TABLE, Clock, make_folder
 
 
 class FakeDrive:
@@ -277,7 +276,7 @@ def test_publishing_to_drive_creates_no_revisions_for_unchanged_files_and_can_ro
 
 
 def test_a_reserved_place_is_not_a_version_of_the_publication(tmp_path, drive):
-    from notebook_project.storage.publication import reserve, resolve_version
+    from civic_notebook_tools.storage.publication import reserve, resolve_version
 
     storage = GDriveStorage(drive, drive.folder("", "official"))
     assert reserve(storage) is not None and history(storage) == []
@@ -466,7 +465,7 @@ def test_the_google_adapter_turns_http_errors_into_storage_errors():
 
 def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
     pytest.importorskip("googleapiclient")
-    from notebook_project.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
     from notebook_project.storage.gdrive_google import credentials, login
 
     with pytest.raises(StorageAuthError, match="poe gdrive-login"):
@@ -478,7 +477,7 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
 
 def test_missing_google_libraries_say_how_to_install_them(monkeypatch):
     from notebook_project.storage import gdrive_google
-    from notebook_project.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
 
     monkeypatch.setitem(sys.modules, "googleapiclient", None)  # an import of None raises ImportError
     with pytest.raises(StorageAuthError, match="poetry install --with storage.*github.com/"):
@@ -490,7 +489,7 @@ def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch
     from types import SimpleNamespace
 
     from notebook_project.storage import gdrive_google
-    from notebook_project.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
 
     monkeypatch.setattr(gdrive_google, "credentials", lambda *args, **kwargs: SimpleNamespace(token="ya29.test"))
     assert gdrive_google.main(["--print-token"]) == 0
@@ -543,7 +542,7 @@ def test_publishing_needs_a_sign_in_made_with_write_access(tmp_path):
     pytest.importorskip("googleapiclient")
     from google.oauth2.credentials import Credentials
 
-    from notebook_project.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
     from notebook_project.storage.gdrive_google import READ_SCOPES, WRITE_SCOPES, credentials
 
     def sign_in(scopes):
@@ -610,7 +609,7 @@ def test_a_file_that_cannot_be_locked_stops_the_publish_and_says_how_to_turn_loc
 
 
 def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root, tmp_path, monkeypatch):
-    from notebook_project.storage.locations import load_locations, open_for_push
+    from civic_notebook_tools.storage.locations import load_locations, open_for_push
 
     top = drive.folder("", "official")
     config = tmp_path / "reports.toml"
@@ -625,7 +624,7 @@ def test_a_location_with_lock_false_writes_files_that_stay_unlocked(drive, root,
 
 
 def test_lock_must_be_true_or_false(tmp_path):
-    from notebook_project.storage.locations import load_locations
+    from civic_notebook_tools.storage.locations import load_locations
 
     config = tmp_path / "reports.toml"
     config.write_text('[locations.x]\nurl = "gdrive:abc"\nlock = "no"\n')

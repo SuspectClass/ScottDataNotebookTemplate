@@ -11,7 +11,7 @@ from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from civic_notebook_tools.provenance.run_manifest import FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, RUN, SCHEMA_VERSION, publish_files, read_manifest, write_manifest
 from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder, new_run_id
 from .snapshot_adapter import SnapshotAdapter
-from .storage.guide import PARAMETER, guide_publication
+from civic_notebook_tools.storage.guide import PARAMETER, guide_publication
 
 
 # The kernel is not stored in the tracked .py (see jupytext.toml), so a fresh notebook names it
