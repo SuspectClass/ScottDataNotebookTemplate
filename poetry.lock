@@ -771,12 +771,14 @@ ipykernel = {version = ">=6.29,<8", optional = true}
 ipython = {version = ">=8,<10", optional = true}
 jupytext = {version = ">=1.17,<2", optional = true}
 matplotlib = {version = ">=3.9,<4", optional = true}
+nbconvert = {version = ">=7.16,<8", optional = true}
 nbformat = {version = ">=5.10,<6", optional = true}
 papermill = {version = ">=2.6,<3", optional = true}
 pillow = {version = ">=10", optional = true}
 
 [package.extras]
 authoring = ["ipython (>=8,<10)", "matplotlib (>=3.9,<4)", "nbformat (>=5.10,<6)"]
+export = ["ipython (>=8,<10)", "nbconvert (>=7.16,<8)", "nbformat (>=5.10,<6)"]
 gdrive = ["google-api-python-client (>=2,<3)", "google-auth-oauthlib (>=1,<2)"]
 notebooks = ["jupytext (>=1.17,<2)", "nbformat (>=5.10,<6)"]
 runner = ["jupytext (>=1.17,<2)"]
@@ -785,8 +787,8 @@ snapshot = ["ipykernel (>=6.29,<8)", "jupytext (>=1.17,<2)", "papermill (>=2.6,<
 [package.source]
 type = "git"
 url = "https://github.com/SuspectClass/CivicNotebookTools.git"
-reference = "f18a6b661b48bc51bf0d9a0335b295dd4c51f443"
-resolved_reference = "f18a6b661b48bc51bf0d9a0335b295dd4c51f443"
+reference = "56a63f8e4607d20c88a566a0ca04875574c9c7c8"
+resolved_reference = "56a63f8e4607d20c88a566a0ca04875574c9c7c8"
 
 [[package]]
 name = "click"
@@ -5257,4 +5259,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11.5"
-content-hash = "769425adab535fef0b83a8363ee504e02aa39d628ff3d21606fe1256ad4ebcbe"
+content-hash = "8da6a8630153fefe0a41a624ad00f08b75c582f088720efa0163944cc6a12d99"

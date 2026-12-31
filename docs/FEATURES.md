@@ -14,7 +14,7 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 Features are copied, not installed, and no project depends on this repository at runtime
 ([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
-`display`, `figures`, `templates`, `table-metadata` and `snapshots` features, and the storage and Google
+`display`, `figures`, `templates`, `exporter`, `table-metadata` and `snapshots` features, and the storage and Google
 Drive parts of `publish`, come from the CivicNotebookTools library, and features that depend on them need it
 installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
@@ -97,7 +97,7 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 | Role | Files |
 | --- | --- |
 | Library | `civic_notebook_tools.project` (with `ignore_patterns`: `.DS_Store` and `._*` are never inputs or outputs) |
-| Copy, then edit | `pkg/config.py` (`TemplateReport`, with the slug, required templates and guide location, and this project's subclass of the library's registry) |
+| Copy, then edit | `pkg/config.py` (`TemplateReport`, the library's `DocumentReport` with the input sources and guide location, and this project's subclass of `DocumentReportRegistry`) |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
 | Tests | `tests/test_registry.py`, `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
 | Dependencies | `civic-notebook-tools[runner]` |
@@ -195,10 +195,11 @@ every file written. The report files (and the guide's, when it has one) are chec
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (the one Pandoc call, DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
-| Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
-| Depends on | 1, 4, 6, 15 Run manifest (for `pkg/interactive_report.py`) |
-| Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
+| Library | `civic_notebook_tools.export`: `report_export`, `data_methods_export` (the one Pandoc call, DOCX finishing and the guide's Title style), `interactive_report` (export from a notebook session) and `report` (the report fields), with their tests |
+| Copy, then edit | `pkg/interactive_report.py` (the session with this project's registry; override `export_documents` to change the files), `TemplateReport` in `pkg/config.py` |
+| Tests | `tests/test_export_wiring.py` |
+| Depends on | 1, 4, 6, 15 Run manifest (for the interactive session) |
+| Python packages | `civic-notebook-tools[export]` |
 | External tool | Pandoc, for DOCX |
 
 ## 8. Repeatable baselines (`snapshot`)
@@ -382,7 +383,7 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 | --- | --- |
 | Library | `civic_notebook_tools.provenance` (`run_manifest`, `git_provenance`, `lockcheck`, `seal`, `unredacted`, `input_files`, `input_sources`: where each input came from, off unless a report sets `input_sources`), with its tests |
 | Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots (`pkg/snapshot_adapter.py` calls `Sealer`) |
-| Tests | `tests/test_runner.py`, `tests/test_interactive_report.py`, `tests/test_adapter_input_sources.py` |
+| Tests | `tests/test_runner.py`, `tests/test_export_wiring.py`, `tests/test_adapter_input_sources.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
 | Depends on | `civic-notebook-tools` |
 
@@ -525,12 +526,10 @@ Which package modules import which (derived from the code; check it with
 
 ```text
 config.py            (no package imports)
-data_methods_export.py (no package imports)
 __init__.py        -> publishing
 publishing.py      -> config, runner (on demand)
 labels.py            (no package imports)
-report_export.py   -> config, data_methods_export
-interactive_report.py -> config, report_export
+interactive_report.py -> config
 runner.py          -> config, snapshot_adapter
 snapshot_adapter.py-> config
 commands.py        -> config, publishing, runner, snapshot_adapter
