@@ -79,8 +79,8 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
 
     pulled = tmp_path / "pulled"
     checkout.run("commands", "publications", "pull", "--from", "official", "--to", str(pulled))
-    checkout.run("compare", str(pulled), str(checkout.root / "exports" / REPORT))
-    output = checkout.run("reproduce", "run", str(pulled))
+    checkout.run("commands", "compare-exports", str(pulled), str(checkout.root / "exports" / REPORT))
+    output = checkout.run("commands", "reproduce", str(pulled))
     assert "Downloading the input data the publication names" in output
     assert "identical" in output
 
@@ -92,6 +92,6 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
 
 
 def test_build_and_publish_then_reproduce_published(checkout):
-    checkout.run("publish_cli", "build-and-publish", "--to", "official", "--yes")
-    output = checkout.run("publish_cli", "reproduce-published", "--from", "official")
+    checkout.run("commands", "build-and-publish", "--to", "official", "--yes")
+    output = checkout.run("commands", "reproduce-published", "--from", "official")
     assert "identical" in output

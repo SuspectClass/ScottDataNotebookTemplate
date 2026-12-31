@@ -7,6 +7,7 @@ import sys
 
 from civic_notebook_tools.commands.command_line import CommandLine
 from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
+from civic_notebook_tools.reproduction.commands import ReproductionCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands
 from civic_notebook_tools.storage.data_cli import DataCommands
@@ -19,9 +20,14 @@ class ProjectSnapshot(SnapshotCommands):
     adapter_class = SnapshotAdapter
 
 
+class ProjectReproduction(ReproductionCommands):
+    adapter_class = SnapshotAdapter
+
+
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = DataCommands(PUBLISHING)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING)])
+REPRODUCTION = ProjectReproduction(PUBLISHING, publications=PUBLICATIONS, data=DATA)
+COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
 
 
 def snapshot(argv: list[str] | None = None) -> int:
@@ -31,7 +37,7 @@ def snapshot(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     """`GROUP ...` runs one group as a program named after it, so its usage line starts with that name."""
     args = sys.argv[1:] if argv is None else argv
-    if args and args[0] in COMMANDS.groups:
+    if args and args[0] in COMMANDS.commands:
         return COMMANDS.run_group(args[0], args[1:])
     return COMMANDS.main(args)
 

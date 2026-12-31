@@ -43,7 +43,7 @@ HELP = f"https://github.com/{REPOSITORY}/blob/main/README.md#a-folder-that-is-no
 def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m notebook_project.reproduce run"\n')
+    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m notebook_project.commands reproduce"\n')
     (repo / "src" / "notebook_project").mkdir(parents=True)
     (repo / "src" / "notebook_project" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")
