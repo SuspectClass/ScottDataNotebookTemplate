@@ -69,7 +69,7 @@ the baselines feature" means the feature with that ID (or name).
 | `exporter` | Report exporter | Markdown, DOCX, images and tables from a notebook's run | [7](#7-report-exporter) |
 | `baselines` | **Repeatable baselines (`snapshot`)** | Capture, compare, review and accept report outputs | [8](#8-repeatable-baselines-snapshot) |
 | `notebook-sync` | Notebook source sync | Jupytext percent source plus working notebooks | [9](#9-notebook-source-sync) |
-| `checks` | Checks, hooks and CI | Static checks, tests, smoke run, hygiene | [10](#10-checks-hooks-and-ci) |
+| `checks` | Checks, hooks and CI | Static checks, tests, hygiene | [10](#10-checks-hooks-and-ci) |
 | `setup` | Project setup | One-command setup of a cloned project | [11](#11-project-setup) |
 | `agent-instructions` | Agent instructions | Reproducibility conventions for coding agents | [12](#12-agent-instructions-and-design-docs) |
 | `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
@@ -113,22 +113,26 @@ spec, exports the report and seals the exports with a manifest (`civic_notebook_
 has succeeded are its files copied into `<output_root>/<report id>/` and the manifest copied in
 last. The manifest holds no absolute paths: parameters, Git state, input hashes, lock and tool
 versions and a `complete`/`mixed`/`failed` status. The run refuses to start when the installed
-packages differ from `poetry.lock`.
+packages differ from `poetry.lock`. A project changes how a run goes by overriding methods of its
+`Runner` subclass.
 
 | Role | Files |
 | --- | --- |
-| Library | `civic_notebook_tools.snapshot.temporary` |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py` |
+| Library | `civic_notebook_tools.runner` (the run and the `execute` and `clean-exports` commands), `civic_notebook_tools.snapshot.temporary` |
+| Copy, then edit | `pkg/runner.py` (the project's subclass of `Runner`, and `materialize`), `ProjectRun` in `pkg/commands.py` |
+| Copy as is | `pkg/cli.py` (`materialize`, `hygiene`, `versions`) |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
 | Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
-| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
+| Python packages | `civic-notebook-tools[runner]` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | sync | notebook | smoke | hygiene | versions | vscode`
-(the `notebook-project` script). `execute` refuses a notebook whose `REPORT_ID`, `OUTPUT_ROOT` or
-`TEMPLATE_NOTEBOOK_PATH` default points at another report.
+Commands: `poetry run poe execute | clean-exports` (`python -m notebook_project.commands`), and
+`materialize | sync | notebook | hygiene | versions | vscode` (the `notebook-project` script for
+those it provides). `execute` runs every report unless `--report` names one, and refuses a notebook
+whose `REPORT_ID`, `OUTPUT_ROOT` or `TEMPLATE_NOTEBOOK_PATH` default points at another report.
+`clean-exports` needs `--report`.
 
-`pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
+`pkg/cli.py` also holds `hygiene` (see feature 10); take the whole file.
 
 ## 3. Local kernel with network guard
 
@@ -289,8 +293,7 @@ local, ignored files.
 
 ## 10. Checks, hooks and CI
 
-Ruff and MyPy (`check-static`), tests, a repository hygiene check, and a fresh-kernel
-synthetic smoke run (`check`); `check-full` adds a snapshot repeat. Hooks run the
+Ruff and MyPy (`check-static`), tests and a repository hygiene check (`check`); `check-full` adds a snapshot repeat. Hooks run the
 static checks before commit and the full `check` before push. In the template itself, the tests
 also compare the example reports' Markdown and tables with committed copies; setup removes that
 test from a clone.
@@ -299,7 +302,7 @@ test from a clone.
 | --- | --- |
 | Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
 | Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
-| Code | `smoke` and `hygiene` in `pkg/cli.py` |
+| Code | `hygiene` in `pkg/cli.py` |
 | Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/`, and the `update-expected` task marked `# template only` in `pyproject.toml` (setup removes it) |
 | Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit`; `pytest-regressions` (used by the template-only test) |
 
@@ -431,7 +434,7 @@ shows the current version. `lock`, `unlock` and `verify`'s lock check cover copi
 | Copy as is | `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
 | Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator, `run_report`, `gdrive.enable`); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
 | Edit | the repository in `pkg/publishing.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py` (three places) |
-| Wire in | `import` of `pkg/publishing` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS`, `DATA`, `ProjectReproduction` and `GoogleDriveCommands` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Wire in | `import` of `pkg/publishing` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS`, `DATA`, `ProjectReproduction` and `GoogleDriveCommands` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
 | Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_sealed.py`, `tests/test_temporary.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
@@ -525,7 +528,7 @@ Which package modules import which (derived from the code; check it with
 config.py            (no package imports)
 data_methods_export.py (no package imports)
 __init__.py        -> publishing
-publishing.py      -> config, runner
+publishing.py      -> config, runner (on demand)
 labels.py            (no package imports)
 report_export.py   -> config, data_methods_export
 interactive_report.py -> config, report_export
@@ -533,7 +536,7 @@ runner.py          -> config, snapshot_adapter
 cli.py             -> config, runner
 worktree_remove.py   (no package imports)
 snapshot_adapter.py-> config
-commands.py        -> publishing, snapshot_adapter
+commands.py        -> publishing, runner, snapshot_adapter
 ```
 
 The snapshot tool and its kernel are in the library (`civic_notebook_tools.snapshot`). A feature

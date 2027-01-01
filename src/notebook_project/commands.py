@@ -1,5 +1,6 @@
 """The command groups this project takes from the library: `snapshot`, `publications` and `data`, each the
-poe task of the same name, and `gdrive-login` with `gdrive-token`.
+poe task of the same name; `execute` and `clean-exports`; `compare-exports`, `reproduce`, `checkout-run`,
+`build-and-publish` and `reproduce-published`; and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
@@ -8,16 +9,22 @@ import sys
 from civic_notebook_tools.commands.command_line import CommandLine
 from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.reproduction.commands import ReproductionCommands
+from civic_notebook_tools.runner.commands import RunCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands
 from civic_notebook_tools.storage.data_cli import DataCommands
 
 from .publishing import PUBLISHING
+from .runner import ProjectRunner
 from .snapshot_adapter import SnapshotAdapter
 
 
 class ProjectSnapshot(SnapshotCommands):
     adapter_class = SnapshotAdapter
+
+
+class ProjectRun(RunCommands):
+    runner_class = ProjectRunner
 
 
 class ProjectReproduction(ReproductionCommands):
@@ -27,7 +34,7 @@ class ProjectReproduction(ReproductionCommands):
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = DataCommands(PUBLISHING)
 REPRODUCTION = ProjectReproduction(PUBLISHING, publications=PUBLICATIONS, data=DATA)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
+COMMANDS = CommandLine([ProjectSnapshot(), ProjectRun(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
 
 
 def snapshot(argv: list[str] | None = None) -> int:

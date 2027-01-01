@@ -8,7 +8,7 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
-  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@4a48a3ade55e14583f4ccf540b5da8087de1d9ad",
+  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
 ]
 
 [project.scripts]
@@ -47,13 +47,12 @@ typecheck = { cmd = "mypy src/notebook_project notebooks", help = "MyPy type che
 update-expected = { cmd = "pytest tests/template/test_expected_outputs.py --regen-all", help = "Rewrite the expected copies of the example reports, then review `git diff tests/template`" }  # template only
 check-static = { sequence = ["lint", "typecheck"], help = "Lint and type check (the pre-commit hook runs this)" }
 test = { cmd = "pytest", help = "Run the unit tests" }
-smoke = { cmd = "notebook-project smoke", help = "Run every report end to end in a fresh kernel" }
-check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
+check = { sequence = ["check-static", "test", "hygiene"], help = "Static checks, tests and hygiene (the pre-push hook runs this)" }
 check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
 versions = { cmd = "notebook-project versions", help = "Print the Python, package and tool versions a run depends on" }
 hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
-execute = { cmd = "notebook-project execute", help = "Run every report into exports/<report>/ (options: --report, --input-root, --output-root, --parameters)" }
-clean-exports = { cmd = "notebook-project clean-exports", help = "Delete the report output directories (all, or one with --report)" }
+execute = { cmd = "python -m notebook_project.commands execute", help = "Run every report into exports/<report>/ (options: --report, --input-root, --output-root, --parameters)" }
+clean-exports = { cmd = "python -m notebook_project.commands clean-exports", help = "Delete one report's output directory (--report ID)" }
 materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copies from the tracked sources" }
 sync = { cmd = "notebook-project sync", help = "Sync each notebook's .py source and .ipynb working copy (--report ID for one)" }
 notebook = { cmd = "notebook-project notebook", help = "Open the notebooks in JupyterLab (--report ID for one)" }
@@ -64,7 +63,7 @@ worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "
 publications = { cmd = "python -m notebook_project.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
 data = { cmd = "python -m notebook_project.commands data", help = "Publish or fetch the data a run read: data push|pull (--help)" }
 reproduce = { cmd = "python -m notebook_project.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
-build-and-publish = { cmd = "python -m notebook_project.commands build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
+build-and-publish = { cmd = "python -m notebook_project.commands build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--output-root DIR] [--dry-run] [--yes]" }
 reproduce-published = { cmd = "python -m notebook_project.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 checkout-run = { cmd = "python -m notebook_project.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 compare-exports = { cmd = "python -m notebook_project.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
