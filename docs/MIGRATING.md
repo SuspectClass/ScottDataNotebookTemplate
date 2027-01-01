@@ -3,7 +3,7 @@
 For projects that copied files from this template, moving to the
 [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far the `project`,
 `provenance`, `authoring`, `commands`, `snapshot`, `storage`, `gdrive`, `reproduction`, `runner`,
-`notebooks` and `devtools` modules exist.** Export files stay copied for now, and need their imports changed (step 3).
+`notebooks`, `devtools` and `export` modules exist.**
 
 ## 1. Add the dependency
 
@@ -39,6 +39,8 @@ that rule to allow this one, as the template's `AGENTS.project.md` does.
 | `run_manifest.py`, `seal.py`, `input_files.py`, `input_sources.py`, `lockcheck.py`, `unredacted.py`, `git_provenance.py` | `civic_notebook_tools.provenance.<same name>` |
 | `report_display.py`, `figures.py`, `report_templates.py`, `deferred_markdown.py`, `table_metadata.py` | `civic_notebook_tools.authoring.<same name>` |
 
+| `report_export.py`, `data_methods_export.py` | `civic_notebook_tools.export.<same name>`; add the `export` extra |
+| `interactive_report.py` | `civic_notebook_tools.export.interactive_report`. Keep a small module whose `InteractiveReport` subclass sets `registry_class`, as the template's does, so notebooks' imports still work. A project that replaced `export_notebook` overrides `export_documents` instead |
 | `baseline_runner.py`, `snapshot_base.py`, `snapshot_cli.py`, `kernel.py`, `temporary.py`, `assets/` | `civic_notebook_tools.snapshot` (see step 5) |
 | `storage/` except `gdrive.py` and `gdrive_google.py`, `link_download.py` | `civic_notebook_tools.storage` (see step 6) |
 | `storage/gdrive.py`, `storage/gdrive_google.py` | `civic_notebook_tools.gdrive` (see step 6) |
@@ -177,9 +179,10 @@ class Registry(ReportRegistry):
         return report
 ```
 
-The template's `TemplateReport`, with its `slug`, `required_templates`, `guide_sections` and `guide_location`, is in
-`src/notebook_project/config.py`. Keep it, and its `Registry`, to write reports as before. That
-`Registry` also has `check_slug`; override it to allow other report file names.
+A report written as Markdown and Word files is the library's `export.report.DocumentReport`, with `slug`,
+`required_templates` and `guide_sections`. The template's `TemplateReport`, in `src/notebook_project/config.py`,
+adds `input_sources` and `guide_location`, and its `Registry` subclasses `DocumentReportRegistry`, which
+has `check_slug`; override it to allow other report file names.
 
 Add to the manifest, instead of rewriting it after sealing:
 
