@@ -137,6 +137,20 @@ not the Python executable, Pandoc, operating system, or fonts. Install Pandoc us
 your platform's documented package installer. An absent Pandoc is a clear export
 failure. Dependency installation may need internet; report execution does not.
 
+### Update the shared library
+
+Shared code comes from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml`
+names its `main` branch, and `poetry.lock` records the exact commit, so installs repeat and the library moves only when
+you ask. To take newer library code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry sync --with notebook,dev   # add `storage` if you publish to Google Drive
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
+
 ## Open and edit the notebook
 
 The tracked source is [notebooks/example_report.py](notebooks/example_report.py),
