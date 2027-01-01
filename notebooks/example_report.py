@@ -51,12 +51,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from notebook_project.analysis import load_inputs, summarize_elections, summarize_precincts
 from notebook_project.config import load_report, location_base
-from notebook_project.figures import FigureManager, configure_style
-from notebook_project.input_files import InputFiles
+from civic_notebook_tools.authoring.figures import FigureManager, configure_style
+from civic_notebook_tools.provenance.input_files import InputFiles
 from notebook_project.interactive_report import InteractiveReport
-from notebook_project.report_display import deferred_markdown, markdown, ReportDisplay, emit
-from notebook_project.table_metadata import Column, Table
-from notebook_project.report_templates import render_markdown_template, render_tagged_markdown_cells
+from civic_notebook_tools.authoring.report_display import deferred_markdown, markdown, ReportDisplay, emit
+from civic_notebook_tools.authoring.table_metadata import Column, Table
+from civic_notebook_tools.authoring.report_templates import render_markdown_template, render_tagged_markdown_cells
 
 project_root = Path(PROJECT_ROOT).resolve()
 notebook_path = project_root / TEMPLATE_NOTEBOOK_PATH
@@ -279,9 +279,9 @@ deferred_markdown(render_markdown_template("summary", globals(), notebook_path=n
 # %% tags=["report_internal"]
 # The guide's "Reproducibility check". It is written only when the run was given the publication to point at
 # (REPRODUCE_PUBLICATION: set `guide_location` in the report's table, see the README), and names the script
-# by a tag, so the guide's text does not change from one commit to the next. The wording is in
-# `reproduce_section`: a project makes it its own.
-from notebook_project.storage.guide import reproduce_section
+# by a tag, so the guide's text does not change from one commit to the next. The wording is the library's:
+# a project that wants its own writes its `reproduce_section` in publishing.py.
+from notebook_project.publishing import reproduce_section
 
 GUIDE_REPRODUCE_REF = "reproduce-v1"  # the tag of this repository that holds the hosted script
 GUIDE_REPRODUCE_SECTION = reproduce_section(REPRODUCE_PUBLICATION, GUIDE_REPRODUCE_REF)

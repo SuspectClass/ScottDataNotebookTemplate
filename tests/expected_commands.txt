@@ -1,0 +1,204 @@
+tool
+
+tool snapshot
+    --project-root | StoreAction | dest=project_root | type=Path
+    --config | StoreAction | dest=config | default=config/reports.toml
+    --kernel-name | StoreAction | dest=kernel_name | help=Jupyter kernel (default: $SNAPSHOT_KERNEL, else the snapshot kernel)
+
+tool snapshot capture
+    path | StoreAction | dest=path | nargs=? | type=Path
+    --report | StoreAction | dest=report | help=Only this report
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git); input hashes are still recorded
+    --cleanup --no-cleanup | BooleanOptionalAction | dest=cleanup | nargs=0 | help=Delete older captures after a successful capture (default: [snapshot.cleanup] enabled, else off)
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+
+tool snapshot verify
+    path | StoreAction | dest=path | nargs=? | type=Path
+
+tool snapshot compare
+    --report | StoreAction | dest=report | help=Compare only this report
+    paths | StoreAction | dest=paths | nargs=* | metavar=BASELINE CANDIDATE | type=Path
+    --output | StoreAction | dest=output | type=Path | help=Write the HTML review here instead of beside the candidate
+    --open | StoreTrueAction | dest=open | nargs=0 | help=Open the generated HTML review in your browser
+
+tool snapshot accept
+    path | StoreAction | dest=path | nargs=? | type=Path
+
+tool snapshot repeat
+    path | StoreAction | dest=path | nargs=? | type=Path
+    --report | StoreAction | dest=report | help=Only this report
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git); input hashes are still recorded
+    --baseline | StoreAction | dest=baseline | type=Path | help=Compare against this snapshot instead of accepted
+    --open | StoreTrueAction | dest=open | nargs=0 | help=Open the generated HTML review in your browser
+    --cleanup --no-cleanup | BooleanOptionalAction | dest=cleanup | nargs=0 | help=Delete older captures after a successful capture (default: [snapshot.cleanup] enabled, else off)
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+
+tool snapshot cleanup
+    --keep-newest --keep | StoreAction | dest=keep_newest | metavar=N | type=int | help=Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)
+    --apply | StoreTrueAction | dest=apply | nargs=0
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=Default: preview only
+    only one of: --apply, --dry-run
+
+tool snapshot help
+    topic | StoreAction | dest=topic | nargs=?
+
+tool execute
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+    --input-root | StoreAction | dest=input_root | type=Path | help=Read the inputs here (default: the report's input_root)
+    --output-root | StoreAction | dest=output_root | type=Path | help=Where report directories go (default: the report's own exports)
+    --no-git | StoreTrueAction | dest=no_git | nargs=0 | help=Do not record Git provenance (for a broken Git)
+    --no-lock-check | StoreTrueAction | dest=no_lock_check | nargs=0 | help=Run even if the installed packages differ from poetry.lock
+    --parameters | StoreAction | dest=parameters | default={} | help=JSON object of declared non-secret report parameters
+    --timeout | StoreAction | dest=timeout | type=int | help=Seconds a notebook cell may run (default: [snapshot] timeout in the config, else the project's)
+
+tool clean-exports
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=The report whose output directory is deleted
+
+tool publications
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    --config | StoreAction | dest=config | type=Path | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Report id (default: the one the location declares)
+
+tool publications push
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder (default: the report's own exports folder)
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the location that declares --report)
+    --allow-dirty | StoreTrueAction | dest=allow_dirty | nargs=0 | help=Publish a run made from an unclean Git tree
+    --strict | StoreTrueAction | dest=strict | nargs=0 | help=Refuse if the folder holds files its manifest does not list
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every published version from being expired by the host (default: on)
+    --replaces | StoreAction | dest=replaces | metavar=OLD_ID | help=Publish over the publication of OLD_ID, the earlier id of a renamed report
+
+tool publications reserve
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications pull
+    --from | StoreAction | dest=source | help=Location name, or a folder (default: the location that declares --report)
+    --to | StoreAction | dest=destination | type=Path | help=New or empty folder to fill
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest; see `snapshots`)
+    --version | StoreAction | dest=version | help=An earlier publication: its version, or its date and time (see `list`)
+
+tool publications list
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest)
+
+tool publications snapshots
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications verify
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --snapshot | StoreAction | dest=snapshot | help=A snapshot folder of a `new` location (default: the newest)
+
+tool publications rollback
+    version | StoreAction | dest=version | help=The publication to restore: its version, or its date and time (see `list`)
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every restored version from being expired by the host (default: on)
+
+tool publications lock
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool publications unlock
+    --at | StoreAction | dest=at | help=Location name, or a folder (default: the location that declares --report)
+
+tool data
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    --config | StoreAction | dest=config | type=Path | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Report id (needed when there are several reports)
+
+tool data push
+    --from | StoreAction | dest=source | type=Path | help=Sealed export folder of the run (default: the report's own exports folder)
+    --to | StoreAction | dest=to | help=Location name, or a folder (default: the `data` of the report's location)
+    --yes | StoreTrueAction | dest=yes | nargs=0 | help=Do not ask for confirmation
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=List what would be uploaded and what is unchanged; write nothing
+    --pin --no-pin | BooleanOptionalAction | dest=pin | nargs=0 | default=True | help=Keep every published version from being expired by the host (default: on)
+
+tool data pull
+    --from | StoreAction | dest=source | help=Location name, or a folder (default: the `data` of the report's location)
+    --to | StoreAction | dest=destination | type=Path | help=New or empty folder to fill (default: the report's data folder)
+    --version | StoreAction | dest=version | help=An earlier data publication: its version, or its date and time
+    --for-publication | StoreAction | dest=publication | metavar=FOLDER | type=Path | help=A pulled publication: fetch the version of the data its manifest's inputs match
+    only one of: --version, --for-publication
+
+tool gdrive-login
+    --write | StoreTrueAction | dest=write | nargs=0 | help=Also allow publishing to Drive (full Drive access instead of read-only)
+    --print-token | StoreTrueAction | dest=print_token | nargs=0 | help=Print a short-lived access token for the saved sign-in instead of signing in (for `GOOGLE_ACCESS_TOKEN` to read a private folder with the reproduce script)
+
+tool gdrive-token
+    --write | StoreTrueAction | dest=write | nargs=0 | help=Also allow publishing to Drive (full Drive access instead of read-only)
+    --print-token | StoreTrueAction | dest=print_token | nargs=0 | default=True | help=Print a short-lived access token for the saved sign-in instead of signing in (for `GOOGLE_ACCESS_TOKEN` to read a private folder with the reproduce script)
+
+tool compare-exports
+    --project-root | StoreAction | dest=project_root | type=Path | help=Explicit project root; defaults to the invocation directory
+    baseline | StoreAction | dest=baseline | type=Path | help=Sealed exports folder to compare against, e.g. a pulled run
+    candidate | StoreAction | dest=candidate | nargs=? | type=Path | help=Sealed exports folder to check (default: the report's own exports folder)
+    --review | StoreAction | dest=review | type=Path | help=Write an HTML review of the differences here
+
+tool reproduce
+    --project-root | StoreAction | dest=project_root | type=Path | help===SUPPRESS==
+    baseline | StoreAction | dest=baseline | type=Path | help=The pulled run (a sealed exports folder)
+    --review | StoreAction | dest=review | type=Path | help=Write an HTML review of any differences here
+    --force | StoreTrueAction | dest=force | nargs=0 | help=Rerun even if this checkout is not what made the run
+    --input-root | StoreAction | dest=input_root | type=Path | help=Read the inputs here (default: download the data the publication names)
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the rerun and downloaded data after an identical result
+
+tool checkout-run
+    --project-root | StoreAction | dest=project_root | type=Path | help===SUPPRESS==
+    baseline | StoreAction | dest=baseline | type=Path | help=The pulled run (a sealed exports folder)
+
+tool build-and-publish
+    --to | StoreAction | dest=to | help=The location to publish to, or a folder (default: the location that declares --report)
+    --report | AppendAction | dest=report | default=[] | help=Report id; needed only when the location does not say which. Repeat to publish several, each to its guide_location
+    --all | StoreTrueAction | dest=all | nargs=0 | help=Every report with a guide_location, one at a time
+    --skip-report | AppendAction | dest=skip_report | default=[] | help=With --all: leave this report out (repeatable)
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --output-root | StoreAction | dest=output_root | type=Path | help=Build into <DIR>/<report id> and publish from there, leaving the report's exports alone
+    --skip-build | StoreTrueAction | dest=skip_build | nargs=0 | help=Publish what is already built, without running the report
+    --no-compare-published | StoreTrueAction | dest=no_compare_published | nargs=0 | help=Do not compare with what the location holds now; publish without that question
+    --no-push-data | StoreTrueAction | dest=no_push_data | nargs=0 | help=Do not publish the input data; check that the published data holds the run's inputs
+    --no-check-reproduce | StoreTrueAction | dest=no_check_reproduce | nargs=0 | help=Do not pull the publication back and rerun it
+    --allow-extra-files | StoreTrueAction | dest=allow_extra_files | nargs=0 | help=Publish although the exports folder has files the run did not record (they are not sent)
+    --dir | StoreAction | dest=dir | help=Pull into this new folder for the rerun (kept only with --keep)
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the copy pulled for the rerun, and the rerun
+    --dry-run | StoreTrueAction | dest=dry_run | nargs=0 | help=Run the checks and print the steps, change nothing
+    --yes | StoreTrueAction | dest=yes | nargs=0 | help=Ask nothing, and publish even if nothing changed
+
+tool reproduce-published
+    --from | StoreAction | dest=source | help=The location to pull from, or a folder
+    --report | StoreAction | dest=report | help=Report id; needed only when the location does not say which
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --dir | StoreAction | dest=dir | help=Pull into this new or empty folder, not a temporary one; deleted unless --keep
+    --keep | StoreTrueAction | dest=keep | nargs=0 | help=Keep the pulled copy and the rerun, and print where they are
+
+tool materialize
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+    --destination | StoreAction | dest=destination | type=Path | help=Default: beside the report's source, as .ipynb
+
+tool sync
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+
+tool notebook
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+    --config | StoreAction | dest=config | default=config/reports.toml | help=Report config, relative to the project root (default: config/reports.toml)
+    --report | StoreAction | dest=report | help=Only this report (default: every configured report)
+
+tool vscode
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool hygiene
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool versions
+    --project-root | StoreAction | dest=project_root | type=Path | help=Project root (default: the current directory)
+
+tool worktree-remove
+    target | StoreAction | dest=target | metavar=NAME_OR_PATH | help=a folder under .claude/worktrees, or a path
+    --force | StoreTrueAction | dest=force | nargs=0 | help=remove even with uncommitted changes
+    --delete-branch | StoreTrueAction | dest=delete_branch | nargs=0 | help=also run git branch -d on its branch

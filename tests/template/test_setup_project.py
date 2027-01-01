@@ -8,14 +8,14 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts/setup_project.py"
 ROOT = SCRIPT.parents[1]
 
 
-HOSTED = ("scripts/bootstrap.sh", "scripts/bootstrap.py", "src/notebook_project/storage/bootstrap.py")
+HOSTED = ("scripts/bootstrap.sh", "scripts/bootstrap.py", "src/notebook_project/publishing.py")
 
 
 def clone(tmp_path, remote="https://example.invalid/template.git"):
     project = tmp_path / "project"
     (project / "scripts").mkdir(parents=True)
     (project / "docs").mkdir()
-    (project / "src/notebook_project/storage").mkdir(parents=True)
+    (project / "src/notebook_project").mkdir(parents=True)
     shutil.copy(SCRIPT, project / "scripts/setup_project.py")
     for name in ("pyproject.toml", "README.md", "README.project.md", "AGENTS.md", "AGENTS.project.md",
                  "docs/FEATURES.md", *HOSTED):
@@ -98,6 +98,9 @@ def test_setup_removes_the_template_only_tests_and_keeps_the_others(tmp_path):
     assert run_setup(project).returncode == 0
     assert not (project / "tests/template").exists()
     assert (project / "tests/test_kept.py").exists()
+    pyproject = (project / "pyproject.toml").read_text()
+    assert "update-expected" not in pyproject and "# template only" not in pyproject
+    assert "check-static" in pyproject
 
 
 def test_setup_refuses_a_clone_in_a_path_with_a_space(tmp_path):

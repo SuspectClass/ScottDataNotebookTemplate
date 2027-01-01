@@ -757,6 +757,40 @@ files = [
 ]
 
 [[package]]
+name = "civic-notebook-tools"
+version = "0.1.0"
+description = "Tools for reproducible data notebooks"
+optional = false
+python-versions = ">=3.11"
+groups = ["main"]
+files = []
+develop = false
+
+[package.dependencies]
+ipykernel = {version = ">=6.29,<8", optional = true}
+ipython = {version = ">=8,<10", optional = true}
+jupytext = {version = ">=1.17,<2", optional = true}
+matplotlib = {version = ">=3.9,<4", optional = true}
+nbconvert = {version = ">=7.16,<8", optional = true}
+nbformat = {version = ">=5.10,<6", optional = true}
+papermill = {version = ">=2.6,<3", optional = true}
+pillow = {version = ">=10", optional = true}
+
+[package.extras]
+authoring = ["ipython (>=8,<10)", "matplotlib (>=3.9,<4)", "nbformat (>=5.10,<6)"]
+export = ["ipython (>=8,<10)", "nbconvert (>=7.16,<8)", "nbformat (>=5.10,<6)"]
+gdrive = ["google-api-python-client (>=2,<3)", "google-auth-oauthlib (>=1,<2)"]
+notebooks = ["jupytext (>=1.17,<2)", "nbformat (>=5.10,<6)"]
+runner = ["jupytext (>=1.17,<2)"]
+snapshot = ["ipykernel (>=6.29,<8)", "jupytext (>=1.17,<2)", "papermill (>=2.6,<3)", "pillow (>=10)"]
+
+[package.source]
+type = "git"
+url = "https://github.com/SuspectClass/CivicNotebookTools.git"
+reference = "main"
+resolved_reference = "7b75acbfad6ba3d0ec99b8da15c409ad74b944b0"
+
+[[package]]
 name = "click"
 version = "8.5.1"
 description = "Composable command line interface toolkit"
@@ -4121,6 +4155,48 @@ pygments = ">=2.15"
 dev = ["argcomplete", "asynctest ; python_version < \"3.11\"", "attrs (>=23.1)", "coverage (>=7.5)", "hypothesis (>=6.75)", "mock", "numpy (>=1.26)", "pexpect (>=4.9)", "pytest-xdist (>=3.5)", "pyyaml", "requests", "setuptools", "xmlschema"]
 
 [[package]]
+name = "pytest-datadir"
+version = "1.9.0"
+description = "pytest plugin for test data directories and files"
+optional = false
+python-versions = ">=3.11"
+groups = ["dev"]
+files = [
+    {file = "pytest_datadir-1.9.0-py3-none-any.whl", hash = "sha256:e8b071cc486deee3cc5d8fc24c41735396d1ced2e75bbb85d15b6e67b8b41acb"},
+    {file = "pytest_datadir-1.9.0.tar.gz", hash = "sha256:1e81f37069571fe283b58d8c14386898b62e54543654b6b5335d74313c16b1af"},
+]
+
+[package.dependencies]
+pytest = ">=7.0"
+
+[package.extras]
+dev = ["pre-commit", "pytest-datadir[testing]"]
+testing = ["pytest", "tox"]
+
+[[package]]
+name = "pytest-regressions"
+version = "2.11.0"
+description = "Easy to use fixtures to write regression tests."
+optional = false
+python-versions = ">=3.10"
+groups = ["dev"]
+files = [
+    {file = "pytest_regressions-2.11.0-py3-none-any.whl", hash = "sha256:fcb2bbcfb2fda256624d434c88cb1e4003667b7e078ee4084887cf839bbdf831"},
+    {file = "pytest_regressions-2.11.0.tar.gz", hash = "sha256:d4a86092f979eb25d2403c51b2b61039781c4c7c7a364a56b9fa838872a650f7"},
+]
+
+[package.dependencies]
+pytest = ">=6.2.0"
+pytest-datadir = ">=1.7.0"
+pyyaml = "*"
+
+[package.extras]
+dataframe = ["numpy", "pandas"]
+dev = ["matplotlib", "mypy", "numpy", "pandas", "pillow", "pre-commit", "pyarrow", "restructuredtext-lint", "tox"]
+image = ["numpy", "pillow"]
+num = ["numpy", "pandas"]
+
+[[package]]
 name = "python-dateutil"
 version = "4.0.0"
 description = "Extensions to the standard Python datetime module"
@@ -5183,4 +5259,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11.5"
-content-hash = "9ddc95186bb2661260f7061d8708d4d66d43906c2185bba3127412179133e419"
+content-hash = "abce70ddb189727e6622a850635ca28bac12da99dbde02464b4b050e0518394e"

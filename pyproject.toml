@@ -8,11 +8,12 @@ dependencies = [
   "pandas>=2.2,<4", "matplotlib>=3.9,<4", "nbformat>=5.10,<6",
   "nbconvert>=7.16,<8", "jupytext>=1.17,<2", "papermill>=2.6,<3",
   "ipykernel>=6.29,<8", "ipython>=8,<10",
+  "civic-notebook-tools[authoring,export,notebooks,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@main",
 ]
 
 [project.scripts]
-notebook-project = "notebook_project.cli:main"
-snapshot = "notebook_project.snapshot_cli:main"
+notebook-project = "notebook_project.commands:main"
+snapshot = "notebook_project.commands:snapshot"
 
 [tool.poetry]
 packages = [{ include = "notebook_project", from = "src" }]
@@ -33,6 +34,7 @@ mypy = ">=1.13,<2"
 ruff = ">=0.14,<1"
 poethepoet = ">=0.37,<1"
 pre-commit = ">=3.2,<5"
+pytest-regressions = ">=2.7,<3"
 
 [build-system]
 requires = ["poetry-core>=2,<3"]
@@ -42,31 +44,31 @@ build-backend = "poetry.core.masonry.api"
 lint = { cmd = "ruff check .", help = "Ruff lint checks" }
 lint-fix = { cmd = "ruff check --fix .", help = "Ruff lint checks, applying automatic fixes" }
 typecheck = { cmd = "mypy src/notebook_project notebooks", help = "MyPy type check" }
+update-expected = { cmd = "pytest tests/template/test_expected_outputs.py --regen-all", help = "Rewrite the expected copies of the example reports, then review `git diff tests/template`" }  # template only
 check-static = { sequence = ["lint", "typecheck"], help = "Lint and type check (the pre-commit hook runs this)" }
 test = { cmd = "pytest", help = "Run the unit tests" }
-smoke = { cmd = "notebook-project smoke", help = "Run every report end to end in a fresh kernel" }
-check = { sequence = ["check-static", "test", "hygiene", "smoke"], help = "Static checks, tests, hygiene and smoke run (the pre-push hook runs this)" }
+check = { sequence = ["check-static", "test", "hygiene"], help = "Static checks, tests and hygiene (the pre-push hook runs this)" }
 check-full = { sequence = ["check", { cmd = "snapshot repeat" }], help = "check, then a snapshot repeat against the accepted baseline" }
-versions = { cmd = "notebook-project versions", help = "Print the Python, package and tool versions a run depends on" }
-hygiene = { cmd = "notebook-project hygiene", help = "Check that generated or private files are not tracked by Git" }
-execute = { cmd = "notebook-project execute", help = "Run every report into exports/<report>/ (options: --report, --input-root, --output-root, --parameters)" }
-clean-exports = { cmd = "notebook-project clean-exports", help = "Delete the report output directories (all, or one with --report)" }
-materialize = { cmd = "notebook-project materialize", help = "Create the local .ipynb working copies from the tracked sources" }
-sync = { cmd = "notebook-project sync", help = "Sync each notebook's .py source and .ipynb working copy (--report ID for one)" }
-notebook = { cmd = "notebook-project notebook", help = "Open the notebooks in JupyterLab (--report ID for one)" }
-vscode = { cmd = "notebook-project vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
+versions = { cmd = "python -m notebook_project.commands versions", help = "Print the Python, package and tool versions a run depends on" }
+hygiene = { cmd = "python -m notebook_project.commands hygiene", help = "Check that generated or private files are not tracked by Git" }
+execute = { cmd = "python -m notebook_project.commands execute", help = "Run every report into exports/<report>/ (options: --report, --input-root, --output-root, --parameters)" }
+clean-exports = { cmd = "python -m notebook_project.commands clean-exports", help = "Delete one report's output directory (--report ID)" }
+materialize = { cmd = "python -m notebook_project.commands materialize", help = "Create the local .ipynb working copies from the tracked sources" }
+sync = { cmd = "python -m notebook_project.commands sync", help = "Sync each notebook's .py source and .ipynb working copy (--report ID for one)" }
+notebook = { cmd = "python -m notebook_project.commands notebook", help = "Open the notebooks in JupyterLab (--report ID for one)" }
+vscode = { cmd = "python -m notebook_project.commands vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
 integration = { cmd = "pytest -o addopts= -m integration tests/test_notebook.py", help = "Opt-in integration test (set NOTEBOOK_INPUT_ROOT first)" }
 enable-hooks = { cmd = "pre-commit install", help = "Install the Git hooks in this clone" }
-worktree-remove = { cmd = "python -m notebook_project.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
-publications = { cmd = "python -m notebook_project.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
-data = { cmd = "python -m notebook_project.storage.data_cli", help = "Publish or fetch the data a run read: data push|pull (--help)" }
-reproduce = { cmd = "python -m notebook_project.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
-build-and-publish = { cmd = "python -m notebook_project.publish_cli build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--dry-run] [--yes]" }
-reproduce-published = { cmd = "python -m notebook_project.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
-checkout-run = { cmd = "python -m notebook_project.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
-compare-exports = { cmd = "python -m notebook_project.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
-gdrive-login = { cmd = "python -m notebook_project.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
-gdrive-token = { cmd = "python -m notebook_project.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
+worktree-remove = { cmd = "python -m notebook_project.commands worktree-remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
+publications = { cmd = "python -m notebook_project.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback|reserve (--help)" }
+data = { cmd = "python -m notebook_project.commands data", help = "Publish or fetch the data a run read: data push|pull (--help)" }
+reproduce = { cmd = "python -m notebook_project.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--input-root DIR] [--keep] [--review FILE] [--force]" }
+build-and-publish = { cmd = "python -m notebook_project.commands build-and-publish", help = "Rebuild and publish reports, checking each step: build-and-publish [--to LOCATION | --all] [--output-root DIR] [--dry-run] [--yes]" }
+reproduce-published = { cmd = "python -m notebook_project.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
+checkout-run = { cmd = "python -m notebook_project.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
+compare-exports = { cmd = "python -m notebook_project.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
+gdrive-login = { cmd = "python -m notebook_project.commands gdrive-login", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
+gdrive-token = { cmd = "python -m notebook_project.commands gdrive-login --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 snapshot = { cmd = "snapshot", help = "Baseline tool: capture, repeat, compare, accept, verify, cleanup (poe snapshot help)" }
 
 [tool.ruff.lint]

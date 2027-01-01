@@ -3,13 +3,13 @@ from dataclasses import replace
 
 import pytest
 
-from notebook_project.input_sources import COLUMNS
-from notebook_project.run_manifest import file_digest, read_manifest, write_manifest
+from civic_notebook_tools.provenance.input_sources import COLUMNS
+from civic_notebook_tools.provenance.run_manifest import file_digest, read_manifest, write_manifest
 
 
 @pytest.fixture
 def run(adapter, tmp_path, monkeypatch):
-    """The adapter's report reading one file, with seal_exports standing in for the seal."""
+    """The adapter's report reading one file, with a stand-in for the seal."""
     report, parameters = next(iter(adapter.members.values()))
     label = next(iter(adapter.members))
     data = tmp_path / "data"
@@ -19,8 +19,7 @@ def run(adapter, tmp_path, monkeypatch):
     exports = tmp_path / "exports-under-test"
     exports.mkdir()
     write_manifest(exports, {"status": "unsealed", "inputs": {"a.csv": file_digest(data / "a.csv")}})
-    monkeypatch.setattr("notebook_project.snapshot_adapter.seal_exports",
-                        lambda adapter, label, folder: read_manifest(folder) or {})
+    monkeypatch.setattr(adapter, "seal", lambda label, folder: read_manifest(folder) or {})
 
     def seal(table="input_sources.csv"):
         adapter.members[label] = (replace(report, input_sources=table), parameters)

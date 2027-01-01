@@ -16,8 +16,8 @@ These conventions apply throughout this repository. Keep project-specific setup,
 
 ## Project guidance
 
-- Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, smoke expectations, and docs. Name a figure or table only where the notebook renders it.
-- Do not add a runtime dependency on sibling repositories or on the template.
+- Keep report ID, parameters and required templates aligned across `config/reports.toml`, notebook source, helpers, test expectations, and docs. Name a figure or table only where the notebook renders it.
+- Do not add a runtime dependency on sibling repositories or on the template. The exception is the CivicNotebookTools library, taken from its `main` branch in `pyproject.toml`, with `poetry.lock` recording the commit.
 - Keep wording and design decisions (layout, captions, titles, prose) in the notebook, and reusable, unit-testable logic in libraries. Where practical, keep reusable logic general, so it could be contributed back to the template.
 
 ## Features from the template
@@ -67,7 +67,7 @@ Then tell the user what is left to do in VS Code: install the extensions `poe vs
 - Execute notebooks from beginning to end in fresh kernels. Do not depend on cell execution history, variables left from a prior run, unsaved outputs, or automatic module reloads.
 - Resolve input roots, output roots, and report configuration explicitly. Keep derived parameters after Papermill's `parameters` cell; that cell contains independent literal defaults only and is the one place a default lives; `config/reports.toml` lists only a report's differences (a variant of a report is another report). Document override precedence.
 - Keep execution offline by default against saved inputs. Separate fetching or refreshing external data from report execution. Never silently substitute current API responses or changed remote files for a historical snapshot.
-- Keep original input bytes and reviewed supplementary inputs unchanged and available outside the run. Runs and snapshots read them in place and record their hashes. Read every input through `InputFiles` (`notebook_project.input_files`): the notebook is the one source of which files a run used, and a file read any other way is not in the manifest. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
+- Keep original input bytes and reviewed supplementary inputs unchanged and available outside the run. Runs and snapshots read them in place and record their hashes. Read every input through `InputFiles` (`civic_notebook_tools.provenance.input_files`): the notebook is the one source of which files a run used, and a file read any other way is not in the manifest. Record how authorized users can obtain the exact snapshots; hashes alone cannot recover data.
 - Record effective non-secret parameters, the Git revision, whether the working tree was clean (anything differing from HEAD: modified, staged or untracked non-ignored files) with the changed files, input and lockfile hashes, tool versions, and artifact inventory. Warn when a run starts from an unclean tree: its results cannot necessarily be reproduced from the revision alone.
 - Make date windows, timezone, units, random seeds, and ordering rules explicit. State numeric tolerances and platform/rendering limitations. Do not promise byte-identical results across environments without evidence.
 
@@ -101,8 +101,8 @@ Then tell the user what is left to do in VS Code: install the extensions `poe vs
 - To check a change that should not alter the output, commit it and run `poetry run poe snapshot repeat` (`--report <id>` for one report). Report every difference from the accepted baseline, blank-line-only ones included, and ask before accepting. The capture includes uncommitted edits, so start from a clean tree, and it can delete older captures (see cleanup above; `--no-cleanup` keeps them). Skip it for changes that cannot affect the output, such as docs, tests and plans. While still writing, it is enough to run `poe execute --report <id> --output-root <new folder>` before and after a change and compare the two report folders with `poe compare-exports <before> <after>`.
 - Compare the report content, tables, figures and every file the run wrote. Keep provenance differences distinct from analytical differences. Normalize only documented incidental variation; do not relax tolerances or exclusions to conceal a substantive regression.
 - Avoid raw DOCX ZIP-byte comparison. Use the configured content/structure checks and inspect layout for material export changes. Markdown is the primary narrative review surface.
-- Use focused unit tests for reusable logic and failure contracts, plus a fresh-kernel synthetic smoke run for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
-- `check-static` means Ruff/MyPy; `check` adds unit tests and synthetic smoke without private inputs or a local baseline. `check-full` adds the configured local baseline repeat. Inspect actual task definitions before invoking them.
+- Use focused unit tests for reusable logic and failure contracts, plus a snapshot comparison for execution/export. Keep private-data integration tests explicit. Do not duplicate a costly notebook run when an existing check already covers the same behavior.
+- `check-static` means Ruff/MyPy; `check` adds unit tests and hygiene without private inputs or a local baseline; it does not run the reports. `check-full` adds the configured local baseline repeat. Inspect actual task definitions before invoking them.
 - When you replace the example's data, validate your real input contract: update the checks to your required columns, types and expected counts, and run the project's documented checks against them.
 - Report actual checks and results, skipped checks and why, expected output changes, and remaining limitations. Never describe successful execution alone as proof that outputs are unchanged.
 

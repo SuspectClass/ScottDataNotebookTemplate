@@ -18,6 +18,12 @@ a separately versioned shared package, a template generator, live API adapters,
 redaction, remote storage of baselines (publishing a run is built in: README), Zenodo releases, statistical/modeling stacks, PDF output,
 strict typing or schema frameworks, and formatter adoption.
 
+**Experiment (branch `test/library`):** the report registry, the run-provenance modules and the
+authoring modules (display, figures, tables, Markdown templates), the snapshot tool and publication storage, with
+Google Drive, come from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) instead
+of this repository. `pyproject.toml` pins it to a commit, which `poetry.lock` records, so change the
+pin to take new library code. Replace the commit with a release tag once the library has releases.
+
 ## What "reproducible" means
 
 The same input bytes (identified by hash), code, effective configuration, and documented

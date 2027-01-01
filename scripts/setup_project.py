@@ -12,7 +12,7 @@ import sys
 
 TEMPLATE_REPOSITORY = 'SuspectClass/ScottDataNotebookTemplate'
 # The files that name the repository the one-line "reproduce from nothing" command fetches its script from.
-HOSTED_FILES = ('scripts/bootstrap.sh', 'scripts/bootstrap.py', 'src/notebook_project/storage/bootstrap.py')
+HOSTED_FILES = ('scripts/bootstrap.sh', 'scripts/bootstrap.py', 'src/notebook_project/publishing.py')
 
 
 def git_output(root, *args):
@@ -81,8 +81,13 @@ def adopt_project_files(root, name):
 
 
 def remove_template_tests(root):
-    """Delete tests/template/: tests of the template itself (like this script) mean nothing in a project."""
+    """Delete tests/template/: tests of the template itself (like this script) mean nothing in a project.
+
+    The Poe tasks that run them go too: the lines of pyproject.toml marked "# template only".
+    """
     shutil.rmtree(root / 'tests' / 'template', ignore_errors=True)
+    pyproject = root / 'pyproject.toml'
+    pyproject.write_text(re.sub(r'(?m)^.*# template only\n', '', pyproject.read_text()))
 
 
 def main():

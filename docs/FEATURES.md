@@ -12,8 +12,11 @@ A project that takes features records them in its own `docs/VENDORED_FEATURES.md
 
 ## Updating a feature in another project
 
-Features are copied, not installed. There is no shared package, and no project
-depends on this repository at runtime ([DESIGN.md](DESIGN.md)).
+Features are copied, not installed, and no project depends on this repository at runtime
+([DESIGN.md](DESIGN.md)). The exception on this experimental branch: the `registry`, `manifest`,
+`display`, `figures`, `templates`, `exporter`, `table-metadata` and `snapshots` features, and the storage and Google
+Drive parts of `publish`, come from the CivicNotebookTools library, and features that depend on them need it
+installed ([MIGRATING.md](MIGRATING.md) says how to switch).
 
 1. Add the template as a remote and fetch it:
    ```bash
@@ -66,7 +69,7 @@ the baselines feature" means the feature with that ID (or name).
 | `exporter` | Report exporter | Markdown, DOCX, images and tables from a notebook's run | [7](#7-report-exporter) |
 | `baselines` | **Repeatable baselines (`snapshot`)** | Capture, compare, review and accept report outputs | [8](#8-repeatable-baselines-snapshot) |
 | `notebook-sync` | Notebook source sync | Jupytext percent source plus working notebooks | [9](#9-notebook-source-sync) |
-| `checks` | Checks, hooks and CI | Static checks, tests, smoke run, hygiene | [10](#10-checks-hooks-and-ci) |
+| `checks` | Checks, hooks and CI | Static checks, tests, hygiene | [10](#10-checks-hooks-and-ci) |
 | `setup` | Project setup | One-command setup of a cloned project | [11](#11-project-setup) |
 | `agent-instructions` | Agent instructions | Reproducibility conventions for coding agents | [12](#12-agent-instructions-and-design-docs) |
 | `table-metadata` | Table metadata | Declare a published table's columns once; validate and document them | [13](#13-table-metadata) |
@@ -93,10 +96,11 @@ project is a Git worktree (`shared_root`, `location_base`); the README describes
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/config.py`, `pkg/ignore_patterns.py` |
+| Library | `civic_notebook_tools.project` (with `ignore_patterns`: `.DS_Store` and `._*` are never inputs or outputs) |
+| Copy, then edit | `pkg/config.py` (`TemplateReport`, the library's `DocumentReport` with the input sources and guide location, and this project's subclass of `DocumentReportRegistry`) |
 | Project-owned | `config/reports.toml` (your reports; keep the `[snapshot]` table) |
 | Tests | `tests/test_registry.py`, `tests/test_runner.py` (covers loading), `tests/test_worktree.py` |
-| Dependencies | none (standard library) |
+| Dependencies | `civic-notebook-tools[runner]` |
 
 To add a report: add one `[reports.<id>]` table and its notebook. No other edit is
 needed, including for snapshots.
@@ -105,25 +109,26 @@ needed, including for snapshots.
 
 Runs a report in a temporary directory through `BaselineRunner.execute_run` (the code a snapshot
 capture uses), which executes the tracked Jupytext source with Papermill in a temporary kernel
-spec, exports the report and seals the exports with a manifest (`pkg/seal.py`). Only when the run
+spec, exports the report and seals the exports with a manifest (`civic_notebook_tools.provenance.seal`). Only when the run
 has succeeded are its files copied into `<output_root>/<report id>/` and the manifest copied in
 last. The manifest holds no absolute paths: parameters, Git state, input hashes, lock and tool
 versions and a `complete`/`mixed`/`failed` status. The run refuses to start when the installed
-packages differ from `poetry.lock`.
+packages differ from `poetry.lock`. A project changes how a run goes by overriding methods of its
+`Runner` subclass.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/runner.py`, `pkg/cli.py`, `pkg/temporary.py` |
+| Library | `civic_notebook_tools.runner` (the run and the `execute` and `clean-exports` commands), `civic_notebook_tools.snapshot.temporary` |
+| Copy, then edit | `pkg/runner.py` (the project's subclass of `Runner`), `ProjectRun` in `pkg/commands.py` |
 | Project-owned | `[project.scripts]` and `[tool.poe.tasks]` in `pyproject.toml` |
 | Tests | `tests/test_runner.py`, `tests/test_notebook.py` (opt-in integration) |
-| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (including `pkg/seal.py` and `pkg/lockcheck.py`) |
-| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel` |
+| Depends on | 1 Report registry, 3 Kernel, 7 Exporter, 8 Snapshots (`execute_run` and the adapter), 15 Run manifest (the library's `seal` and `lockcheck`) |
+| Python packages | `civic-notebook-tools[runner]` |
 
-Commands: `poetry run poe execute | clean-exports | materialize | sync | notebook | smoke | hygiene | versions | vscode`
-(the `notebook-project` script). `execute` refuses a notebook whose `REPORT_ID`, `OUTPUT_ROOT` or
-`TEMPLATE_NOTEBOOK_PATH` default points at another report.
-
-`pkg/cli.py` also holds `smoke` and `hygiene` (see feature 10); take the whole file.
+Commands: `poetry run poe execute | clean-exports` (`python -m notebook_project.commands`, also installed
+as the `notebook-project` script). `execute` runs every report unless `--report` names one, and refuses a notebook
+whose `REPORT_ID`, `OUTPUT_ROOT` or `TEMPLATE_NOTEBOOK_PATH` default points at another report.
+`clean-exports` needs `--report`.
 
 ## 3. Local kernel with network guard
 
@@ -132,7 +137,7 @@ accidentally reach the network. It is an accident guard, not a security sandbox.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/kernel.py` |
+| Library | `civic_notebook_tools.snapshot.kernel` |
 | Used by | 2 Notebook runner, 8 Snapshots (both write a kernel spec pointing at it) |
 | Dependencies | `ipykernel` |
 
@@ -145,11 +150,10 @@ named previews publish a numbered table when given a name.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_display.py` |
-| Tests | `tests/test_report_display.py` |
+| Library | `civic_notebook_tools.authoring.report_display`, with its tests |
 | Depends on | 1 Report registry |
-| Python packages | `pandas` (tables and Styler tables) |
-| Used in notebooks as | `from notebook_project.report_display import markdown, ReportDisplay, emit` |
+| Dependencies | `civic-notebook-tools[authoring]`; `pandas` for tables (Styler tables also need `jinja2`) |
+| Used in notebooks as | `from civic_notebook_tools.authoring.report_display import markdown, ReportDisplay, emit` |
 
 ## 5. Figure manager
 
@@ -160,10 +164,9 @@ rejected at export.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/figures.py` |
-| Tests | `tests/test_figures.py` |
+| Library | `civic_notebook_tools.authoring.figures`, with its tests |
 | Depends on | 1, 4, 15 Run manifest (a figure written outside a full run marks the output directory `mixed`) |
-| Python packages | `matplotlib` |
+| Dependencies | `civic-notebook-tools[authoring]` |
 
 ## 6. Markdown templates and data guide
 
@@ -174,8 +177,9 @@ a later cell (a summary near the top that needs later numbers), and
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_templates.py`, `pkg/deferred_markdown.py` (slots; the `deferred_markdown()` call itself is in `pkg/report_display.py`) |
-| Tests | `tests/test_report_templates.py`, `tests/test_deferred_markdown.py` |
+| Library | `civic_notebook_tools.authoring.report_templates`, `civic_notebook_tools.authoring.deferred_markdown` (slots; the `deferred_markdown()` call itself is in `civic_notebook_tools.authoring.report_display`), with their tests |
+| Tests | `tests/test_deferred_markdown.py` (slots in an export; needs feature 7) |
+| Dependencies | `civic-notebook-tools[authoring]` |
 | Depends on | 4 Display contract (for deferred slots) |
 
 Conventions for the cells are in [AGENTS.project.md](../AGENTS.project.md) (Report and export
@@ -191,10 +195,11 @@ every file written. The report files (and the guide's, when it has one) are chec
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/report_export.py`, `pkg/data_methods_export.py` (the one Pandoc call, DOCX finishing and the guide's Title style), `pkg/interactive_report.py` (export from a notebook session; uses IPython) |
-| Tests | `tests/test_report_export.py`, `tests/test_data_methods_export.py`, `tests/test_interactive_report.py` |
-| Depends on | 1, 4, 6 (including `pkg/deferred_markdown.py`), 15 Run manifest (for `pkg/interactive_report.py`) |
-| Python packages | `nbconvert`; `ipython` for the interactive session (`ipykernel` brings it) |
+| Library | `civic_notebook_tools.export`: `report_export`, `data_methods_export` (the one Pandoc call, DOCX finishing and the guide's Title style), `interactive_report` (export from a notebook session) and `report` (the report fields), with their tests |
+| Copy, then edit | `pkg/interactive_report.py` (the session with this project's registry; override `export_documents` to change the files), `TemplateReport` in `pkg/config.py` |
+| Tests | `tests/test_export_wiring.py` |
+| Depends on | 1, 4, 6, 15 Run manifest (for the interactive session) |
+| Python packages | `civic-notebook-tools[export]` |
 | External tool | Pandoc, for DOCX |
 
 ## 8. Repeatable baselines (`snapshot`)
@@ -225,36 +230,35 @@ may override to add what describes the run (such as a manifest) so every run has
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/baseline_runner.py`, `pkg/ignore_patterns.py`, `pkg/assets/diff2html.min.js`, `pkg/assets/diff2html.min.css`, `pkg/assets/DIFF2HTML-LICENSE.txt` |
-| Copy as is (wiring) | `pkg/snapshot_cli.py`, `pkg/temporary.py`, `pkg/snapshot_base.py` (shared behavior: saved config layout, verification, comparison-policy check, input-drift warning), `pkg/snapshot_adapter.py` (binds it to the template's report registry) |
+| Library | `civic_notebook_tools.snapshot` (the `snapshot` extra) and `civic_notebook_tools.commands` |
+| Copy as is (wiring) | `pkg/commands.py` (the command groups the project takes), `pkg/snapshot_adapter.py` (binds the library's adapter to the project's report registry) |
 | Project-owned | `config/reports.toml` (reports, the `[snapshot]` comparison policy and the optional `[snapshot.cleanup]` retention setting and `directory`, where captures are kept) |
 | Ignore rules | `/.snapshots/` and `.snapshot-work-*/` in `.gitignore` |
-| Script entry | `snapshot = "notebook_project.snapshot_cli:main"` in `[project.scripts]` |
+| Script entry | `snapshot = "notebook_project.commands:snapshot"` in `[project.scripts]` |
 | Poe task | `check-full = ["check", {cmd = "snapshot repeat"}]` |
-| Tests | `tests/test_snapshot.py`, `tests/test_snapshot_base.py`, `tests/test_snapshot_cleanup.py` |
+| Tests | `tests/test_snapshot.py` (the wiring; the tool is tested in the library) |
 | Agent rules | "Baselines and validation" section of `AGENTS.project.md` |
-| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest (`pkg/git_provenance.py`) |
-| Python packages | `papermill`, `jupytext`, `nbformat`, `ipykernel`, `matplotlib` (brings Pillow, used for PNG pixel comparison) |
+| Depends on | 1 Registry, 3 Kernel, 7 Exporter (and through it 4 and 6), 15 Run manifest |
+| Python packages | those of the `snapshot` extra |
 
 Notes for adopters:
 
-- `baseline_runner.py` is the copied core and should stay recognizable; its template
-  patches are commented where they are made.
 - An existing capture is verified against the exports its manifest records, so code that requires a new export can
   still be compared with it. `capture` and `accept` call `verify(..., complete=True)`, which requires every export
   the code requires; an adapter that overrides `verify` must pass `complete` through.
-- `snapshot_adapter.py` reads the registry, so a project that uses the registry feature
-  normally does not edit it. A project with its own configuration format replaces it:
-  write a `snapshot_adapter.py` whose `SnapshotAdapter` subclasses `SnapshotBase`, reads
-  its own config (use `parse_snapshot_settings` for the `[snapshot]` table), and supplies
-  the members listed in the `SnapshotBase` docstring. Override
-  `kernel_module` and `kernel_environment` if your kernel entry point differs; a capture keeps
-  the kernel spec it ran with. Report ids must not clash with the capture's fixed names
-  (`project`, `jupyter`, `manifest.json` ...; `check_report_ids`). `snapshot_cli.py` imports
-  `SnapshotAdapter` from `.snapshot_adapter`, so keep those names.
+- A project that uses the registry feature sets `registry_class` on its adapter and needs nothing
+  else. A project with its own configuration format subclasses the library's
+  `snapshot.base.SnapshotBase` instead, reads its own config (use `parse_snapshot_settings` for
+  the `[snapshot]` table), supplies the members listed in the `SnapshotBase` docstring, and sets
+  that class as `adapter_class` in `commands.py`. Override `kernel_module` and
+  `kernel_environment` if your kernel entry point differs; a capture keeps the kernel spec it ran
+  with. Report ids must not clash with the capture's fixed names (`project`, `jupyter`,
+  `manifest.json` ...; `check_report_ids`). Name a report's files yourself in `report_files_for`.
+- To change a command or add an option, override the method of the same name, or
+  `configure_<command>`, in the `SnapshotCommands` subclass in `commands.py`.
 - If your project needs a different setting (kernel name, extra ignored package
   fields, ignored table columns, a review warning), override the matching hook in a
-  subclass instead of editing the copied core.
+  subclass instead of copying the library's code.
 - An existing project that already has an older baseline runner: bring every
   file above, then run `poetry run poe snapshot capture` and `accept` to start a new
   baseline. Old capture layouts are not migrated.
@@ -272,30 +276,36 @@ local, ignored files.
 | Copy as is | `jupytext.toml` |
 | Project-owned | `notebooks/` (your notebooks) |
 | Ignore rules | `*.ipynb` in `.gitignore` |
-| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` (commands in `pkg/cli.py`, feature 2) |
-| Python packages | `jupytext`; the `notebook` group adds `jupyterlab` |
+| Library | `civic_notebook_tools.notebooks` (the `materialize`, `sync`, `notebook` and `vscode` commands) |
+| Copy, then edit | `ProjectNotebooks` in `pkg/commands.py` (the report registry, and any different kernel name or VS Code settings) |
+| Poe tasks | `materialize`, `sync`, `notebook`, `vscode` in `pyproject.toml` |
+| Tests | `tests/test_several_reports.py` (the wiring; the commands are tested in the library) |
+| Depends on | 1 Report registry |
+| Python packages | `civic-notebook-tools[notebooks]`; the `notebook` group adds `jupyterlab` |
 
 `poetry run poe vscode` sets up VS Code for the checkout; see "Using VS Code" in the README.
 
 | Role | Files |
 | --- | --- |
-| Code | `vscode`, `VSCODE_SETTINGS` and `VSCODE_EXTENSIONS` in `pkg/cli.py` (feature 2) |
-| Tests | `tests/test_vscode.py` |
+| Library | `NotebookCommands` in `civic_notebook_tools.notebooks`; a project changes `vscode_settings` or `vscode_extensions` |
 | Ignore rules | `.vscode/` in `.gitignore` |
 | Agent rules | "Setting up a worktree for VS Code" in `AGENTS.project.md` |
 
 ## 10. Checks, hooks and CI
 
-Ruff and MyPy (`check-static`), tests, a repository hygiene check, and a fresh-kernel
-synthetic smoke run (`check`); `check-full` adds a snapshot repeat. Hooks run the
-static checks before commit and the full `check` before push.
+Ruff and MyPy (`check-static`), tests and a repository hygiene check (`check`); `check-full` adds a snapshot repeat. Hooks run the
+static checks before commit and the full `check` before push. In the template itself, the tests
+also compare the example reports' Markdown and tables with committed copies; setup removes that
+test from a clone.
 
 | Role | Files |
 | --- | --- |
 | Copy as is | `.pre-commit-config.yaml`, `.github/workflows/check.yml` |
 | Project-owned | `[tool.poe.tasks]`, `[tool.ruff]`, `[tool.mypy]` and `[tool.pytest]` in `pyproject.toml` |
-| Code | `smoke` and `hygiene` in `pkg/cli.py` |
-| Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit` |
+| Library | `civic_notebook_tools.devtools` (the `hygiene` and `versions` commands), added by `DevToolCommands()` in `pkg/commands.py` |
+| Poe tasks | `hygiene`, `versions` |
+| Template-only tests | `tests/template/test_expected_outputs.py` and `tests/template/test_expected_outputs/`, and the `update-expected` task marked `# template only` in `pyproject.toml` (setup removes it) |
+| Python packages | dev group: `pytest`, `mypy`, `ruff`, `poethepoet`, `pre-commit`; `pytest-regressions` (used by the template-only test) |
 
 Hooks are installed per clone with `poetry run poe enable-hooks`.
 
@@ -351,16 +361,16 @@ documentation, so the description stays next to the calculation that produces th
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/table_metadata.py` |
-| Tests | `tests/test_table_metadata.py` |
-| Depends on | none (standard library and `pandas`) |
-| Python packages | `pandas` |
+| Library | `civic_notebook_tools.authoring.table_metadata`, with its tests |
+| Tests | `tests/test_table_metadata.py` (the example notebook uses its contracts) |
+| Depends on | none (standard library; the frames you check are `pandas`) |
+| Dependencies | `civic-notebook-tools`, `pandas` |
 
 ## 15. Run manifest and output status
 
 A report's output folder carries a `manifest.json` that says what produced it and whether it
 is one run's output: `complete`, `mixed` or `failed` (`unsealed` while a run is in progress) (see "Execute and export" in
-`README.project.md`). `run_manifest.py` reads and writes it, publishes a run's files, marks
+`README.project.md`). `run_manifest` (in the library) reads and writes it, publishes a run's files, marks
 a folder `mixed`, and holds the manifest's `SCHEMA_VERSION` and kinds (`RUN`, `INTERACTIVE`) so every writer uses the same ones; `git_provenance.py` records the Git state; `lockcheck.py` compares the
 installed packages with `poetry.lock`; `seal.py` writes the manifest into a run's exports (the
 adapter calls it from `execute_run`'s `finalize_exports` hook) and compares a folder with it;
@@ -371,11 +381,11 @@ manifest lists as `unredacted_inputs` (publishing, feature 16, refuses a run tha
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/run_manifest.py`, `pkg/ignore_patterns.py` (the files that are never part of a run: `.DS_Store`, `._*`), `pkg/git_provenance.py`, `pkg/lockcheck.py`, `pkg/seal.py`, `pkg/unredacted.py`, `pkg/input_files.py`, `pkg/input_sources.py` (where each input came from; off unless a report sets `input_sources`) |
-| Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots |
-| Tests | `tests/test_run_manifest.py`, `tests/test_ignore_patterns.py`, `tests/test_lockcheck.py`, `tests/test_unredacted.py`, `tests/test_input_files.py`, `tests/test_input_sources.py`, `tests/test_input_files_sources.py`, `tests/test_adapter_input_sources.py`, `tests/test_runner.py` (and the sealing tests at the end of `tests/test_snapshot.py`), `tests/test_interactive_report.py`, `tests/test_snapshot.py` |
+| Library | `civic_notebook_tools.provenance` (`run_manifest`, `git_provenance`, `lockcheck`, `seal`, `unredacted`, `input_files`, `input_sources`: where each input came from, off unless a report sets `input_sources`), with its tests |
+| Used by | 2 Runner, 5 Figure manager, 7 Exporter (`pkg/interactive_report.py`), 8 Snapshots (`pkg/snapshot_adapter.py` calls `Sealer`) |
+| Tests | `tests/test_runner.py`, `tests/test_export_wiring.py`, `tests/test_adapter_input_sources.py` |
 | Config | optional `[tool.notebook-project] unlocked_packages` in `pyproject.toml`: packages the lock check skips |
-| Depends on | 1 Report registry (`pkg/input_files.py` uses `expand_inputs`); the rest is standard library |
+| Depends on | `civic-notebook-tools` |
 
 With a project's own runner: run the report with `execute_run` (the adapter seals it), mark the
 folder's manifest failed, call `publish_files(produced_dir, destination, previous_manifest)`,
@@ -395,7 +405,9 @@ rerun a pulled run from the commit and lockfile its manifest names and compare t
 line: the runner resolves the report's own `guide_location` (a `[storage] guide_location` is refused) into the notebook
 parameter `REPRODUCE_PUBLICATION`, and reservations (`poe publications reserve`) let a snapshot's guide name its
 own address. A location may declare `report`, the one report it holds; `publications` then reads the report from
-the location or the location from `--report`. There is no default location:
+the location or the location from `--report`. A named location that is updated in place (`mode = "update"`) and has
+no `report` is refused by every `publications` subcommand and `build-and-publish`; data and `new` locations need
+none. `build-and-publish` deletes nothing before its run. There is no default location:
 a command that names neither is refused, as is a config that sets `[storage] default` or `data_default`, and
 `data push` / `data pull` without `--to` / `--from` use the `data` of the report's location. A push over another report's publication is refused unless `--replaces` names its earlier id;
 `build-and-publish` checks that before it rebuilds, and a guide does not link to another of the project's reports. A push, a data push and
@@ -410,7 +422,7 @@ checks it instead), push strictly (`--allow-extra-files`) and rerun what was pub
 `--all`, or `--report` repeated, publishes several reports in turn, each to its `guide_location`.
 
 `push`, `reserve`, `pull`, `data push` and `data pull` print a `Link:` to the folder: a `file://` URL for a folder
-on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register`.
+on this computer, the folder's page for Drive. A new kind of place registers its link with `folder_link.register` and how it is opened with `register_backend`.
 
 A location may list `ignore` (files in the folder that are not ours, never reported as left over) and `copies`
 (extra name = published file): a push writes the file under the extra name too, so an existing link to that name
@@ -419,15 +431,17 @@ shows the current version. `lock`, `unlock` and `verify`'s lock check cover copi
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/storage/` (`base`, `local`, `gdrive`, `gdrive_google`, `locations`, `publication`, `pull`, `data`, `preflight`, `reservations`, `guide`, `bootstrap`, `links`, `locking`), `pkg/link_download.py`, `pkg/input_sources.py`, `pkg/publish_cli.py`, `pkg/temporary.py`, `pkg/labels.py`, `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
-| Edit | `pkg/storage/bootstrap.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py`: the repository (three places); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
-| Wire in | `pkg/storage/cli.py`, `pkg/storage/data_cli.py`, `pkg/reproduce.py`, `pkg/compare.py`, `pkg/publish_cli.py` (the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`); in `pkg/runner.py` the `guide_publication` lookup; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
-| Tests | `tests/test_storage_*.py`, `tests/test_guide_publication.py`, `tests/test_guide_locations.py`, `tests/test_report_locations.py`, `tests/test_snapshot_reservation.py`, `tests/test_locking.py`, `tests/test_reproduce.py`, `tests/test_publish_cli.py`, `tests/test_temporary.py`, `tests/test_folder_links.py`, `tests/test_compare.py`, `tests/test_bootstrap_script.py`, `tests/test_labels.py`, helpers in `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting |
+| Library | `civic_notebook_tools.reproduction` (`compare-exports`, `reproduce`, `checkout-run`, `build-and-publish`, `reproduce-published`), `civic_notebook_tools.storage` (locations in folders, publications, the `publications` and `data` commands, guides, reservations), `civic_notebook_tools.gdrive` (Google Drive locations, `gdrive-login`, `gdrive-token`) and `civic_notebook_tools.commands.labels`, with their tests |
+| Copy as is | `pkg/labels.py` (the hosted scripts look for it), `scripts/bootstrap.sh`, `scripts/bootstrap.py` |
+| Project-owned | `pkg/publishing.py` (the repository, the report registry the commands read, the publication generator, `run_report`, `gdrive.enable`); `[storage]`, `[locations.*]` (`report`) and `[reports.<id>] guide_location` in `config/reports.toml` |
+| Edit | the repository in `pkg/publishing.py`, `scripts/bootstrap.sh` and `scripts/bootstrap.py` (three places) |
+| Wire in | `import` of `pkg/publishing` in `pkg/__init__.py` (so every command can open Drive); `PUBLICATIONS`, `DATA`, `ProjectReproduction` and `GoogleDriveCommands` in `pkg/commands.py`; the `build-and-publish`, `reproduce-published`, `publications`, `data`, `reproduce`, `checkout-run`, `compare-exports`, `gdrive-login` and `gdrive-token` tasks in `pyproject.toml`; a `REPRODUCE_PUBLICATION` parameter and guide cell in the notebook |
+| Tests | `tests/test_publishing_wiring.py`, `tests/test_storage_sealed.py`, `tests/test_temporary.py`, `tests/test_bootstrap_script.py`, helpers in `tests/publication_helpers.py`, `tests/demo_project.py` and `tests/conftest.py`; the `pythonpath = ["."]` pytest setting; `tests/template/test_publishing_end_to_end.py` runs the publishing commands on a copy of the template (template only) |
 | Depends on | 15 Run manifest (the run's `complete` status, inputs, git and lock hashes), 1 Report registry (`output_directory`, `location_base`), 8 Snapshots (`compare` reuses the comparison engine) |
 | Python packages | optional `storage` group: `google-api-python-client`, `google-auth-oauthlib` |
 
-The Google libraries are imported only when a Drive location is used; its tests use an in-memory
-stand-in for the Drive API (`tests/test_storage_gdrive.py`).
+The Google libraries are imported only when a Drive location is used; the library tests Drive against
+an in-memory stand-in for its API.
 
 A guide's line runs `scripts/bootstrap.sh` and `scripts/bootstrap.py` as they were at the tag
 `GUIDE_REPRODUCE_REF`, not as they are now. After taking a change to either script (more than a
@@ -445,9 +459,8 @@ See "From a Git worktree" in the README.
 
 | Role | Files |
 | --- | --- |
-| Copy as is | `pkg/worktree_remove.py` |
+| Library | `civic_notebook_tools.devtools` (the `worktree-remove` command), added by `DevToolCommands()` in `pkg/commands.py` |
 | Poe task | `worktree-remove` |
-| Tests | `tests/test_worktree_remove.py` |
 | Agent rules | "Worktrees" in `AGENTS.project.md` |
 | Depends on | nothing else here; Git and Poetry on `PATH` |
 
@@ -512,42 +525,19 @@ Which package modules import which (derived from the code; check it with
 `grep -n "^from \." src/notebook_project/*.py`):
 
 ```text
-config.py            -> ignore_patterns
-kernel.py            (no package imports)
-report_templates.py  (no package imports)
-baseline_runner.py   -> ignore_patterns
-data_methods_export.py (no package imports)
-table_metadata.py    (no package imports)
-git_provenance.py    (no package imports)
-run_manifest.py      -> ignore_patterns
-ignore_patterns.py   (no package imports)
-lockcheck.py         (no package imports)
-unredacted.py        (no package imports)
-input_sources.py   -> run_manifest
-link_download.py   (no package imports)
-input_files.py     -> config, input_sources, run_manifest
-report_display.py  -> config
-figures.py         -> config, report_display, run_manifest
-report_export.py   -> config, data_methods_export, deferred_markdown, report_display, report_templates, run_manifest
-interactive_report.py -> config, git_provenance, report_export, run_manifest
-deferred_markdown.py -> report_display
-runner.py          -> config, lockcheck, run_manifest, seal, snapshot_adapter
-cli.py             -> config, ignore_patterns, runner, temporary
-temporary.py       (no package imports)
-worktree_remove.py (no package imports)
-compare.py         -> baseline_runner, config, run_manifest, snapshot_adapter, temporary
-reproduce.py       -> compare, git_provenance, lockcheck, run_manifest, runner, snapshot_adapter, storage, temporary
-publish_cli.py     -> cli, compare, config, git_provenance, lockcheck, reproduce, storage, temporary
-snapshot_base.py    -> baseline_runner, git_provenance
-seal.py            -> config, ignore_patterns, lockcheck, run_manifest, unredacted
-snapshot_adapter.py-> config, git_provenance, input_sources, report_export, run_manifest, seal, snapshot_base
-snapshot_cli.py    -> snapshot_adapter, snapshot_base, temporary
+config.py            (no package imports)
+__init__.py        -> publishing
+publishing.py      -> config, runner (on demand)
+labels.py            (no package imports)
+interactive_report.py -> config
+runner.py          -> config, snapshot_adapter
+snapshot_adapter.py-> config
+commands.py        -> config, publishing, runner, snapshot_adapter
 ```
 
-`kernel.py` is not imported; the runner and the snapshot adapter launch it as the
-kernel module. A feature needs every module in its row of the graph, so adopting
-snapshots alone means also bringing `config.py`, `report_export.py` (and so
-`data_methods_export.py`, `report_display.py` and `report_templates.py`), `git_provenance.py` and `kernel.py`.
+The snapshot tool and its kernel are in the library (`civic_notebook_tools.snapshot`). A feature
+needs every module in its row of the graph, so adopting snapshots alone means also bringing
+`config.py` and the library with its `authoring` and `snapshot` extras.
 
 ## Keeping this file accurate
 

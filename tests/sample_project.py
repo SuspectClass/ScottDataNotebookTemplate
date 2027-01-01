@@ -28,7 +28,7 @@ FOCUS_ELECTION = "2025-11-04"
 REPRODUCE_PUBLICATION = ""
 
 # %%
-from notebook_project.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 
 inputs = InputFiles(INPUT_ROOT or "examples/data", OUTPUT_ROOT if AUTOMATED_RUN else None)
 inputs.file("voters.csv"), inputs.file("participation.csv")

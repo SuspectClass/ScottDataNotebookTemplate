@@ -14,6 +14,17 @@ Replace this overview with your own question and input definitions when you repl
 
 The instructions below describe how to run and maintain this project.
 
+## First step: a baseline
+
+In a new project, run the reports once and keep the result, before changing anything:
+
+```bash
+poetry run poe snapshot capture
+poetry run poe snapshot accept
+```
+
+It shows that the project runs here, and later changes are compared with it.
+
 ## What you can do
 
 Commands here are written as `poetry run poe ...`. To type just `poe ...`, activate the project's
@@ -28,7 +39,7 @@ is a task too: `poetry run poe snapshot help` lists its commands.
 | Run every report | `poetry run poe execute` (`--report ID` for one) |
 | Edit it interactively | `poetry run poe materialize`, then `poetry run poe notebook` |
 | Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
-| Check my work (lint, types, tests, smoke run) | `poetry run poe check` |
+| Check my work (lint, types, tests, hygiene) | `poetry run poe check` |
 | Report tool versions for a bug report or validation record | `poetry run poe versions` |
 | Make my first baseline | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | See whether a change altered any results | `poetry run poe snapshot repeat --open` |
@@ -81,7 +92,8 @@ Remove a worktree with `poetry run poe worktree-remove NAME` from the main check
 folder under `.claude/worktrees`, or give a path), not with a bare `git worktree remove`, which
 leaves the worktree's Poetry environment behind. It removes that environment with
 `poetry env remove --all`, then the worktree. It keeps the branch; add `--delete-branch` once it
-is merged. Run it from outside the worktree; a relative path is resolved from the repository root.
+is merged. A `.venv` that is a symlink is unlinked first, leaving the environment it points to.
+Run it from outside the worktree; a relative path is resolved from the repository root.
 It refuses, removing nothing:
 
 - uncommitted changes (`--force` removes them anyway);
@@ -124,6 +136,20 @@ Do not run `poetry update` as routine setup. A lockfile pins Python dependencies
 not the Python executable, Pandoc, operating system, or fonts. Install Pandoc using
 your platform's documented package installer. An absent Pandoc is a clear export
 failure. Dependency installation may need internet; report execution does not.
+
+### Update the shared library
+
+Shared code comes from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml`
+names its `main` branch, and `poetry.lock` records the exact commit, so installs repeat and the library moves only when
+you ask. To take newer library code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry sync --with notebook,dev   # add `storage` if you publish to Google Drive
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
 
 ## Open and edit the notebook
 
@@ -171,7 +197,7 @@ A report that only changes parameters needs no new notebook: see the second tabl
 5. Run `poetry run poe materialize`, then `poetry run poe check`. The new report changes what a
    snapshot holds, so capture and accept a new baseline.
 
-`execute`, `materialize`, `sync`, `notebook`, `smoke`, the type check and snapshots cover every
+`execute`, `materialize`, `sync`, `notebook`, the type check and snapshots cover every
 report; `--report <id>` narrows `execute`, `materialize`, `sync` and `notebook` to one.
 Publishing never picks a report for you when there are several, and neither a push nor a guide's
 link uses a location that holds another report's publication.
@@ -205,7 +231,7 @@ project's configuration. `poetry run poe check-static` runs the checks the commi
 poetry run poe execute
 poetry run poe execute --input-root examples/data --output-root exports
 poetry run poe execute --parameters '{"FOCUS_ELECTION":"2024-11-05"}'
-poetry run poe clean-exports          # delete the report output directories
+poetry run poe clean-exports --report synthetic-voting   # delete that report's output directory
 ```
 
 A run writes to `<output_root>/<report id>/` (default `exports/synthetic-voting/`). The report
@@ -226,7 +252,7 @@ The manifest's `status` says how far to trust the directory:
 
 - `complete`: it holds exactly the files that run wrote;
 - `mixed`: it also holds something else, such as a file you added, or a figure written
-  by a notebook cell using `FigureManager(export_dir=...)`. Run `clean-exports` and execute
+  by a notebook cell using `FigureManager(export_dir=...)`. Run `clean-exports --report <id>` and execute
   again to get a `complete` directory;
 - `failed`: the last run failed. Any files are from the run before it, and
   `failed-run/executed.ipynb` keeps the executed notebook for diagnosis. A run interrupted while
@@ -285,7 +311,7 @@ All relative CLI paths resolve from the invocation directory, which is the expli
 project root by default. From elsewhere, use the CLI's global root option:
 
 ```bash
-"$(poetry -C /path/to/project env info --path)/bin/notebook-project" --project-root /path/to/project execute
+"$(poetry -C /path/to/project env info --path)/bin/python" -m notebook_project.commands execute --project-root /path/to/project
 ```
 
 Parameter defaults are the literals in the notebook's `parameters` cell. A report in
@@ -293,8 +319,8 @@ Parameter defaults are the literals in the notebook's `parameters` cell. A repor
 given to `--parameters` win over both; a name the notebook does not have is an error at either level. The runner then injects reserved
 execution paths. No
 environment variables silently override report parameters. `--input-root`,
-`--output-root`, `--report`, `--config`, and `--timeout` have explicit meanings in
-`poetry run notebook-project execute --help`. Do not put secrets in parameters;
+`--output-root`, `--report`, `--config`, `--parameters`, `--no-git`, `--no-lock-check` and `--timeout` have explicit meanings in
+`poetry run poe execute --help`. Do not put secrets in parameters;
 Papermill persists injected values in executed notebooks.
 
 ## Report authoring contract
@@ -357,7 +383,7 @@ table documentation in the guide. Both documents and table files participate in
 run manifests and baseline comparison.
 
 Define each published table's columns once with `Table`/`Column`
-(`notebook_project.table_metadata`), beside the calculation that builds it: name,
+(`civic_notebook_tools.authoring.table_metadata`), beside the calculation that builds it: name,
 description, derivation and unit per column, plus the table's grain and artifact
 path. Pass the table as the last argument to `ReportDisplay.display_table`; a frame
 whose columns differ from the contract in name, order or count fails before it is
@@ -386,8 +412,7 @@ as drawing descriptions without visible image captions.
 | `check-static` | Ruff F rules and lenient MyPy on package/notebook sources |
 | `lint-fix` | Explicit safe Ruff fixes |
 | `test` | Unit and export-contract tests, without kernel execution |
-| `smoke` | Fresh synthetic kernel run/export and independent fixture totals |
-| `check` | Static checks, unit tests, tracked-file hygiene, synthetic smoke |
+| `check` | Static checks, unit tests, tracked-file hygiene; it does not run your reports (compare a snapshot for that) |
 | `check-full` | `check` plus the accepted local baseline repeat |
 | `integration` | Explicit snapshot test; set `NOTEBOOK_INPUT_ROOT` first |
 
@@ -564,7 +589,8 @@ whose name changed, rename the file in Drive (its id and link stay) so the push 
 ### One location per report
 
 A location holds one report's publication. With several reports, give each its own locations and
-say which report each holds:
+say which report each holds. A location updated in place (`mode = "update"`) must declare `report`, or
+it is refused; a `new` location and a data location need none:
 
 ```toml
 [reports.synthetic-voting]
@@ -677,8 +703,9 @@ poetry run poe reproduce-published --from official
 ```
 
 `build-and-publish` checks the location, the Git tree, the installed packages and the Google sign-in
-before it deletes `exports/<report id>/` and runs the report. Every later check is on unless you turn
-it off:
+before it runs the report into `exports/<report id>/`. It deletes nothing first, so a file there that the
+run did not write makes the run `mixed` and stops it before publishing (`poe clean-exports --report <id>` removes that
+report's folder). Every later check is on unless you turn it off:
 
 | Step | What it does | Turn off with |
 | --- | --- | --- |
@@ -688,7 +715,8 @@ it off:
 | Reproduce | Runs `reproduce-published`. | `--no-check-reproduce` |
 
 `--yes` runs the same checks, asks nothing and publishes even if nothing changed; use it where there is
-no terminal to answer from. `--skip-build` publishes what is already in the exports folder, and
+no terminal to answer from. `--output-root DIR` builds into
+`DIR/<report id>/` and publishes from there, leaving `exports/` alone. `--skip-build` publishes what is already built, and
 `--dry-run` only checks and lists the steps.
 
 To publish several reports, use `--all` (every report with a `guide_location`, leaving out any named
@@ -733,7 +761,7 @@ link", or set `GOOGLE_ACCESS_TOKEN` from `poe gdrive-token`).
 
 **This names the repository the script is fetched from.** Setup sets it to the clone's GitHub
 `origin` (or `--repository OWNER/NAME`) in `scripts/bootstrap.sh`, `scripts/bootstrap.py` and
-`src/notebook_project/storage/bootstrap.py`. If there was no GitHub origin then, or the repository moves,
+`src/notebook_project/publishing.py`. If there was no GitHub origin then, or the repository moves,
 change it in those three files by hand. Once the repository is pushed, create the tag the guide uses
 (`git tag reproduce-v1 && git push origin reproduce-v1`).
 
