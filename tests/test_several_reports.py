@@ -1,9 +1,9 @@
 """A project with a second notebook: commands cover every report, and publishing does not pick one."""
 import json
+import subprocess
 
 import pytest
 
-from notebook_project import cli
 from notebook_project.commands import main
 from notebook_project.config import load_report
 from notebook_project.runner import ProjectRunner
@@ -27,7 +27,7 @@ def project(sample_root):
 
 
 def run(project, *argv):
-    return cli.main(["--project-root", str(project), *argv])
+    return main([argv[0], "--project-root", str(project), *argv[1:]])
 
 
 def test_materialize_creates_every_notebook_and_keeps_existing_copies(project):
@@ -37,6 +37,14 @@ def test_materialize_creates_every_notebook_and_keeps_existing_copies(project):
     assert edited.read_text() == "edited" and (project / "notebooks" / "turnout.ipynb").is_file()
 
 
+def test_materialize_of_one_report_writes_beside_its_own_source(project):
+    """A second report's copy must not take the first notebook's name: `jupytext --sync` would then
+    write it over the first notebook's source."""
+    assert run(project, "materialize", "--report", "turnout") == 0
+    assert (project / "notebooks" / "turnout.ipynb").is_file()
+    assert not (project / "notebooks" / "example_report.ipynb").exists()
+
+
 def test_sync_covers_every_notebook_once(project):
     assert run(project, "sync") == 0
     assert sorted(p.name for p in (project / "notebooks").glob("*.ipynb")) == ["example_report.ipynb", "turnout.ipynb"]
@@ -44,7 +52,7 @@ def test_sync_covers_every_notebook_once(project):
 
 def test_notebook_opens_every_report_and_passes_jupyter_its_arguments(project, monkeypatch):
     called = []
-    monkeypatch.setattr(cli.subprocess, "run", lambda command, **kwargs: called.append(command))
+    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: called.append(command))
     assert run(project, "notebook", "--no-browser") == 0
     assert [part.rsplit("/", 1)[-1] for part in called[-1][-3:]] == ["example_report.ipynb", "turnout.ipynb", "--no-browser"]
 

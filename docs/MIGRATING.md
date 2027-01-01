@@ -2,8 +2,8 @@
 
 For projects that copied files from this template, moving to the
 [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools) library. **So far the `project`,
-`provenance`, `authoring`, `commands`, `snapshot`, `storage` and `gdrive` modules exist.** Runner, export,
-comparing and reproducing files stay copied for now, and need their imports changed (step 3).
+`provenance`, `authoring`, `commands`, `snapshot`, `storage`, `gdrive`, `reproduction`, `runner`,
+`notebooks` and `devtools` modules exist.** Export files stay copied for now, and need their imports changed (step 3).
 
 ## 1. Add the dependency
 
@@ -146,6 +146,12 @@ Commands, options, help text, config keys and what is published are unchanged. W
 
 A project that changed the wording of `reproduce_section` in its copied `guide.py` writes that function in
 `publishing.py`.
+
+- **`cli.py` and `worktree_remove.py`** go, with their tests. `commands.py` adds a `NotebookCommands` subclass with
+  your `Registry` as `registry_class`, and `DevToolCommands()`; the `materialize`, `sync`, `notebook`, `vscode`,
+  `hygiene`, `versions` and `worktree-remove` tasks run `python -m yourpackage.commands <name>`; a `materialize`
+  function in your `runner.py` goes too. Add the `notebooks` extra. `--project-root` now goes after the command.
+  A `notebook-project` script can point at `yourpackage.commands:main`.
 
 ## Customizing
 
