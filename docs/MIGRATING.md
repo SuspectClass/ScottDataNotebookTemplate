@@ -9,12 +9,19 @@ For projects that copied files from this template, moving to the
 
 ```toml
 dependencies = [
-  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@<commit>",
+  "civic-notebook-tools[authoring,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@main",
 ]
 ```
 
-No release is tagged yet, so pin a full commit hash from the library's `main`. `poetry.lock`
-records it. To take newer library code, change the hash.
+Name the library's `main` branch, not a commit. `poetry.lock` records the exact commit, so installs
+repeat, and it moves only when you ask:
+
+```sh
+poetry update --lock civic-notebook-tools   # then `poetry sync`, naming your optional groups and extras
+```
+
+`poetry lock` alone keeps the locked commit. Commit `poetry.lock`, then run the checks and compare a
+snapshot ([Check that the report is unchanged](#check-that-the-report-is-unchanged)).
 
 To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools`.
 The lock check then refuses runs, because the lock cannot say which library code ran: pass
